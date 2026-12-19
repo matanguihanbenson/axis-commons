@@ -3,9 +3,14 @@ import "./style.css";
 import * as PIXI from "pixi.js";
 import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
+import type { SceneSpec } from "./scene.js";
 import { easeCameraPosition, positionAlongWalk } from "./motion.js";
 import { BUILD_STAGES, HOUSE_BLUEPRINTS, LOT_SPECS, lotBounds } from "../../src/world/homes.js";
-import { completedWalkSteps, resolveWalkStepDurations } from "../../src/world/movement.js";
+import {
+  completedWalkSteps,
+  elapsedWalkStepMs,
+  resolveWalkStepDurations
+} from "../../src/world/movement.js";
 import { TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import {
   depthKey,
@@ -17,6 +22,11 @@ import {
 } from "./isometric/projection.js";
 import { createTraffic as createTrafficFleet, stepTraffic, type TrafficVehicle } from "./isometric/traffic.js";
 import { TRAFFIC_ROADS } from "./isometric/cityLayout.js";
+import {
+  directionFromKeyboard,
+  directionFromOrthographicVector,
+  directionFromScreenVector
+} from "./isometric/keyboard.js";
 import { loadIsometricTextures, renderIsometricScene } from "./isometric/renderer.js";
 import {
   makePixelTexture,
@@ -35,7 +45,7 @@ import {
 
 const TILE = 48;
 const CITY_ART_SCALE = TILE / 16;
-const CAMERA_FOLLOW_SPEED = 20;
+const CAMERA_FOLLOW_SPEED = 7;
 const BASE_DIRECTIONS = [
   "south",
   "south-west",
@@ -48,16 +58,15 @@ const BASE_DIRECTIONS = [
 ] as const;
 type BaseDirection = (typeof BASE_DIRECTIONS)[number];
 const BASE_DIRECTION_BY_DELTA: Record<string, BaseDirection> = {
-  "0,1": "south",
-  "-1,1": "south-west",
-  "-1,0": "west",
-  "-1,-1": "north-west",
-  "0,-1": "north",
-  "1,-1": "north-east",
-  "1,0": "east",
-  "1,1": "south-east"
+  "0,1": "south-west",
+  "-1,1": "west",
+  "-1,0": "north-west",
+  "-1,-1": "north",
+  "0,-1": "north-east",
+  "1,-1": "east",
+  "1,0": "south-east",
+  "1,1": "south"
 };
-const BASE_FRAME_MS = 180;
 const CITY_TILE_ALIASES: Record<string, string> = {
   grassAlt: "grass",
   paving: "city-plaza-paving",
@@ -149,7 +158,16 @@ interface MemberView {
 let socket: WebSocket | null = null;
 let seq = 0;
 let actionCounter = 0;
-let pendingKind: string | null = null;
+interface PendingAction {
+  kind: string;
+  movementDirection?: string;
+  movementBarrier?: boolean;
+}
+const pendingActions: PendingAction[] = [];
+let heldMovementDirection: string | null = null;
+let movementReadyAt = 0;
+let movementTimer: number | null = null;
+let movementPending = false;
 let myPosition = { ...TOWN_SQUARE_SPAWN };
 let currentPlace = "town-square";
 let currentMap = townSquareMap;
@@ -221,6 +239,8 @@ const lastBaseFacing = new Map<string, BaseDirection>();
 let lastRendererSize = { width: 0, height: 0 };
 let cameraInitialized = false;
 let lastCameraUpdateAt = 0;
+let renderedScene: SceneSpec | null = null;
+let renderedLotSignature = "";
 
 function wsUrl(): string {
   return import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8080";
@@ -231,14 +251,62 @@ function newActionId(): string {
   return `${memberId}-${actionSessionId}-${actionCounter}`;
 }
 
-function send(intention: Record<string, unknown>): void {
+function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, "kind"> = {}): boolean {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    return;
+    return false;
   }
   seq += 1;
-  pendingKind = String(intention.kind ?? "");
+  const kind = String(intention.kind ?? "");
+  pendingActions.push({ kind, ...metadata });
   const actionId = newActionId();
   socket.send(JSON.stringify({ seq, actionId, intention }));
+  return true;
+}
+
+function clearMovementTimer(): void {
+  if (movementTimer !== null) {
+    window.clearTimeout(movementTimer);
+    movementTimer = null;
+  }
+}
+
+function requestHeldMovementStep(): void {
+  if (!heldMovementDirection || movementPending) {
+    return;
+  }
+  movementPending = send(
+    { kind: "move", direction: heldMovementDirection, mapRevision: currentRevision },
+    { movementDirection: heldMovementDirection }
+  );
+}
+
+function scheduleHeldMovementStep(): void {
+  clearMovementTimer();
+  if (!heldMovementDirection || movementPending) {
+    return;
+  }
+  const delay = Math.max(0, movementReadyAt - Date.now());
+  movementTimer = window.setTimeout(() => {
+    movementTimer = null;
+    requestHeldMovementStep();
+  }, delay);
+}
+
+function setHeldMovementDirection(direction: string | null): void {
+  if (direction === heldMovementDirection) {
+    return;
+  }
+  heldMovementDirection = direction;
+  clearMovementTimer();
+  if (direction) {
+    scheduleHeldMovementStep();
+  }
+}
+
+function stopHeldMovementImmediately(): void {
+  heldMovementDirection = null;
+  clearMovementTimer();
+  movementPending = send({ kind: "stop" }, { movementBarrier: true });
 }
 
 function setRefusal(message: string): void {
@@ -352,6 +420,9 @@ function baseAnimation(
 
   const elapsed = Math.max(0, now - member.pathStartedAt);
   const durations = resolveWalkStepDurations(member.path.length, member.stepDurationsMs, member.stepMs);
+  if (durations.length !== member.path.length) {
+    return { direction: fallback, frame: 0 };
+  }
   const step = completedWalkSteps(durations, elapsed);
   if (step >= member.path.length) {
     return { direction: fallback, frame: 0 };
@@ -361,9 +432,13 @@ function baseAnimation(
   const next = member.path[step];
   const delta = `${Math.sign(next.x - previous.x)},${Math.sign(next.y - previous.y)}`;
   const direction = BASE_DIRECTION_BY_DELTA[delta] ?? fallback;
+  const progress = Math.min(
+    1,
+    Math.max(0, (elapsed - elapsedWalkStepMs(durations, step)) / durations[step])
+  );
   return {
     direction,
-    frame: reducedMotion ? 0 : Math.floor(elapsed / BASE_FRAME_MS) % 6
+    frame: reducedMotion ? 0 : Math.min(5, Math.floor(progress * 6))
   };
 }
 
@@ -648,7 +723,7 @@ function renderActors(): void {
     const facing = lastBaseFacing.get(member.id) ?? "south";
     const avatar = new PIXI.Sprite(baseTexture(facing, 0));
     avatar.anchor.set(0.5, 0.92);
-    const avatarSize = currentScene.projection === "isometric" ? 88 : 64;
+    const avatarSize = currentScene.projection === "isometric" ? 56 : 64;
     avatar.width = avatarSize;
     avatar.height = avatarSize;
     const name = new PIXI.Text({
@@ -662,10 +737,10 @@ function renderActors(): void {
     });
     name.anchor.set(0.5, 1);
     const nameplate = new PIXI.Graphics();
-    const nameplateY = currentScene.projection === "isometric" ? -97 : -63;
+    const nameplateY = currentScene.projection === "isometric" ? -68 : -63;
     nameplate.roundRect(-name.width / 2 - 5, nameplateY, name.width + 10, 15, 5);
     nameplate.fill({ color: 0x20312d, alpha: 0.9 });
-    name.position.set(0, currentScene.projection === "isometric" ? -98 : -64);
+    name.position.set(0, currentScene.projection === "isometric" ? -69 : -64);
     root.addChild(shadow, avatar);
 
     if (member.awards && member.awards.length > 0) {
@@ -764,7 +839,20 @@ function updateLocationLabel(): void {
 }
 
 function render(): void {
-  renderScene();
+  const lotSignature = JSON.stringify(lots.map((lot) => [
+    lot.id,
+    lot.owner,
+    lot.ownerName,
+    lot.house?.state,
+    lot.house?.stage,
+    lot.house?.styleId,
+    Math.ceil((lot.house?.remainingMs ?? 0) / 60_000)
+  ]));
+  if (renderedScene !== currentScene || lotSignature !== renderedLotSignature) {
+    renderScene();
+    renderedScene = currentScene;
+    renderedLotSignature = lotSignature;
+  }
   renderActors();
   layoutView();
 }
@@ -906,7 +994,10 @@ function layoutView(now = performance.now()): void {
     : { x: currentMap.width * TILE, y: currentMap.height * TILE };
   const mapWidth = bounds.x;
   const mapHeight = bounds.y;
-  const scale = Math.max(viewportWidth / mapWidth, viewportHeight / mapHeight);
+  const scale = Math.min(
+    0.72,
+    Math.max(0.32, Math.min(viewportWidth / 1800, viewportHeight / 1100))
+  );
   worldLayer.scale.set(scale);
   const me = members.find((member) => member.id === memberId);
   const pos = me ? currentPosition(me) : undefined;
@@ -1129,15 +1220,29 @@ function applyResult(result: any): void {
   if (!result || typeof result !== "object") {
     return;
   }
+  const pendingAction = pendingActions.shift();
+  if (!pendingAction) {
+    return;
+  }
+  const resultKind = pendingAction.kind;
   if (result.ok === false) {
     setRefusal(String(result.message ?? "Request refused."));
+    if (pendingAction.movementDirection || pendingAction.movementBarrier) {
+      movementPending = false;
+      if (pendingAction.movementDirection) {
+        heldMovementDirection = null;
+        clearMovementTimer();
+      } else {
+        movementReadyAt = Date.now() + 80;
+        scheduleHeldMovementStep();
+      }
+    }
     return;
   }
   clearRefusal();
-  const resultKind = pendingKind;
   const data = result.data ?? {};
   updateLocalRenderState(data, resultKind);
-  if (pendingKind === "join") {
+  if (resultKind === "join") {
     if (data.place) {
       switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
     }
@@ -1150,7 +1255,7 @@ function applyResult(result: any): void {
       desiredSeat = null;
     }
   }
-  if (pendingKind === "move") {
+  if (resultKind === "move") {
     if (data.place) {
       switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
     }
@@ -1158,7 +1263,7 @@ function applyResult(result: any): void {
       myPosition = data.position;
     }
   }
-  if (pendingKind === "walk") {
+  if (resultKind === "walk") {
     if (data.place) {
       switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
     }
@@ -1166,32 +1271,47 @@ function applyResult(result: any): void {
       myPosition = data.position;
     }
   }
-  if (pendingKind === "stop" && data.position) {
+  if (resultKind === "stop" && data.position) {
     myPosition = data.position;
   }
-  if (pendingKind === "claimSeat") {
+  if (resultKind === "claimSeat") {
     mySeat = data.seatId ?? mySeat;
     desiredSeat = null;
     updatePlanTargets();
   }
-  if (pendingKind === "releaseSeat") {
+  if (resultKind === "releaseSeat") {
     mySeat = null;
     updatePlanTargets();
     updatePlansUI();
   }
-  if (pendingKind === "releaseSeat") {
-    mySeat = null;
-  }
-  if (pendingKind === "chooseCheers" && data.awarded === true) {
+  if (resultKind === "chooseCheers" && data.awarded === true) {
     statusEl.textContent = "Connected. Cheers stamp earned.";
   }
-  if (pendingKind === "reconnect" && data.position) {
+  if (resultKind === "reconnect" && data.position) {
     myPosition = data.position;
     if (data.seatId) {
       mySeat = data.seatId;
     }
   }
-  pendingKind = null;
+  if (pendingAction.movementDirection) {
+    movementPending = false;
+    const stepDuration = Array.isArray(data.stepDurationsMs)
+      ? data.stepDurationsMs[0]
+      : data.stepMs;
+    movementReadyAt = (typeof data.startedAt === "number" ? data.startedAt : Date.now()) +
+      (typeof stepDuration === "number" ? stepDuration : 0) + 80;
+    scheduleHeldMovementStep();
+  } else if (pendingAction.movementBarrier) {
+    movementPending = false;
+    movementReadyAt = (typeof data.nextMoveAt === "number" ? data.nextMoveAt : Date.now()) + 80;
+    scheduleHeldMovementStep();
+  } else if (resultKind === "walk" && Array.isArray(data.stepDurationsMs)) {
+    movementReadyAt = (typeof data.startedAt === "number" ? data.startedAt : Date.now()) +
+      data.stepDurationsMs.reduce((sum: number, duration: number) => sum + duration, 0) + 80;
+    scheduleHeldMovementStep();
+  } else if (resultKind === "join" || resultKind === "reconnect") {
+    scheduleHeldMovementStep();
+  }
   render();
 }
 
@@ -1205,6 +1325,10 @@ document.querySelector("#planPropose")?.addEventListener("click", () => {
 });
 
 function connect(): void {
+  pendingActions.length = 0;
+  heldMovementDirection = null;
+  movementPending = false;
+  clearMovementTimer();
   reconnecting = false;
   reconnectEl.hidden = true;
   socket = new WebSocket(wsUrl());
@@ -1248,58 +1372,30 @@ function connect(): void {
   });
 }
 
-function move(direction: string): void {
-  send({ kind: "move", direction, mapRevision: currentRevision });
-}
-
 const pressedKeys = new Set<string>();
-let activeDirection: string | null = null;
 
 function directionFromKeys(): string | null {
-  const up = pressedKeys.has("arrowup") || pressedKeys.has("w");
-  const down = pressedKeys.has("arrowdown") || pressedKeys.has("s");
-  const left = pressedKeys.has("arrowleft") || pressedKeys.has("a");
-  const right = pressedKeys.has("arrowright") || pressedKeys.has("d");
-  if (up && left) {
-    return "up-left";
-  }
-  if (up && right) {
-    return "up-right";
-  }
-  if (down && left) {
-    return "down-left";
-  }
-  if (down && right) {
-    return "down-right";
-  }
-  if (up) {
-    return "up";
-  }
-  if (down) {
-    return "down";
-  }
-  if (left) {
-    return "left";
-  }
-  if (right) {
-    return "right";
-  }
-  return null;
+  return directionFromKeyboard(pressedKeys, currentScene.projection === "isometric");
 }
 
 function updateKeyboardMovement(): void {
-  const next = directionFromKeys();
-  if (next !== activeDirection) {
-    activeDirection = next;
-    if (next) {
-      move(next);
-    } else {
-      send({ kind: "stop" });
-    }
-  }
+  setHeldMovementDirection(directionFromKeys());
 }
 
-document.addEventListener("keydown", (event) => {
+function clearKeyboardIntent(): void {
+  pressedKeys.clear();
+  updateKeyboardMovement();
+}
+
+canvas.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) {
+      clearKeyboardIntent();
+      stopHeldMovementImmediately();
+    }
+    return;
+  }
   const key = event.key.toLowerCase();
   if (
     key === "arrowup" ||
@@ -1319,12 +1415,14 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-document.addEventListener("keyup", (event) => {
+canvas.addEventListener("keyup", (event) => {
   const key = event.key.toLowerCase();
   if (pressedKeys.delete(key)) {
     updateKeyboardMovement();
   }
 });
+canvas.addEventListener("blur", clearKeyboardIntent);
+window.addEventListener("blur", clearKeyboardIntent);
 
 document.querySelector("#sit")?.addEventListener("click", () => {
   send({ kind: "claimSeat", seatId: seatSelect.value });
@@ -1347,7 +1445,8 @@ document.querySelector("#wave")?.addEventListener("click", () => {
   send({ kind: "wave" });
 });
 document.querySelector("#stop")?.addEventListener("click", () => {
-  send({ kind: "stop" });
+  clearKeyboardIntent();
+  stopHeldMovementImmediately();
 });
 document.querySelector("#chatSend")?.addEventListener("click", () => {
   const text = chatInput.value.trim();
@@ -1384,6 +1483,7 @@ function openPanel(): void {
   }
   panel.hidden = false;
   menuButton.setAttribute("aria-expanded", "true");
+  closePanelButton?.focus({ preventScroll: true });
 }
 
 function closePanel(): void {
@@ -1392,6 +1492,7 @@ function closePanel(): void {
   }
   panel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
+  canvas.focus({ preventScroll: true });
 }
 
 menuButton?.addEventListener("click", openPanel);
@@ -1432,38 +1533,14 @@ if (fullscreenButton) {
 
 let joystickPointerId: number | null = null;
 let joystickDirection: string | null = null;
-let joystickTimer: number | null = null;
-
-function vectorToDirection(dx: number, dy: number): string | null {
-  if (Math.hypot(dx, dy) < 8) {
-    return null;
-  }
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  const horizontalOnly = ax > ay * 2.414;
-  const verticalOnly = ay > ax * 2.414;
-  const horizontal = dx >= 0 ? "right" : "left";
-  const vertical = dy >= 0 ? "down" : "up";
-  if (horizontalOnly) {
-    return horizontal;
-  }
-  if (verticalOnly) {
-    return vertical;
-  }
-  return `${vertical}-${horizontal}`;
-}
 
 function stopJoystick(): void {
-  if (joystickTimer !== null) {
-    window.clearInterval(joystickTimer);
-    joystickTimer = null;
-  }
   if (joystickKnob) {
     joystickKnob.style.transform = "translate(0px, 0px)";
   }
   if (joystickDirection !== null) {
     joystickDirection = null;
-    send({ kind: "stop" });
+    setHeldMovementDirection(null);
   }
   joystickPointerId = null;
 }
@@ -1484,25 +1561,12 @@ function updateJoystick(event: PointerEvent): void {
     dy = (dy / distance) * radius;
   }
   joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  const nextDirection = vectorToDirection(dx, dy);
+  const nextDirection = currentScene.projection === "isometric"
+    ? directionFromScreenVector(dx, dy, 8)
+    : directionFromOrthographicVector(dx, dy, 8);
   if (nextDirection !== joystickDirection) {
     joystickDirection = nextDirection;
-    if (nextDirection) {
-      move(nextDirection);
-      if (joystickTimer === null) {
-        joystickTimer = window.setInterval(() => {
-          if (joystickDirection) {
-            move(joystickDirection);
-          }
-        }, 150);
-      }
-    } else {
-      send({ kind: "stop" });
-      if (joystickTimer !== null) {
-        window.clearInterval(joystickTimer);
-        joystickTimer = null;
-      }
-    }
+    setHeldMovementDirection(nextDirection);
   }
 }
 
@@ -1535,7 +1599,6 @@ async function start(): Promise<void> {
     height: townSquareMap.height * TILE,
     background: 0xdfe7d6,
     antialias: false,
-    roundPixels: true,
     resolution: window.devicePixelRatio || 1,
     autoDensity: true
   });
@@ -1555,6 +1618,8 @@ async function start(): Promise<void> {
   updateSeats();
 
   canvas.addEventListener("click", (event) => {
+    canvas.focus({ preventScroll: true });
+    clearKeyboardIntent();
     const rect = canvas.getBoundingClientRect();
     const localPoint = {
       x: (event.clientX - rect.left - worldLayer.x) / worldLayer.scale.x,
@@ -1599,7 +1664,7 @@ async function start(): Promise<void> {
   updateLocationLabel();
   render();
   const animate = (now: number) => {
-    updateTraffic(Date.now());
+    updateTraffic(now);
     updateActorPositions();
     layoutView(now);
     window.requestAnimationFrame(animate);

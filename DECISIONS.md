@@ -791,3 +791,75 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `src/world/world.ts`, `tests/core.test.ts`
+
+### D-065
+- Date: 20 December 2026
+- Area: Town exploration
+- Context: The 16 × 18 isometric town was too small to feel explorable and crowded its avenues, shops and home lots.
+- Decision: Supersede D-060 and D-063 for town dimensions and composition. Use a connected 48 × 48 town with four districts, four commons, thirteen storefronts, four avenue bands and corner home lots. Keep camera zoom steady and follow the player instead of fitting the full map into the viewport.
+- Alternatives considered: Keep the compact map; enlarge the canvas without changing walkable space; zoom out until every district fits.
+- Why: Gives players room to travel between distinct neighborhoods while preserving readable scale and continuous paths.
+- Evidence: User report: "the map is not expansive and explorable"; map connectivity checks in `tests/core.test.ts`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `src/world/townSquareLayout.ts`, `web/src/main.ts`, `tests/core.test.ts`, `docs/city-visual-spec.md`
+
+### D-066
+- Date: 20 December 2026
+- Area: Vehicle lanes and motion
+- Context: Traffic appeared to move backward or jitter, and cars ran too close to the center marking.
+- Decision: Supersede D-061 for lane placement and traffic speed. Keep eight decorative vehicles across the four avenues, place opposing lanes 0.75 tile from the center line, use distinct desired speeds from 5.4 to 8.2 m/s with gradual acceleration, and update fractional sprite positions on animation frames. Derive the selected atlas heading from each vehicle's logical travel direction.
+- Alternatives considered: One shared speed and timer; wider or overlapping lanes; changing player collision to compensate for sprite placement.
+- Why: Separates opposing traffic, prevents a per-frame snap from obscuring motion, and keeps each sprite facing its actual route.
+- Evidence: User report: "the vehicles, are glitching, not smooth, some run backwards" and "why does the vehicles touches the yellow line on the road?"; direction and lane checks in `tests/core.test.ts`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/traffic.ts`, `web/src/isometric/cityLayout.ts`, `web/src/main.ts`, `tests/core.test.ts`
+
+### D-067
+- Date: 20 December 2026
+- Area: Walking pace
+- Context: The 1.4 m/s player speed still made the avatar move too quickly for a relaxed neighborhood walk.
+- Decision: Supersede D-062 for walking pace. Use 0.9 m/s on 2 m tiles, making a cardinal step about 2.22 seconds and a diagonal step about 3.14 seconds. Animate each accepted step for its server-provided duration.
+- Alternatives considered: Preserve the previous pace; shorten only the walk animation while advancing the server position at the old rate.
+- Why: Movement and visual stride now share a slower, measured pace.
+- Evidence: User report: "the character walks too fast"; duration checks in `tests/core.test.ts`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `src/world/movement.ts`, `web/src/main.ts`, `tests/core.test.ts`, `docs/city-visual-spec.md`
+
+### D-068
+- Date: 20 December 2026
+- Area: Keyboard and touch movement
+- Context: Keyboard directions did not match the isometric screen, input repeated too quickly for the server cadence, and releasing a key could interrupt a tile unexpectedly.
+- Decision: Map arrows and WASD to the visible screen directions, accept input only on the focused world canvas, repeat held input at the accepted movement cadence, and let a started tile finish after release. Make Space and Stop halt at the last completed tile, then wait for the server's next-move time before accepting another step. Give the touch joystick the same movement cadence and keep controls and text fields on normal browser keyboard navigation.
+- Alternatives considered: Capture movement keys across the entire page; send rapid requests and show refusals; stop interpolation at an arbitrary position.
+- Why: Direction, pacing and focus now behave predictably for keyboard users and players using the touch joystick.
+- Evidence: User report: "the keyboard navigation are not usable" and "too hard to navigate via keyboard"; keyboard mapping and stop cooldown checks in `tests/core.test.ts`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/keyboard.ts`, `web/src/main.ts`, `src/world/world.ts`, `tests/core.test.ts`
+
+### D-069
+- Date: 20 December 2026
+- Area: Scene rendering performance
+- Context: Every player update rebuilt the static ground tiles, multiplying rendering work across the expanded map.
+- Decision: Cache the town's static scene layer by scene and lot/building state; update actors and traffic independently during movement.
+- Alternatives considered: Rebuild all tiles for every presence and movement event; reduce city size to compensate.
+- Why: Keeps large static scenery out of the frequent movement-update path.
+- Evidence: The town is 48 × 48 tiles and `render()` now recreates the scene only when its scene or lot signature changes.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`, `web/src/isometric/renderer.ts`
+
+### D-070
+- Date: 20 December 2026
+- Area: Isometric scale
+- Context: The avatar silhouette read too large against street traffic and storefronts, while the facade doors and floors were drawn below a believable human scale.
+- Decision: Size the isometric avatar to 56 px tall for a 1.75 m person on the 2 m tile projection. Draw storefront doors at human height and use 80 px storeys to represent 2.5 m. Keep vehicle frame scaling based on the dimensions recorded in its asset manifest.
+- Alternatives considered: Scale the full scene uniformly; change the world tile size; leave facades and avatars at unrelated pixel dimensions.
+- Why: Ties people, doors, storefront heights and road geometry to one stated world scale.
+- Evidence: User report: "there is no proper scaling, like the character is bigger than the cars, and buildings?"; asset dimensions in `web/public/assets/vehicles/README.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`, `web/src/isometric/buildings.ts`, `docs/city-visual-spec.md`

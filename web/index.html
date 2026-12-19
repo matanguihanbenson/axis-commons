@@ -7,12 +7,12 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="world" aria-label="Axis Commons city world"></canvas>
+      <canvas id="world" tabindex="0" aria-label="Axis Commons town. Focus this world to move with the arrow keys or WASD. Hold a direction to keep walking. Press Space to stop. Click or tap a walkable tile to walk there." aria-describedby="movementHelp"></canvas>
       <div id="locationBadge" class="location-badge" aria-live="polite">
         <span id="locationName" class="location-name">Town Square</span>
-        <span class="location-caption">WASD, arrows, or tap to move</span>
+        <span class="location-caption">Hold arrows or WASD to walk</span>
       </div>
-      <div class="move-hint" aria-hidden="true">Click or tap a tile to walk</div>
+      <div id="movementHelp" class="move-hint">Focus the world, then hold arrows or WASD. Space stops. Click or tap a tile to walk there.</div>
       <button id="menuButton" class="hud-button hud-menu" type="button" aria-label="Open controls" aria-expanded="false" aria-controls="panel">Menu</button>
       <button id="fullscreenButton" class="hud-button hud-fullscreen" type="button" aria-label="Toggle full screen">Full screen</button>
       <div id="joystick" class="joystick" aria-hidden="true">

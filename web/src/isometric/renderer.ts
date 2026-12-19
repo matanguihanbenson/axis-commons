@@ -82,7 +82,7 @@ function createCrosswalk(
       { x: stripeStartX, y: endY + 1 }
     ].map((point) => projectTile(point, mapHeight));
     graphics.poly(corners.flatMap((point) => [point.x, point.y]), true);
-    graphics.fill(0xe8e4d8);
+    graphics.fill({ color: 0xe8e4d8 });
   }
   graphics.zIndex = depthKey({ x, y: startY + 2 }, 2);
   return graphics;
@@ -92,8 +92,8 @@ function createCafeDoor(x: number, y: number, mapHeight: number): PIXI.Container
   const root = new PIXI.Container();
   const ground = new PIXI.Graphics();
   ground.ellipse(0, 1, 40, 18).fill({ color: 0x25372f, alpha: 0.22 });
-  ground.poly([-15, 0, 0, -8, 15, 0, 0, 8], true).fill(0xd9c397);
-  ground.poly([-9, -2, 0, -7, 9, -2, 0, 3], true).fill(0x47634f);
+  ground.poly([-15, 0, 0, -8, 15, 0, 0, 8], true).fill({ color: 0xd9c397 });
+  ground.poly([-9, -2, 0, -7, 9, -2, 0, 3], true).fill({ color: 0x47634f });
   const sign = new PIXI.Text({
     text: "CAFÉ",
     style: { fontFamily: "system-ui, sans-serif", fontSize: 13, fontWeight: "800", fill: 0x314c3d, letterSpacing: 1 }
@@ -233,7 +233,7 @@ export function renderIsometricScene(
         sprite.zIndex = depthKey({ x, y });
         sceneLayer.addChild(sprite);
       }
-      if (kind === "fountain" && x === 6 && y === 8) {
+      if (kind === "fountain") {
         props.push(createIsoDecoration("fountain", x, y, scene.height));
       } else if (["tree", "bench", "lamp", "flower", "planter"].includes(kind)) {
         props.push(createIsoDecoration(kind as IsoDecorationKind, x, y, scene.height));

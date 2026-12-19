@@ -98,7 +98,7 @@ export function createTownSquareMap(): TileMap {
 
   return {
     id: TOWN_SQUARE_ID,
-    revision: "town-square-isometric-v2",
+    revision: "town-square-isometric-v3",
     width,
     height,
     spawn: { ...TOWN_SQUARE_SPAWN },
@@ -122,6 +122,14 @@ export function isWalkable(map: TileMap, point: Point): boolean {
 export function manhattan(a: Point, b: Point): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
+
+function octileDistance(a: Point, b: Point): number {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  const diagonal = Math.min(dx, dy);
+  return Math.max(dx, dy) - diagonal + diagonal * Math.SQRT2;
+}
+
 export function findPath(
   map: TileMap,
   start: Point,
@@ -143,7 +151,7 @@ export function findPath(
   const open: Point[] = [start];
   const cameFrom = new Map<string, string>();
   const gScore = new Map<string, number>([[startKey, 0]]);
-  const fScore = new Map<string, number>([[startKey, Math.max(Math.abs(goal.x - start.x), Math.abs(goal.y - start.y))]]);
+  const fScore = new Map<string, number>([[startKey, octileDistance(start, goal)]]);
   const closed = new Set<string>();
 
   while (open.length > 0) {
@@ -199,14 +207,11 @@ export function findPath(
           }
         }
 
-        const tentative = (gScore.get(currentKey) ?? Infinity) + 1;
+        const tentative = (gScore.get(currentKey) ?? Infinity) + (diagonal ? Math.SQRT2 : 1);
         if (tentative < (gScore.get(neighborKey) ?? Infinity)) {
           cameFrom.set(neighborKey, currentKey);
           gScore.set(neighborKey, tentative);
-          fScore.set(
-            neighborKey,
-            tentative + Math.max(Math.abs(goal.x - neighbor.x), Math.abs(goal.y - neighbor.y))
-          );
+          fScore.set(neighborKey, tentative + octileDistance(neighbor, goal));
           if (!open.some((point) => point.x === neighbor.x && point.y === neighbor.y)) {
             open.push(neighbor);
           }

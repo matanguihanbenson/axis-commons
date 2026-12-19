@@ -3,21 +3,39 @@ import assert from "node:assert/strict";
 import { createTestWorld } from "../src/world/factory.js";
 import { validateMove, World } from "../src/world/world.js";
 import { createCafeMap, createTownSquareMap, findPath, isWalkable } from "../src/world/map.js";
-import { TOWN_SQUARE_SPAWN, townSquareTiles } from "../src/world/townSquareLayout.js";
+import {
+  TOWN_SQUARE_HEIGHT,
+  TOWN_SQUARE_ROADS,
+  TOWN_SQUARE_CAFE_DOOR,
+  TOWN_SQUARE_SPAWN,
+  TOWN_SQUARE_WIDTH,
+  townSquareTiles
+} from "../src/world/townSquareLayout.js";
 import {
   BUILD_STAGE_MS,
   BUILD_STAGES,
   LOT_RELEASE_MS,
   buildStageAt,
   isNextToLot,
+  lotBounds,
   LOT_SPECS
 } from "../src/world/homes.js";
 import { allowMessage } from "../src/world/rateLimit.js";
 import { isAllowedSize } from "../src/world/validation.js";
 import { walkStepDurationMs } from "../src/world/movement.js";
 import { createTraffic, stepTraffic } from "../web/src/isometric/traffic.js";
+import { directionFromKeyboard, directionFromScreenVector } from "../web/src/isometric/keyboard.js";
+import { TRAFFIC_ROADS } from "../web/src/isometric/cityLayout.js";
 import { inverseProjectPoint, pickTile, projectTile, projectWorldPoint } from "../web/src/isometric/projection.js";
 import { easeCameraPosition, positionAlongWalk } from "../web/src/motion.js";
+
+function lotNeighbor(lotId: string): { x: number; y: number } {
+  const lot = LOT_SPECS.find((entry) => entry.id === lotId)!;
+  const bounds = lotBounds(lot);
+  return bounds.minX > 0
+    ? { x: bounds.minX - 1, y: bounds.minY }
+    : { x: bounds.minX + bounds.width, y: bounds.minY };
+}
 
 test("movement refuses out-of-bounds and teleport attempts", () => {
   const { world } = createTestWorld();
@@ -161,8 +179,32 @@ test("diagonal move is accepted", () => {
 });
 
 test("walking follows measured pace and diagonal distance", () => {
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 1429);
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 2020);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 2222);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 3143);
+});
+
+test("stopping after a completed tile does not add a second walk delay", () => {
+  let now = 1000;
+  const { world } = createTestWorld(() => now);
+  world.join("ana");
+  const first = world.move("ana", "right", undefined, now);
+  assert.equal(first.ok, true);
+  const stepMs = (first.data as { stepMs: number }).stepMs;
+  now += stepMs;
+  const stopped = world.stop("ana", now);
+  assert.equal(stopped.ok, true);
+  assert.equal((stopped.data as { nextMoveAt?: number }).nextMoveAt, now);
+  now += 1;
+  assert.equal(world.move("ana", "right", undefined, now).ok, true);
+});
+
+test("screen arrows map to screen directions on the isometric tile grid", () => {
+  assert.equal(directionFromKeyboard(new Set(["arrowup"]), true), "up-left");
+  assert.equal(directionFromKeyboard(new Set(["arrowright"]), true), "up-right");
+  assert.equal(directionFromKeyboard(new Set(["arrowup", "arrowleft"]), true), "left");
+  assert.equal(directionFromKeyboard(new Set(["arrowdown", "arrowright"]), true), "right");
+  assert.equal(directionFromKeyboard(new Set(["arrowup"]), false), "up");
+  assert.equal(directionFromScreenVector(0, 0), null);
 });
 
 test("isometric projection places 2:1 tiles and picks their centers", () => {
@@ -173,18 +215,41 @@ test("isometric projection places 2:1 tiles and picks their centers", () => {
 });
 
 test("traffic uses separated lanes with distinct speeds and yields at crossings", () => {
-  const roads = [{ id: "test-road", startY: 3, endY: 5, firstLaneY: 3.75, centerY: 4.5, lastLaneY: 5.25, crossings: [8] }];
-  const vehicles = createTraffic(roads, 16);
-  assert.deepEqual(new Set(vehicles.map((vehicle) => vehicle.laneY)), new Set([3.75, 5.25]));
+  const roads = [{ id: "test-road", startY: 7, endY: 9, firstLaneY: 7.25, centerY: 8, lastLaneY: 8.75, crossings: [8] }];
+  const vehicles = createTraffic(roads, 48);
+  assert.deepEqual(new Set(vehicles.map((vehicle) => vehicle.laneY)), new Set([7.25, 8.75]));
   assert.equal(new Set(vehicles.map((vehicle) => vehicle.desiredSpeedMps)).size, vehicles.length);
 
   const vehicle = vehicles[0];
   vehicle.traveledMeters = 15;
   vehicle.speedMps = 4;
   vehicle.lastFrameAt = 1000;
-  const pose = stepTraffic(vehicles, roads, [{ x: 8, y: 4 }], 1080).get(vehicle.id);
+  const pose = stepTraffic(vehicles, roads, [{ x: 8, y: 8 }], 1080).get(vehicle.id);
   assert.ok(pose);
   assert.ok(pose.speedMps < 4);
+});
+
+test("traffic headings agree with travel direction and four long streets", () => {
+  assert.equal(TOWN_SQUARE_WIDTH, 48);
+  assert.equal(TOWN_SQUARE_HEIGHT, 48);
+  assert.equal(TRAFFIC_ROADS.length, 4);
+  assert.equal(TRAFFIC_ROADS[0].centerY - TRAFFIC_ROADS[0].firstLaneY, 0.75);
+  assert.equal(TRAFFIC_ROADS[0].lastLaneY - TRAFFIC_ROADS[0].centerY, 0.75);
+
+  const vehicles = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
+  const eastbound = vehicles.find((vehicle) => vehicle.direction === 1)!;
+  const westbound = vehicles.find((vehicle) => vehicle.direction === -1)!;
+  eastbound.traveledMeters = 40;
+  westbound.traveledMeters = 40;
+  eastbound.speedMps = 5;
+  westbound.speedMps = 5;
+  eastbound.lastFrameAt = 1000;
+  westbound.lastFrameAt = 1000;
+  const poses = stepTraffic(vehicles, TRAFFIC_ROADS, [], 1040);
+  assert.ok(poses.get(eastbound.id)!.x > 20);
+  assert.ok(poses.get(westbound.id)!.x < 20);
+  assert.equal(eastbound.heading, "south-east");
+  assert.equal(westbound.heading, "north-west");
 });
 
 test("diagonal corner is blocked", () => {
@@ -203,7 +268,7 @@ test("diagonal is not faster than straight", () => {
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
   now = 1500;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
-  now = 3120;
+  now = 4243;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -305,7 +370,7 @@ test("stop cancels an active walk", () => {
   now = 4000;
   const walked = world.walk("ana", { x: 3, y: 0 }, undefined, now);
   assert.equal(walked.ok, true);
-  now = 5500;
+  now = 6300;
   const stopped = world.stop("ana", now);
   assert.equal(stopped.ok, true);
   assert.deepEqual((stopped.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 0 });
@@ -348,7 +413,7 @@ test("walking through a doorway changes place", () => {
   const result = world.move("ana", "right", undefined, now);
   assert.equal(result.ok, true);
   assert.equal((result.data as { place?: string })?.place, "town-square");
-  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 11, y: 9 });
+  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, TOWN_SQUARE_CAFE_DOOR);
   assert.equal(world.getPlace("ana"), "town-square");
 });
 
@@ -536,7 +601,7 @@ test("first move starts immediately and the next move respects walking speed", (
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
   now += 100;
   assert.equal(world.move("ana", "down", undefined, now).ok, false);
-  now += 1329;
+  now += 2122;
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
 });
 
@@ -546,7 +611,7 @@ test("a diagonal step can start as soon as the prior cardinal step finishes", ()
   world.join("ana", "cafe-corner");
   store.setPosition("ana", { x: 2, y: 2 });
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
-  now += 1429;
+  now += 2222;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -663,8 +728,8 @@ test("entering a place uses a nearby open arrival tile", () => {
   world.join("ana", "cafe-corner");
   world.join("ben");
   store.setPosition("ana", { x: 9, y: 3 });
-  store.setPosition("ben", { x: 11, y: 8 });
-  const entered = world.move("ben", "down");
+  store.setPosition("ben", { x: TOWN_SQUARE_CAFE_DOOR.x - 1, y: TOWN_SQUARE_CAFE_DOOR.y });
+  const entered = world.move("ben", "right");
   const arrival = (entered.data as { position?: { x: number; y: number } })?.position;
   assert.equal(entered.ok, true);
   assert.equal(world.getPlace("ben"), "cafe-corner");
@@ -676,9 +741,9 @@ test("walking through the cafe door enters the cafe", () => {
   let now = 1000;
   const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  store.setPosition("ana", { x: 11, y: 10 });
-  now = 2500;
-  const result = world.move("ana", "up", undefined, now);
+  store.setPosition("ana", { x: TOWN_SQUARE_CAFE_DOOR.x - 1, y: TOWN_SQUARE_CAFE_DOOR.y });
+  now += 100;
+  const result = world.move("ana", "right", undefined, now);
   assert.equal(result.ok, true);
   assert.equal((result.data as { place?: string })?.place, "cafe-corner");
   assert.equal(world.getPlace("ana"), "cafe-corner");
@@ -698,6 +763,8 @@ test("walking through the cafe exit returns to the town square", () => {
 
 test("lot tiles are fixed walkable corner plots", () => {
   const map = createTownSquareMap();
+  assert.equal(map.width, 48);
+  assert.equal(map.height, 48);
   assert.equal(LOT_SPECS.length, 4);
   for (const lot of LOT_SPECS) {
     assert.equal(lot.tiles.length, 4);
@@ -709,15 +776,26 @@ test("lot tiles are fixed walkable corner plots", () => {
 
 test("town square traffic lanes stay closed except at marked crossings", () => {
   const map = createTownSquareMap();
-  for (const y of [3, 4, 5, 12, 13, 14]) {
-    for (let x = 0; x < map.width; x += 1) {
-      assert.equal(isWalkable(map, { x, y }), [2, 8, 13].includes(x));
+  for (const road of TOWN_SQUARE_ROADS) {
+    for (let y = road.startY; y <= road.endY; y += 1) {
+      for (let x = 0; x < map.width; x += 1) {
+        assert.equal(isWalkable(map, { x, y }), road.crossings.some((crossing) => crossing === x));
+      }
     }
+    const centerY = Math.floor((road.startY + road.endY) / 2);
+    assert.equal(townSquareTiles[centerY][12], "crosswalk");
+    assert.equal(townSquareTiles[centerY][0], "roadMark");
   }
-  assert.equal(townSquareTiles[4][8], "crosswalk");
-  assert.equal(townSquareTiles[13][8], "crosswalk");
-  assert.equal(townSquareTiles[4][0], "roadMark");
-  assert.equal(townSquareTiles[13][0], "roadMark");
+});
+
+test("town paths reach every district and outer home lot", () => {
+  const map = createTownSquareMap();
+  for (const lot of LOT_SPECS) {
+    const destination = lotNeighbor(lot.id);
+    const path = findPath(map, TOWN_SQUARE_SPAWN, destination, new Set());
+    assert.ok(path, `No path from the Plaza to ${lot.id}.`);
+    assert.deepEqual(path[path.length - 1], destination);
+  }
 });
 
 test("claim lot requires standing next to a free town square lot", () => {
@@ -726,7 +804,7 @@ test("claim lot requires standing next to a free town square lot", () => {
   const far = world.claimLot("ana", "lot-sw");
   assert.equal(far.ok, false);
   assert.equal(far.message, "Stand next to the lot to claim it.");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   const claim = world.claimLot("ana", "lot-sw", 1000);
   assert.equal(claim.ok, true);
   assert.equal(store.getLot("lot-sw")?.owner, "ana");
@@ -737,13 +815,13 @@ test("one lot per player and a claimed lot cannot be claimed again", () => {
   const { world, store } = createTestWorld(() => 1000);
   world.join("ana");
   world.join("ben");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   store.setPosition("ben", { x: 3, y: 9 });
   assert.equal(world.claimLot("ana", "lot-sw").ok, true);
   const secondPlayer = world.claimLot("ben", "lot-sw");
   assert.equal(secondPlayer.ok, false);
   assert.equal(secondPlayer.message, "That lot is no longer available.");
-  store.setPosition("ana", { x: 2, y: 0 });
+  store.setPosition("ana", lotNeighbor("lot-nw"));
   const secondLot = world.claimLot("ana", "lot-nw");
   assert.equal(secondLot.ok, false);
   assert.equal(secondLot.message, "You already have a lot.");
@@ -753,7 +831,7 @@ test("last lot race has one winner and duplicate action id is idempotent", () =>
   const { world, store } = createTestWorld(() => 1000);
   world.join("ana");
   world.join("ben");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   store.setPosition("ben", { x: 3, y: 9 });
   const first = world.handle("ana", {
     seq: 1,
@@ -782,7 +860,7 @@ test("lot is released after 14 days without a visit and all lots release at pilo
   let now = 1000;
   const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   assert.equal(world.claimLot("ana", "lot-sw", now).ok, true);
   now = 1000 + LOT_RELEASE_MS;
   assert.equal(world.releaseExpiredLots(now), true);
@@ -790,7 +868,7 @@ test("lot is released after 14 days without a visit and all lots release at pilo
   assert.equal(store.getHouse("house-lot-sw"), undefined);
   now += 1000;
   world.join("ana");
-  store.setPosition("ana", { x: 2, y: 0 });
+  store.setPosition("ana", lotNeighbor("lot-nw"));
   assert.equal(world.claimLot("ana", "lot-nw", now).ok, true);
   assert.equal(world.releaseAllLots().ok, true);
   assert.equal(store.getLot("lot-nw")?.owner ?? null, null);
@@ -801,7 +879,7 @@ test("blueprint pick stores style and starts build", () => {
   const now = 1_000_000;
   const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   assert.equal(world.claimLot("ana", "lot-sw", now).ok, true);
   const bad = world.chooseBlueprint("ana", "lot-sw", "castle", now);
   assert.equal(bad.ok, false);
@@ -833,7 +911,7 @@ test("single alarm advances stages in order and resumes after restart", () => {
   const minute = 60_000;
   const { world, store } = createTestWorld(() => now, 30_000, BUILD_STAGE_MS);
   world.join("ana");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   assert.equal(world.claimLot("ana", "lot-sw", now).ok, true);
   assert.equal(world.chooseBlueprint("ana", "lot-sw", "townhouse", now).ok, true);
   assert.equal(world.nextAlarmAt(now), BUILD_STAGE_MS);
@@ -874,7 +952,7 @@ test("late joiner snapshot has current stage and time left", () => {
   const minute = 60_000;
   const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  store.setPosition("ana", { x: 2, y: 15 });
+  store.setPosition("ana", lotNeighbor("lot-sw"));
   assert.equal(world.claimLot("ana", "lot-sw", now).ok, true);
   assert.equal(world.chooseBlueprint("ana", "lot-sw", "shop-house", now).ok, true);
   now = 30 * minute;

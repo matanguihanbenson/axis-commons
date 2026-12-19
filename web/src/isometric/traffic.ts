@@ -45,10 +45,14 @@ export interface VehiclePose {
 }
 
 const FLEET = [
-  { id: "north-east-taxi", band: 0, direction: 1 as const, kind: "taxi" as const, x: -3, speed: 7.2 },
-  { id: "north-west-taxi", band: 0, direction: -1 as const, kind: "taxi" as const, x: 12, speed: 9.3 },
-  { id: "south-east-taxi", band: 1, direction: 1 as const, kind: "taxi" as const, x: 8, speed: 5.8 },
-  { id: "south-west-ambulance", band: 1, direction: -1 as const, kind: "ambulance" as const, x: 4, speed: 8.1 }
+  { id: "north-avenue-eastbound", band: 0, direction: 1 as const, kind: "taxi" as const, x: 2, speed: 6.1 },
+  { id: "north-avenue-westbound", band: 0, direction: -1 as const, kind: "taxi" as const, x: 31, speed: 7.6 },
+  { id: "market-avenue-eastbound", band: 1, direction: 1 as const, kind: "taxi" as const, x: 18, speed: 5.4 },
+  { id: "market-avenue-westbound", band: 1, direction: -1 as const, kind: "ambulance" as const, x: 42, speed: 8.2 },
+  { id: "plaza-avenue-eastbound", band: 2, direction: 1 as const, kind: "ambulance" as const, x: 7, speed: 6.8 },
+  { id: "plaza-avenue-westbound", band: 2, direction: -1 as const, kind: "taxi" as const, x: 35, speed: 5.8 },
+  { id: "garden-avenue-eastbound", band: 3, direction: 1 as const, kind: "taxi" as const, x: 24, speed: 7.2 },
+  { id: "garden-avenue-westbound", band: 3, direction: -1 as const, kind: "taxi" as const, x: 45, speed: 6.5 }
 ];
 
 export function createTraffic(bands: readonly RoadBand[], mapWidth: number): TrafficVehicle[] {
@@ -59,6 +63,7 @@ export function createTraffic(bands: readonly RoadBand[], mapWidth: number): Tra
     return {
       id: entry.id,
       kind,
+      // Along this map's east-west roads, increasing x projects south-east and decreasing x north-west.
       heading: entry.direction === 1 ? "south-east" : "north-west",
       direction: entry.direction,
       laneY: entry.direction === 1 ? band.firstLaneY : band.lastLaneY,

@@ -21,27 +21,27 @@ export const BUILD_STAGE_MS = 12 * 60 * 1000;
 export const BUILD_TOTAL_MS = BUILD_STAGE_MS * BUILD_STAGES.length;
 export const LOT_RELEASE_MS = 14 * 24 * 60 * 60 * 1000;
 
-// Four 2x2 grass corner plots that are already drawn on the town square map.
+// The four buildable plots sit at the edges of the connected town districts.
 export const LOT_SPECS: LotSpec[] = [
   {
     id: "lot-nw",
     name: "Northwest lot",
-    tiles: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]
+    tiles: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]
   },
   {
     id: "lot-ne",
     name: "Northeast lot",
-    tiles: [{ x: 14, y: 0 }, { x: 15, y: 0 }, { x: 14, y: 1 }, { x: 15, y: 1 }]
+    tiles: [{ x: 44, y: 1 }, { x: 45, y: 1 }, { x: 44, y: 2 }, { x: 45, y: 2 }]
   },
   {
     id: "lot-sw",
     name: "Southwest lot",
-    tiles: [{ x: 2, y: 16 }, { x: 3, y: 16 }, { x: 2, y: 17 }, { x: 3, y: 17 }]
+    tiles: [{ x: 1, y: 44 }, { x: 2, y: 44 }, { x: 1, y: 45 }, { x: 2, y: 45 }]
   },
   {
     id: "lot-se",
     name: "Southeast lot",
-    tiles: [{ x: 14, y: 16 }, { x: 15, y: 16 }, { x: 14, y: 17 }, { x: 15, y: 17 }]
+    tiles: [{ x: 44, y: 44 }, { x: 45, y: 44 }, { x: 44, y: 45 }, { x: 45, y: 45 }]
   }
 ];
 

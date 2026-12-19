@@ -718,16 +718,22 @@ export class World {
           : activePath.waypoints[completedSteps - 1];
       this.store.setPosition(memberId, stoppedPosition);
       this.activePaths.delete(memberId);
-      this.lastMoveAt.set(memberId, activePath.startedAt + elapsedWalkStepMs(activePath.stepDurationsMs, completedSteps));
+      const lastStepStartedAt = activePath.startedAt +
+        elapsedWalkStepMs(activePath.stepDurationsMs, Math.max(0, completedSteps - 1));
+      this.lastMoveAt.set(memberId, lastStepStartedAt);
       this.lastMoveDurationMs.set(
         memberId,
         activePath.stepDurationsMs[Math.max(0, completedSteps - 1)] ?? activePath.stepDurationsMs[0]
       );
-      return ok({ position: stoppedPosition });
+      const nextMoveAt =
+        this.lastMoveAt.get(memberId)! + this.lastMoveDurationMs.get(memberId)!;
+      return ok({ position: stoppedPosition, nextMoveAt });
     }
 
     this.activePaths.delete(memberId);
-    return ok({ position });
+    const nextMoveAt = (this.lastMoveAt.get(memberId) ?? now) +
+      (this.lastMoveDurationMs.get(memberId) ?? 0);
+    return ok({ position, nextMoveAt });
   }
 
   setAvatar(memberId: string, avatar: string): ServerResult {

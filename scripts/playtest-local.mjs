@@ -148,8 +148,9 @@ async function enterCafe(client) {
   if (client.presence?.place === "cafe-corner") {
     return;
   }
-  await moveTo(client, { x: 11, y: 8 });
-  const door = await client.request({ kind: "move", direction: "down" });
+  const { TOWN_SQUARE_CAFE_DOOR } = await import("../dist/src/world/townSquareLayout.js");
+  await moveTo(client, { x: TOWN_SQUARE_CAFE_DOOR.x - 1, y: TOWN_SQUARE_CAFE_DOOR.y });
+  const door = await client.request({ kind: "move", direction: "right" });
   if (!door.ok || door.data?.place !== "cafe-corner") throw new Error("Could not enter the cafe.");
   await sleep(door.data.stepMs ?? 1500);
 }
@@ -325,7 +326,9 @@ try {
   );
 
   // 7. Claim a lot, pick a blueprint, and watch a full build.
-  await moveTo(observer, { x: 2, y: 15 });
+  const { LOT_SPECS, lotBounds } = await import("../dist/src/world/homes.js");
+  const southwestLot = lotBounds(LOT_SPECS.find((lot) => lot.id === "lot-sw"));
+  await moveTo(observer, { x: southwestLot.minX - 1, y: southwestLot.minY });
   const claimLot = await observer.request({ kind: "claimLot", lotId: "lot-sw" });
   const pickBlueprint = await observer.request({
     kind: "chooseBlueprint",

@@ -1,10 +1,10 @@
 # Local proof controls
 
-Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Walking follows a measured pace of about 1.4 m/s, so diagonal steps take longer than straight steps. You move on the 2:1 isometric town paths and cannot step into traffic outside marked crossings. You start in the town square. Walk through the cafe building door to enter the cafe interior, and walk through the cafe exit door to return to the town square. Other shop doors are closed for now.
+Walking: press Tab until the world canvas is focused, then hold an arrow key or WASD to keep walking. The keys follow screen directions in the isometric town. Release a key to finish the tile you are on. Press Space or use Stop to halt. A short key press still completes one tile. Walking follows a relaxed pace of about 0.9 m/s, and diagonal steps take longer than straight steps. Click or tap a walkable tile to choose a path. The 48 × 48 town has four long streets, four commons and thirteen shops. Roads block walking except at marked crossings. Walk through the cafe doorway at the central plaza to enter the cafe interior. Other shop doors are closed for now.
 
 Avatar: everyone currently uses the same animated female base walk-cycle sprite. A local preview appears at the town-square spawn immediately; after joining, movement follows server-accepted positions and paths. Character selection and customization are deferred; the male base is kept in the organized assets for later.
 
-Traffic: taxis and an ambulance use the imported directional movement spritesheets on the two-lane town-square roads. Speed and spacing vary. Cars slow down for people on marked crossings. Traffic remains decorative and does not affect player collision or movement. Reduced-motion mode freezes the cars.
+Traffic: taxis and ambulances use the imported directional movement spritesheets on two opposing lanes along all four avenues. Cars stay clear of the yellow center marking, use different speeds, and slow for people on marked crossings. Traffic remains decorative and does not affect player collision or movement. Reduced-motion mode freezes the cars. The touch joystick uses the same paced movement as the keyboard.
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
 

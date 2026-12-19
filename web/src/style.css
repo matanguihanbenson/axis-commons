@@ -44,6 +44,11 @@ body {
   touch-action: none;
 }
 
+#world:focus-visible {
+  outline: 3px solid #edcf79;
+  outline-offset: -5px;
+}
+
 .hud-button,
 .location-badge,
 .move-hint {

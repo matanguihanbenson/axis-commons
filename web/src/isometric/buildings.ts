@@ -35,15 +35,16 @@ function quad(
   stroke = 0x392c2b
 ): void {
   graphics.poly(points.flatMap((point) => [point.x, point.y]), true);
-  graphics.fill(color);
+  graphics.fill({ color });
   graphics.stroke({ color: stroke, width: 2, pixelLine: true });
 }
 
 export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIXI.Container {
+  const storeyHeight = 80;
   const root = new PIXI.Container();
   const left = -spec.depth * 64;
   const frontRight = (spec.width - spec.depth) * 64;
-  const lift = spec.floors * 48;
+  const lift = spec.floors * storeyHeight;
   const a = { x: 0, y: 0 };
   const b = { x: spec.width * 64, y: spec.width * 32 };
   const c = { x: frontRight, y: (spec.width + spec.depth) * 32 };
@@ -64,8 +65,8 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   quad(walls, [at, bt, ct, dt], spec.roof, 0x45352d);
 
   for (let floor = 0; floor < spec.floors; floor += 1) {
-    const base = 7 + floor * 48;
-    const windowTop = base + 31;
+    const base = 7 + floor * storeyHeight;
+    const windowTop = base + 42;
     const windowWidth = Math.min(0.105, 0.42 / spec.width);
     const windowsPerFace = Math.max(1, Math.floor(spec.width / 1.5));
     for (let index = 0; index < windowsPerFace; index += 1) {
@@ -132,8 +133,8 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   quad(door, [
     { x: doorA.x, y: doorA.y },
     { x: doorB.x, y: doorB.y },
-    { x: doorB.x, y: doorB.y - 43 },
-    { x: doorA.x, y: doorA.y - 43 }
+    { x: doorB.x, y: doorB.y - 56 },
+    { x: doorA.x, y: doorA.y - 56 }
   ], 0x314543, 0xf0cd91);
 
   const roofTrim = new PIXI.Graphics();

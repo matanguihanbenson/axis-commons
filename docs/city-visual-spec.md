@@ -8,21 +8,21 @@ This document records how the local town renderer applies the user-provided prod
 
 - Ground uses a 2:1 isometric projection. One logical tile is a 128 × 64 px diamond and represents 2 m on each world axis.
 - A tile's top point projects as `screenX = (x - y) × 64 + (mapHeight - 1) × 64`, `screenY = (x + y) × 32`. World positions use the diamond center.
-- Buildings use measured 2 m footprints. The current modular shop facades use 48 px per storey. Character and vehicle artwork is scaled separately from its atlas cell dimensions.
-- The town is 16 × 18 tiles. A vertical render margin keeps rooflines visible without changing logical walk coordinates.
+- Buildings use measured 2 m footprints and 2.5 m storeys. The 56 px isometric avatar height represents about 1.75 m on the tile projection; doors use the same human-scale height. Character and vehicle artwork is scaled separately from its atlas cell dimensions.
+- The town is 48 × 48 tiles with four districts, four avenues, four commons and thirteen storefronts. The camera keeps a steady, viewport-sized zoom and follows the avatar, so it does not fit the entire city on screen. A vertical render margin keeps rooflines visible without changing logical walk coordinates.
 - Isometric projection, tile mapping, traffic, buildings and decorations live in `web/src/isometric/`. The authoritative town walkability and spawn remain in `src/world/`.
 
 ## 2. Town plan and walking
 
-Two 6 m street bands run through the 2 m grid at rows 3–5 and 12–14. Each has two opposing 3 m lanes with their centers 1.5 m from the center divider. Crossings are at columns 2, 8 and 13. The middle row carries the supplied yellow dashed center marking. Street tiles block walking outside the marked crossings.
+Four 6 m street bands run across rows 8–10, 19–21, 30–32 and 41–43. Each has two opposing lanes. Their centers are at 1.5 m on each side of the yellow divider, which leaves a clear gap between the car bodies and the marking. Crossings at columns 4, 12, 20, 28, 36 and 44 connect the sidewalks. Street tiles block walking outside those marked crossings.
 
-The cafe is an accessible building at the Plaza edge. Its marked doorway is the only town exit into the cafe map. The town spawn opens onto the Plaza. The four house lots remain at the map corners, outside the vehicle lanes.
+The cafe is at the central Plaza. Its marked doorway is the only town exit into the cafe map. The town spawn opens onto the Plaza. Four buildable home lots sit at the town's outer corners. Paths and open grass connect the storefront blocks, parks and avenues.
 
-Server movement runs at 1.4 m/s. A 2 m cardinal step takes about 1.43 seconds; a 2.83 m diagonal step takes about 2.02 seconds. The server sends the accepted per-step times, and the browser interpolates along those waypoints. A player's first step can begin immediately after joining. Reduced-motion mode renders the accepted destination without interpolation.
+Server movement runs at 0.9 m/s. A 2 m cardinal step takes about 2.22 seconds; a 2.83 m diagonal step takes about 3.14 seconds. The server sends accepted per-step times, and the browser animates each stride at that pace. Arrow keys and WASD map to screen directions in the isometric town. Holding a key walks one accepted step at a time; releasing finishes the current tile. Space and Stop halt movement. The touch joystick uses the same step timing instead of sending rapid rejected requests. The browser focuses keyboard movement on the world canvas, leaving text fields and buttons available for ordinary keyboard navigation. Reduced-motion mode renders the accepted destination without interpolation.
 
 ## 3. Traffic
 
-Four client-rendered vehicles use the two directional lanes in each street band. Taxi and ambulance sizes follow their vehicle measurements; desired speeds vary from 5.8 to 9.3 m/s with gradual acceleration and braking. Sprites face along the isometric road direction and advance their atlas frames by distance traveled rather than on one shared timer.
+Eight client-rendered vehicles use the two directional lanes across the four avenues. Taxi and ambulance sizes follow their vehicle measurements; desired speeds vary from 5.4 to 8.2 m/s with gradual acceleration and braking. Sprites face the direction they travel and advance their atlas frames by distance traveled. Fractional frame positions stay enabled for smooth motion, and static ground tiles are cached instead of rebuilt after each player action.
 
 Vehicles yield at a marked crossing when a pedestrian is on it and the nearest car is within 12 m. They remain decorative: traffic is not collision authority and does not update player positions. Reduced-motion mode freezes vehicles on their lanes.
 

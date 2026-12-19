@@ -12,7 +12,9 @@ Use two isolated browser profiles and a third observer. Start with a blank test 
 
 | Check | Expected result |
 | --- | --- |
-| Isometric town scene | 2:1 ground diamonds align; shop roofs are visible; the character, cars, road divider and curb read at a consistent scale; traffic stays within two lanes and yields at a crossing. Reduced-motion mode freezes ambient traffic. |
+| Town scale and exploration | The 48 × 48 map does not fit the full city on screen. The camera follows the player at a steady zoom through all four districts. Paths connect the four commons, shop blocks, lots and avenues. |
+| Keyboard navigation | Tab focuses the world. Arrow keys and WASD move in the direction shown on screen, holding a key repeats at walking pace, and releasing completes only the current tile. Space stops. Inputs remain usable in text fields and the controls drawer. |
+| Isometric town scene | 2:1 ground diamonds align; shop roofs are visible; the character, cars, road divider and curb read at a consistent scale. Traffic faces its travel direction, stays clear of the center marking and yields at a crossing. Reduced-motion mode freezes ambient traffic. |
 | Enter separately and find the café | Both see each other's saved avatars. The observer sees the correct number of people. A fresh visit alone offers a solo activity. |
 | Click the same chair simultaneously | One seat, one winner. The other member sees an available alternative. Switching tabs or retrying never duplicates a person. |
 | Sit together, order and exchange a sentence | Both see the drinks arrive. Only seated participants receive the message. The observer's connection receives no table text. |
@@ -57,9 +59,11 @@ Count a repeat whether or not the pair used the meeting feature. Separately tall
 
 ## 4. Record the decision
 
+**Local scripted run, 20 December 2026:** `npm run playtest:local` passed all 7 checks. This verifies the local two-player flows in the script; it does not replace an owner-led visual and keyboard playtest. The build relies on D-065 through D-070.
+
 | Run detail | Observation |
 | --- | --- |
-| Date, build, environment, devices and networks | Pending |
+| Date, build, environment, devices and networks | 20 December 2026; local Node server and browser clients; no production network |
 | Pairs invited, entered, seated, completed and returned | Pending |
 | Accepted plans and completed meetings | Pending |
 | Latency, errors and recovery | Pending |
