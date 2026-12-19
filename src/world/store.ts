@@ -55,6 +55,7 @@ export interface WorldStore {
   addOrbitRequest(request: OrbitRequest): void;
   removeOrbitRequest(from: string, to: string): void;
   hasOrbitPair(a: string, b: string): boolean;
+  getOrbitPairs(): Array<[string, string]>;
   addOrbitPair(a: string, b: string): void;
   removeOrbitPair(a: string, b: string): void;
   getTableMessages(tableId: string): TableMessage[];
@@ -197,6 +198,13 @@ export class InMemoryStore implements WorldStore {
     this.orbitPairs.delete(this.pairKey(a, b));
   }
 
+  getOrbitPairs(): Array<[string, string]> {
+    return [...this.orbitPairs].map((key) => {
+      const [a, b] = key.split("\u0000");
+      return [a, b] as [string, string];
+    });
+  }
+
   getTableMessages(tableId: string): TableMessage[] {
     return (this.tableMessages.get(tableId) ?? []).map((message) => ({
       ...message
@@ -230,7 +238,8 @@ export class InMemoryStore implements WorldStore {
 export function createTestMembers(): MemberRecord[] {
   return [
     { id: "ana", displayName: "Ana" },
-    { id: "ben", displayName: "Ben" }
+    { id: "ben", displayName: "Ben" },
+    { id: "observer", displayName: "Observer" }
   ];
 }
 

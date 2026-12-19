@@ -69,7 +69,8 @@ export class World {
   constructor(
     private readonly store: WorldStore,
     private readonly map: TileMap,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    private readonly seatHoldMs: number = 30_000
   ) {}
 
   handle(
@@ -335,7 +336,7 @@ export class World {
       if (seat) {
         seat.occupant = null;
         seat.heldFor = memberId;
-        seat.heldUntil = now + SEAT_HOLD_MS;
+        seat.heldUntil = now + this.seatHoldMs;
         this.store.saveSeat(seat);
       }
       this.store.setMemberSeat(memberId, null);
@@ -529,6 +530,7 @@ export class World {
       drink: ReturnType<WorldStore["getDrink"]>;
       awards: string[];
     }>;
+    orbitPairs: Array<[string, string]>;
   } {
     return {
       members: this.store.listMembers().map((member) => ({
@@ -538,7 +540,8 @@ export class World {
         seatId: this.store.getMemberSeat(member.id),
         drink: this.store.getDrink(member.id),
         awards: this.store.listAwards(member.id)
-      }))
+      })),
+      orbitPairs: this.store.getOrbitPairs()
     };
   }
 

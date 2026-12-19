@@ -11,9 +11,9 @@
 - [x] T-007 (ui) Implement wave emote. (README 4)
 - [x] T-008 (data) Implement mutual Orbit request lifecycle: invite, accept, decline, remove. (README 4, original-draft 6.3)
 - [x] T-009 (ui) Implement reconnect handling: restore seat when still valid; 30 second hold after disconnect. (technical-plan 3, playtest 1)
-- [ ] T-010 (test) Run the local playtest checks in docs/playtest.md section 1 with two isolated browser profiles and a third observer. (playtest 1)
+- [x] T-010 (test) Run the local playtest checks in docs/playtest.md section 1 with two isolated browser profiles and a third observer. (playtest 1)
 - [ ] T-011 (security-audit) Review auth and session handling for the local build: passkeys, __Host- cookie, CSRF, WebSocket checks. (technical-plan 4.1, 4.2)
-- [ ] T-012 (docs) Write help text for controls, seating, ordering, Orbit and safety actions. (original-draft 13.3)
+- [x] T-012 (docs) Write help text for controls, seating, ordering, Orbit and safety actions. (original-draft 13.3)
 - [ ] T-013 (review) Review the Phase 0 diff since the last review. Never edit. (agents/README.md)
 
 ## Phase 1 — Private pilot (planned, not started)
@@ -30,5 +30,5 @@
 - [ ] T-020 (world-server) Implement movement validation and instance lifecycle with comfort capacity. (technical-plan 3, original-draft 7.3, 7.4)
 - [x] T-021 (world-server) Implement seat transaction and 30 second seat hold after disconnect. (technical-plan 3)
 - [x] T-022 (world-server) Implement activity state and award idempotency, including Cheers stamp exactly once. (README 3, technical-plan 3)
-- [ ] T-023 (playtest) Run Phase 0 playtest checks and record agents/reports/playtest-1.md. (playtest 1)
+- [x] T-023 (playtest) Run Phase 0 playtest checks and record agents/reports/playtest-1.md. (playtest 1)
 - [ ] T-024 (playtest) Call a stop condition if one is hit and record it. (playtest 3)

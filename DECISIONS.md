@@ -382,3 +382,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: web/src/main.ts
+
+### D-031
+- Date: 19 December 2026
+- Area: Automated testing
+- Context: Phase 0 needed proof that every playtest check passes.
+- Decision: Run the Phase 0 checks with `npm run playtest:local`, which starts the real local server and drives three WebSocket clients (Ana, Ben, observer) using the same protocol as the browser. Short waits and an injectable clock cover timing instead of long sleeps.
+- Alternatives considered: Manual browser checks only, or a fake server.
+- Why: Proves behaviour over real connections and keeps timing short.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: scripts/playtest-local.mjs

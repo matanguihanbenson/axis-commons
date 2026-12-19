@@ -4,7 +4,10 @@ import type { ClientEnvelope, Intention } from "./protocol.js";
 
 const port = Number(process.env.PORT ?? 8080);
 const host = "127.0.0.1";
-const { world } = createTestWorld();
+const { world } = createTestWorld(
+  () => Date.now(),
+  Number(process.env.SEAT_HOLD_MS ?? 30_000)
+);
 
 interface ClientState {
   memberId: string | null;

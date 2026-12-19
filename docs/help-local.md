@@ -1,0 +1,15 @@
+# Local proof controls
+
+Walking: use the arrow keys or WASD. Movement is one tile at a time and stops at walls and other people.
+
+Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
+
+Ordering and Cheers: while seated, use the order drink control. After both people at a table have ordered and chosen Cheers, each earns one first-round stamp. Choosing Cheers again does not add a second stamp.
+
+Table chat: messages sent at a table reach only the people seated at that table. An observer who is not seated does not receive table text.
+
+Wave: use the wave control to send a short greeting to nearby people. A person alone sees a solo activity prompt.
+
+Orbit: use the invite control to invite another person. They can accept or decline. Accepting creates one mutual relationship for both. A declined request disappears and sends no rejection notice.
+
+Reconnect: if you disconnect and return within 30 seconds, you can reclaim your seat. After that, another person can take it and you cannot displace them. Earned stamps are restored on reconnect.
