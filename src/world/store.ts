@@ -1,0 +1,239 @@
+import type { Point } from "../protocol.js";
+
+export interface MemberRecord {
+  id: string;
+  displayName: string;
+}
+
+export interface SeatRecord {
+  id: string;
+  tableId: string;
+  position: Point;
+  occupant: string | null;
+  heldFor: string | null;
+  heldUntil: number | null;
+}
+
+export interface DrinkRecord {
+  memberId: string;
+  tableId: string;
+  status: "ordered" | "delivered";
+}
+
+export interface TableMessage {
+  id: string;
+  tableId: string;
+  memberId: string;
+  text: string;
+  audience: string;
+  createdAt: number;
+}
+
+export interface OrbitRequest {
+  from: string;
+  to: string;
+}
+
+export interface WorldStore {
+  getMember(id: string): MemberRecord | undefined;
+  listMembers(): MemberRecord[];
+  getPosition(memberId: string): Point | undefined;
+  setPosition(memberId: string, position: Point): void;
+  clearPosition(memberId: string): void;
+  getSeat(seatId: string): SeatRecord | undefined;
+  listSeats(): SeatRecord[];
+  saveSeat(seat: SeatRecord): void;
+  getMemberSeat(memberId: string): string | undefined;
+  setMemberSeat(memberId: string, seatId: string | null): void;
+  getDrink(memberId: string): DrinkRecord | undefined;
+  saveDrink(drink: DrinkRecord): void;
+  clearDrink(memberId: string): void;
+  hasAward(memberId: string, stamp: string): boolean;
+  addAward(memberId: string, stamp: string): void;
+  listAwards(memberId: string): string[];
+  getOrbitRequests(): OrbitRequest[];
+  addOrbitRequest(request: OrbitRequest): void;
+  removeOrbitRequest(from: string, to: string): void;
+  hasOrbitPair(a: string, b: string): boolean;
+  addOrbitPair(a: string, b: string): void;
+  removeOrbitPair(a: string, b: string): void;
+  getTableMessages(tableId: string): TableMessage[];
+  addTableMessage(message: TableMessage): void;
+  getActionResult(actionId: string): import("../protocol.js").ServerResult | undefined;
+  setActionResult(actionId: string, result: import("../protocol.js").ServerResult): void;
+  getLastSeq(memberId: string): number | undefined;
+  setLastSeq(memberId: string, seq: number): void;
+}
+
+export class InMemoryStore implements WorldStore {
+  private members = new Map<string, MemberRecord>();
+  private positions = new Map<string, Point>();
+  private seats = new Map<string, SeatRecord>();
+  private memberSeats = new Map<string, string>();
+  private drinks = new Map<string, DrinkRecord>();
+  private awards = new Map<string, Set<string>>();
+  private orbitRequests: OrbitRequest[] = [];
+  private orbitPairs = new Set<string>();
+  private tableMessages = new Map<string, TableMessage[]>();
+  private actionResults = new Map<string, import("../protocol.js").ServerResult>();
+  private lastSeq = new Map<string, number>();
+
+  constructor(members: MemberRecord[], seats: SeatRecord[]) {
+    for (const member of members) {
+      this.members.set(member.id, member);
+    }
+    for (const seat of seats) {
+      this.seats.set(seat.id, { ...seat });
+    }
+  }
+
+  getMember(id: string): MemberRecord | undefined {
+    return this.members.get(id);
+  }
+
+  listMembers(): MemberRecord[] {
+    return [...this.members.values()];
+  }
+
+  getPosition(memberId: string): Point | undefined {
+    const point = this.positions.get(memberId);
+    return point ? { ...point } : undefined;
+  }
+
+  setPosition(memberId: string, position: Point): void {
+    this.positions.set(memberId, { ...position });
+  }
+
+  clearPosition(memberId: string): void {
+    this.positions.delete(memberId);
+  }
+
+  getSeat(seatId: string): SeatRecord | undefined {
+    const seat = this.seats.get(seatId);
+    return seat ? { ...seat, position: { ...seat.position } } : undefined;
+  }
+
+  listSeats(): SeatRecord[] {
+    return [...this.seats.values()].map((seat) => ({
+      ...seat,
+      position: { ...seat.position }
+    }));
+  }
+
+  saveSeat(seat: SeatRecord): void {
+    this.seats.set(seat.id, {
+      ...seat,
+      position: { ...seat.position }
+    });
+  }
+
+  getMemberSeat(memberId: string): string | undefined {
+    return this.memberSeats.get(memberId);
+  }
+
+  setMemberSeat(memberId: string, seatId: string | null): void {
+    if (seatId === null) {
+      this.memberSeats.delete(memberId);
+    } else {
+      this.memberSeats.set(memberId, seatId);
+    }
+  }
+
+  getDrink(memberId: string): DrinkRecord | undefined {
+    const drink = this.drinks.get(memberId);
+    return drink ? { ...drink } : undefined;
+  }
+
+  saveDrink(drink: DrinkRecord): void {
+    this.drinks.set(drink.memberId, { ...drink });
+  }
+
+  clearDrink(memberId: string): void {
+    this.drinks.delete(memberId);
+  }
+
+  hasAward(memberId: string, stamp: string): boolean {
+    return this.awards.get(memberId)?.has(stamp) ?? false;
+  }
+
+  addAward(memberId: string, stamp: string): void {
+    if (!this.awards.has(memberId)) {
+      this.awards.set(memberId, new Set());
+    }
+    this.awards.get(memberId)!.add(stamp);
+  }
+
+  listAwards(memberId: string): string[] {
+    return [...(this.awards.get(memberId) ?? [])];
+  }
+
+  getOrbitRequests(): OrbitRequest[] {
+    return this.orbitRequests.map((request) => ({ ...request }));
+  }
+
+  addOrbitRequest(request: OrbitRequest): void {
+    this.orbitRequests.push({ ...request });
+  }
+
+  removeOrbitRequest(from: string, to: string): void {
+    this.orbitRequests = this.orbitRequests.filter(
+      (request) => !(request.from === from && request.to === to)
+    );
+  }
+
+  private pairKey(a: string, b: string): string {
+    return [a, b].sort().join("\u0000");
+  }
+
+  hasOrbitPair(a: string, b: string): boolean {
+    return this.orbitPairs.has(this.pairKey(a, b));
+  }
+
+  addOrbitPair(a: string, b: string): void {
+    this.orbitPairs.add(this.pairKey(a, b));
+  }
+
+  removeOrbitPair(a: string, b: string): void {
+    this.orbitPairs.delete(this.pairKey(a, b));
+  }
+
+  getTableMessages(tableId: string): TableMessage[] {
+    return (this.tableMessages.get(tableId) ?? []).map((message) => ({
+      ...message
+    }));
+  }
+
+  addTableMessage(message: TableMessage): void {
+    const list = this.tableMessages.get(message.tableId) ?? [];
+    list.push({ ...message });
+    this.tableMessages.set(message.tableId, list);
+  }
+
+  getActionResult(actionId: string): import("../protocol.js").ServerResult | undefined {
+    const result = this.actionResults.get(actionId);
+    return result ? { ...result, data: result.data } : undefined;
+  }
+
+  setActionResult(actionId: string, result: import("../protocol.js").ServerResult): void {
+    this.actionResults.set(actionId, { ...result });
+  }
+
+  getLastSeq(memberId: string): number | undefined {
+    return this.lastSeq.get(memberId);
+  }
+
+  setLastSeq(memberId: string, seq: number): void {
+    this.lastSeq.set(memberId, seq);
+  }
+}
+
+export function createTestMembers(): MemberRecord[] {
+  return [
+    { id: "maya", displayName: "Maya" },
+    { id: "noor", displayName: "Noor" }
+  ];
+}
+
+export function createTestSeats(mapSeats: Iterable<SeatRecord>): SeatRecord[] {
+  return [...mapSeats].map((seat) => ({ ...seat, position: { ...seat.position } }));
+}

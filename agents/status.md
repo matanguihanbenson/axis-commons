@@ -9,5 +9,5 @@
 - ui: idle
 - security-audit: idle
 - security-fix: idle
-- world-server: idle
+- world-server: completed Phase 0 core batch (T-019, T-021, T-022); instance lifecycle still open
 - playtest: idle

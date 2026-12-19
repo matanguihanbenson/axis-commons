@@ -7,12 +7,19 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
-    "test": "node --test",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "npm run build && node dist/src/server.js",
+    "start": "node dist/src/server.js",
+    "test": "npm run build && node --test dist/tests/**/*.test.js",
     "check:decisions": "node scripts/check-decisions.mjs"
   },
   "dependencies": {
     "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
   }
 }

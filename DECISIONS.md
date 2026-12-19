@@ -346,3 +346,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: ratified by benny
 - Outcome: Pending
 - Source: benny's message 19 Dec 2026
+
+### D-028
+- Date: 19 December 2026
+- Area: Phase 0 core implementation
+- Context: The local proof core needed concrete values not fixed by the docs.
+- Decision: Use a 10 by 8 walkable tile map, a 100 ms movement cooldown, immediate drink delivery, a 280 character table chat limit, one pending Orbit invitation per pair, and avatar start at tile 0,0.
+- Alternatives considered: Other map sizes and timing values.
+- Why: Keep the first local proof simple and testable while retaining server authority.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/map.ts, src/world/world.ts

@@ -1,0 +1,522 @@
+import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
+import { isWalkable, manhattan } from "./map.js";
+import type { TileMap } from "./map.js";
+import type { WorldStore } from "./store.js";
+
+const MOVE_COOLDOWN_MS = 100;
+const SEAT_HOLD_MS = 30_000;
+const FIRST_ROUND_STAMP = "first-round";
+
+function ok(data?: unknown): ServerResult {
+  return { ok: true, data };
+}
+
+function fail(message: string, code = "refused"): ServerResult {
+  return { ok: false, code, message };
+}
+
+function directionDelta(direction: Direction): Point {
+  switch (direction) {
+    case "up":
+      return { x: 0, y: -1 };
+    case "down":
+      return { x: 0, y: 1 };
+    case "left":
+      return { x: -1, y: 0 };
+    case "right":
+      return { x: 1, y: 0 };
+  }
+}
+
+export interface MoveValidation {
+  ok: boolean;
+  message?: string;
+}
+
+export function validateMove(
+  map: TileMap,
+  current: Point,
+  next: Point,
+  lastMoveAt: number | undefined,
+  now: number,
+  occupied: Set<string>
+): MoveValidation {
+  if (!isWalkable(map, next)) {
+    return { ok: false, message: "That move is not allowed." };
+  }
+  const distance = manhattan(current, next);
+  if (distance !== 1) {
+    return { ok: false, message: "That move is not allowed." };
+  }
+  if (occupied.has(`${next.x},${next.y}`)) {
+    return { ok: false, message: "That move is not allowed." };
+  }
+  if (lastMoveAt !== undefined) {
+    const elapsed = now - lastMoveAt;
+    if (elapsed < MOVE_COOLDOWN_MS * distance) {
+      return { ok: false, message: "That move is not allowed." };
+    }
+  }
+  return { ok: true };
+}
+
+export class World {
+  private readonly lastMoveAt = new Map<string, number>();
+  private readonly cheers = new Map<string, Set<string>>();
+  private readonly connected = new Set<string>();
+  private messageCounter = 0;
+
+  constructor(
+    private readonly store: WorldStore,
+    private readonly map: TileMap,
+    private readonly now: () => number = () => Date.now()
+  ) {}
+
+  handle(
+    memberId: string | null,
+    envelope: ClientEnvelope
+  ): { memberId: string | null; result: ServerResult } {
+    const duplicate = this.store.getActionResult(envelope.actionId);
+    if (duplicate) {
+      return { memberId, result: duplicate };
+    }
+
+    if (
+      memberId !== null &&
+      envelope.intention.kind !== "join" &&
+      envelope.intention.kind !== "reconnect"
+    ) {
+      const lastSeq = this.store.getLastSeq(memberId);
+      if (lastSeq !== undefined && envelope.seq <= lastSeq) {
+        const result = fail("That request is out of order.");
+        this.store.setActionResult(envelope.actionId, result);
+        return { memberId, result };
+      }
+    }
+
+    let activeMember = memberId;
+    let result: ServerResult;
+
+    switch (envelope.intention.kind) {
+      case "join": {
+        activeMember = envelope.intention.memberId;
+        result = this.join(activeMember);
+        break;
+      }
+      case "move": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.move(activeMember, envelope.intention.direction);
+        }
+        break;
+      }
+      case "wave": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.wave(activeMember);
+        }
+        break;
+      }
+      case "claimSeat": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.claimSeat(activeMember, envelope.intention.seatId);
+        }
+        break;
+      }
+      case "releaseSeat": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.releaseSeat(activeMember);
+        }
+        break;
+      }
+      case "orderDrink": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.orderDrink(activeMember);
+        }
+        break;
+      }
+      case "chooseCheers": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.chooseCheers(activeMember);
+        }
+        break;
+      }
+      case "tableChat": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.tableChat(activeMember, envelope.intention.text);
+        }
+        break;
+      }
+      case "orbitInvite": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.orbitInvite(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "orbitAccept": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.orbitAccept(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "orbitDecline": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.orbitDecline(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "orbitRemove": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.orbitRemove(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "reconnect": {
+        activeMember = envelope.intention.memberId;
+        result = this.reconnect(activeMember);
+        break;
+      }
+      default: {
+        result = fail("Unknown intention.");
+      }
+    }
+
+    if (result.ok && activeMember !== null) {
+      this.store.setLastSeq(activeMember, envelope.seq);
+    }
+    this.store.setActionResult(envelope.actionId, result);
+    return { memberId: activeMember, result };
+  }
+
+  join(memberId: string): ServerResult {
+    const member = this.store.getMember(memberId);
+    if (!member) {
+      return fail("Unknown member.");
+    }
+    this.store.setPosition(memberId, { x: 0, y: 0 });
+    this.connected.add(memberId);
+    return ok({
+      memberId,
+      position: this.store.getPosition(memberId),
+      map: this.map.id,
+      revision: this.map.revision
+    });
+  }
+
+  move(memberId: string, direction: Direction, now = this.now()): ServerResult {
+    const position = this.store.getPosition(memberId);
+    if (!position) {
+      return fail("Join first.");
+    }
+    const delta = directionDelta(direction);
+    const next = { x: position.x + delta.x, y: position.y + delta.y };
+
+    const occupied = new Set<string>();
+    for (const member of this.store.listMembers()) {
+      if (member.id === memberId) {
+        continue;
+      }
+      const otherPosition = this.store.getPosition(member.id);
+      if (otherPosition) {
+        occupied.add(`${otherPosition.x},${otherPosition.y}`);
+      }
+    }
+
+    const validation = validateMove(
+      this.map,
+      position,
+      next,
+      this.lastMoveAt.get(memberId),
+      now,
+      occupied
+    );
+    if (!validation.ok) {
+      return fail(validation.message ?? "That move is not allowed.");
+    }
+
+    this.store.setPosition(memberId, next);
+    this.lastMoveAt.set(memberId, now);
+    return ok({ position: next });
+  }
+
+  wave(memberId: string): ServerResult {
+    if (!this.store.getPosition(memberId)) {
+      return fail("Join first.");
+    }
+    return ok({ emote: "wave" });
+  }
+
+  claimSeat(memberId: string, seatId: string, now = this.now()): ServerResult {
+    const member = this.store.getMember(memberId);
+    const position = this.store.getPosition(memberId);
+    const seat = this.store.getSeat(seatId);
+    if (!member || !position || !seat) {
+      return fail("That seat is no longer available.");
+    }
+
+    if (
+      seat.heldFor !== null &&
+      seat.heldFor !== memberId &&
+      seat.heldUntil !== null &&
+      now < seat.heldUntil
+    ) {
+      return fail("That seat is no longer available.");
+    }
+
+    if (seat.occupant !== null && seat.occupant !== memberId) {
+      return fail("That seat is no longer available.");
+    }
+
+    if (manhattan(position, seat.position) > 1) {
+      return fail("That seat is no longer available.");
+    }
+
+    const previousSeatId = this.store.getMemberSeat(memberId);
+    if (previousSeatId !== undefined && previousSeatId !== seatId) {
+      const previousSeat = this.store.getSeat(previousSeatId);
+      if (previousSeat) {
+        previousSeat.occupant = null;
+        previousSeat.heldFor = null;
+        previousSeat.heldUntil = null;
+        this.store.saveSeat(previousSeat);
+      }
+      this.store.setMemberSeat(memberId, null);
+    }
+
+    seat.occupant = memberId;
+    seat.heldFor = null;
+    seat.heldUntil = null;
+    this.store.saveSeat(seat);
+    this.store.setMemberSeat(memberId, seatId);
+
+    return ok({ seatId, tableId: seat.tableId });
+  }
+
+  releaseSeat(memberId: string): ServerResult {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId === undefined) {
+      return ok({ released: false });
+    }
+    const seat = this.store.getSeat(seatId);
+    if (seat) {
+      seat.occupant = null;
+      seat.heldFor = null;
+      seat.heldUntil = null;
+      this.store.saveSeat(seat);
+    }
+    this.store.setMemberSeat(memberId, null);
+    return ok({ released: true, seatId });
+  }
+
+  disconnect(memberId: string, now = this.now()): void {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId !== undefined) {
+      const seat = this.store.getSeat(seatId);
+      if (seat) {
+        seat.occupant = null;
+        seat.heldFor = memberId;
+        seat.heldUntil = now + SEAT_HOLD_MS;
+        this.store.saveSeat(seat);
+      }
+      this.store.setMemberSeat(memberId, null);
+    }
+    this.connected.delete(memberId);
+  }
+
+  orderDrink(memberId: string): ServerResult {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId === undefined) {
+      return fail("Sit at a table first.");
+    }
+    const seat = this.store.getSeat(seatId);
+    if (!seat) {
+      return fail("Sit at a table first.");
+    }
+    this.store.saveDrink({
+      memberId,
+      tableId: seat.tableId,
+      status: "delivered"
+    });
+    return ok({ tableId: seat.tableId, status: "delivered" });
+  }
+
+  chooseCheers(memberId: string): ServerResult {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId === undefined) {
+      return fail("Sit at a table first.");
+    }
+    const seat = this.store.getSeat(seatId);
+    if (!seat) {
+      return fail("Sit at a table first.");
+    }
+    const tableId = seat.tableId;
+    const drink = this.store.getDrink(memberId);
+    if (!drink || drink.status !== "delivered" || drink.tableId !== tableId) {
+      return fail("Order a drink first.");
+    }
+
+    if (this.store.hasAward(memberId, FIRST_ROUND_STAMP)) {
+      return fail("You already have that stamp.");
+    }
+
+    if (!this.cheers.has(tableId)) {
+      this.cheers.set(tableId, new Set());
+    }
+    this.cheers.get(tableId)!.add(memberId);
+
+    const eligible: string[] = [];
+    for (const candidateSeat of this.store.listSeats()) {
+      if (candidateSeat.tableId !== tableId || candidateSeat.occupant === null) {
+        continue;
+      }
+      const occupant = candidateSeat.occupant;
+      const candidateDrink = this.store.getDrink(occupant);
+      if (
+        candidateDrink?.status === "delivered" &&
+        candidateDrink.tableId === tableId &&
+        this.cheers.get(tableId)?.has(occupant)
+      ) {
+        eligible.push(occupant);
+      }
+    }
+
+    const distinct = [...new Set(eligible)];
+    if (distinct.length >= 2) {
+      for (const occupant of distinct) {
+        if (!this.store.hasAward(occupant, FIRST_ROUND_STAMP)) {
+          this.store.addAward(occupant, FIRST_ROUND_STAMP);
+        }
+      }
+      return ok({ awarded: true, stamp: FIRST_ROUND_STAMP });
+    }
+
+    return ok({ awarded: false });
+  }
+
+  tableChat(memberId: string, text: string): ServerResult {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId === undefined) {
+      return fail("Sit at a table to chat.");
+    }
+    const seat = this.store.getSeat(seatId);
+    if (!seat) {
+      return fail("Sit at a table to chat.");
+    }
+    const cleanText = text.trim();
+    if (cleanText.length === 0 || cleanText.length > 280) {
+      return fail("Message must be 1 to 280 characters.");
+    }
+    this.messageCounter += 1;
+    this.store.addTableMessage({
+      id: `msg-${this.messageCounter}`,
+      tableId: seat.tableId,
+      memberId,
+      text: cleanText,
+      audience: `Table ${seat.tableId} participants`,
+      createdAt: this.now()
+    });
+    return ok({ tableId: seat.tableId });
+  }
+
+  getVisibleChat(memberId: string): ReturnType<WorldStore["getTableMessages"]> {
+    const seatId = this.store.getMemberSeat(memberId);
+    if (seatId === undefined) {
+      return [];
+    }
+    const seat = this.store.getSeat(seatId);
+    if (!seat) {
+      return [];
+    }
+    return this.store.getTableMessages(seat.tableId);
+  }
+
+  orbitInvite(from: string, to: string): ServerResult {
+    if (from === to) {
+      return fail("Cannot invite yourself.");
+    }
+    if (!this.store.getMember(to)) {
+      return fail("Unknown member.");
+    }
+    if (this.store.hasOrbitPair(from, to)) {
+      return ok({ status: "already-mutual" });
+    }
+    const pending = this.store
+      .getOrbitRequests()
+      .some(
+        (request) =>
+          (request.from === from && request.to === to) ||
+          (request.from === to && request.to === from)
+      );
+    if (pending) {
+      return ok({ status: "pending" });
+    }
+    this.store.addOrbitRequest({ from, to });
+    return ok({ status: "invited" });
+  }
+
+  orbitAccept(accepter: string, requester: string): ServerResult {
+    const request = this.store
+      .getOrbitRequests()
+      .find((item) => item.from === requester && item.to === accepter);
+    if (!request) {
+      return fail("No pending invitation.");
+    }
+    this.store.removeOrbitRequest(requester, accepter);
+    this.store.addOrbitPair(requester, accepter);
+    return ok({ status: "mutual" });
+  }
+
+  orbitDecline(decliner: string, requester: string): ServerResult {
+    const request = this.store
+      .getOrbitRequests()
+      .find((item) => item.from === requester && item.to === decliner);
+    if (!request) {
+      return fail("No pending invitation.");
+    }
+    this.store.removeOrbitRequest(requester, decliner);
+    return ok({ status: "declined" });
+  }
+
+  orbitRemove(member: string, other: string): ServerResult {
+    this.store.removeOrbitPair(member, other);
+    return ok({ status: "removed" });
+  }
+
+  reconnect(memberId: string): ServerResult {
+    const member = this.store.getMember(memberId);
+    if (!member) {
+      return fail("Unknown member.");
+    }
+    this.connected.add(memberId);
+    return ok({
+      memberId,
+      position: this.store.getPosition(memberId),
+      seatId: this.store.getMemberSeat(memberId),
+      awards: this.store.listAwards(memberId)
+    });
+  }
+
+  isConnected(memberId: string): boolean {
+    return this.connected.has(memberId);
+  }
+}
