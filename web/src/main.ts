@@ -348,11 +348,15 @@ async function ensureTextures(): Promise<void> {
   textures.set("bus", busTexture);
   for (const action of ["pickup", "dropoff"] as const) {
     const actionDirectory = action === "pickup" ? "taxi-passenger-pickup" : "taxi-passenger-pickup-reverse";
+    const actionSheet = await PIXI.Assets.load<PIXI.Texture>(
+      `/assets/vehicles/taxi/actions/${actionDirectory}.png`
+    );
+    actionSheet.source.scaleMode = "nearest";
     for (let frame = 0; frame < 8; frame += 1) {
-      const path = `/assets/vehicles/taxi/actions/${actionDirectory}-${frame}.png`;
-      const texture = await PIXI.Assets.load<PIXI.Texture>(path);
-      texture.source.scaleMode = "nearest";
-      textures.set(`taxi-${action}-${frame}`, texture);
+      textures.set(`taxi-${action}-${frame}`, new PIXI.Texture({
+        source: actionSheet.source,
+        frame: new PIXI.Rectangle(frame * 320, 0, 320, 192)
+      }));
     }
   }
   for (const [name, sourceName] of Object.entries(CITY_TILE_ALIASES)) {
