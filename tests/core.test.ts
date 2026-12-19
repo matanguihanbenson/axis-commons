@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTestWorld } from "../src/world/factory.js";
 import { validateMove } from "../src/world/world.js";
-import { createCafeMap } from "../src/world/map.js";
+import { createCafeMap, findPath } from "../src/world/map.js";
 
 test("movement refuses out-of-bounds and teleport attempts", () => {
   const { world } = createTestWorld();
@@ -133,4 +133,72 @@ test("Orbit decline removes the request without a relationship", () => {
     store.getOrbitRequests().some((request) => request.from === "ana" && request.to === "ben"),
     false
   );
+});
+test("diagonal move is accepted", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  const result = world.move("ana", "down-right");
+  assert.equal(result.ok, true);
+  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 1 });
+});
+
+test("diagonal corner is blocked", () => {
+  const map = createCafeMap();
+  map.walkable.delete("1,0");
+  const validation = validateMove(map, { x: 0, y: 0 }, { x: 1, y: 1 }, undefined, 0, new Set());
+  assert.equal(validation.ok, false);
+});
+
+test("diagonal is not faster than straight", () => {
+  let now = 1000;
+  const { world } = createTestWorld(() => now);
+  world.join("ana");
+  assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
+  now = 1050;
+  assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
+  now = 1100;
+  assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
+});
+
+test("click path is found around a blocked tile", () => {
+  const map = createCafeMap();
+  const blocked = new Set(["1,0"]);
+  const path = findPath(map, { x: 0, y: 0 }, { x: 2, y: 0 }, blocked);
+  assert.ok(path);
+  assert.equal(path![path!.length - 1].x, 2);
+  assert.equal(path![path!.length - 1].y, 0);
+  assert.ok(path!.length > 1);
+  assert.equal(path!.some((point) => point.x === 1 && point.y === 0), false);
+});
+
+test("path to a blocked tile is refused", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ben", { x: 1, y: 0 });
+  const result = world.walk("ana", { x: 1, y: 0 }, createCafeMap().revision);
+  assert.equal(result.ok, false);
+});
+
+test("stop cancels an active walk", () => {
+  let now = 1000;
+  const { world } = createTestWorld(() => now);
+  world.join("ana");
+  const walked = world.walk("ana", { x: 3, y: 0 }, undefined, now);
+  assert.equal(walked.ok, true);
+  now = 1100;
+  const stopped = world.stop("ana", now);
+  assert.equal(stopped.ok, true);
+  assert.deepEqual((stopped.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 0 });
+});
+
+test("a forged position is refused", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  const result = world.handle("ana", {
+    seq: 1,
+    actionId: "forged-position",
+    intention: { kind: "move", direction: "up", position: { x: 9, y: 9 } } as any
+  });
+  assert.equal(result.result.ok, false);
 });

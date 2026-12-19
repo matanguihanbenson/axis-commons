@@ -63,6 +63,9 @@ let members: Array<{
   seatId?: string | null;
   drink?: { status: string } | null;
   awards?: string[];
+  path?: { x: number; y: number }[];
+  pathStartedAt?: number;
+  stepMs?: number;
 }> = [];
 let chatMessages: Array<{ memberId: string; text: string; audience: string }> = [];
 let orbitState: "none" | "pending" | "mutual" = "none";
@@ -137,6 +140,23 @@ function tileTexture(kind: string): PIXI.Texture {
   return texture;
 }
 
+
+function currentPosition(member: (typeof members)[number]): { x: number; y: number } | undefined {
+  if (!member.position) {
+    return undefined;
+  }
+  if (reducedMotion || !member.path || !member.pathStartedAt || !member.stepMs || member.path.length === 0) {
+    return member.position;
+  }
+  const elapsed = Date.now() - member.pathStartedAt;
+  const total = member.path.length * member.stepMs;
+  if (elapsed >= total) {
+    return member.position;
+  }
+  const index = Math.min(member.path.length - 1, Math.floor(elapsed / member.stepMs));
+  return member.path[index];
+}
+
 function render(): void {
   worldLayer.removeChildren();
 
@@ -188,13 +208,14 @@ function render(): void {
   }
 
   for (const member of members) {
-    if (!member.position) {
+    const position = currentPosition(member);
+    if (!position) {
       continue;
     }
     const index = avatarIndex(member.id);
     const avatar = new PIXI.Sprite(tileTexture(`avatar${index}`));
-    avatar.x = member.position.x * tileSize;
-    avatar.y = member.position.y * tileSize;
+    avatar.x = position.x * tileSize;
+    avatar.y = position.y * tileSize;
     avatar.width = tileSize;
     avatar.height = tileSize;
     worldLayer.addChild(avatar);
@@ -207,15 +228,15 @@ function render(): void {
         fill: 0x111111
       }
     });
-    name.x = member.position.x * tileSize + tileSize / 2;
-    name.y = member.position.y * tileSize - 2;
+    name.x = position.x * tileSize + tileSize / 2;
+    name.y = position.y * tileSize - 2;
     name.anchor.set(0.5, 1);
     worldLayer.addChild(name);
 
     if (member.awards && member.awards.length > 0) {
       const badge = new PIXI.Sprite(tileTexture("stamp"));
-      badge.x = member.position.x * tileSize + 2;
-      badge.y = member.position.y * tileSize + tileSize - 18;
+      badge.x = position.x * tileSize + 2;
+      badge.y = position.y * tileSize + tileSize - 18;
       badge.width = 16;
       badge.height = 16;
       worldLayer.addChild(badge);
@@ -223,8 +244,8 @@ function render(): void {
 
     if (member.drink?.status === "delivered") {
       const cup = new PIXI.Sprite(tileTexture("cup"));
-      cup.x = member.position.x * tileSize + tileSize - 18;
-      cup.y = member.position.y * tileSize + tileSize - 20;
+      cup.x = position.x * tileSize + tileSize - 18;
+      cup.y = position.y * tileSize + tileSize - 20;
       cup.width = 16;
       cup.height = 16;
       worldLayer.addChild(cup);
@@ -322,6 +343,12 @@ function applyResult(result: any): void {
   if (pendingKind === "move" && data.position) {
     myPosition = data.position;
   }
+  if (pendingKind === "walk" && data.position) {
+    myPosition = data.position;
+  }
+  if (pendingKind === "stop" && data.position) {
+    myPosition = data.position;
+  }
   if (pendingKind === "claimSeat") {
     mySeat = data.seatId ?? mySeat;
     desiredSeat = null;
@@ -387,23 +414,80 @@ function connect(): void {
 }
 
 function move(direction: string): void {
-  send({ kind: "move", direction });
+  send({ kind: "move", direction, mapRevision: cafeMap.revision });
+}
+
+const pressedKeys = new Set<string>();
+let activeDirection: string | null = null;
+
+function directionFromKeys(): string | null {
+  const up = pressedKeys.has("arrowup") || pressedKeys.has("w");
+  const down = pressedKeys.has("arrowdown") || pressedKeys.has("s");
+  const left = pressedKeys.has("arrowleft") || pressedKeys.has("a");
+  const right = pressedKeys.has("arrowright") || pressedKeys.has("d");
+  if (up && left) {
+    return "up-left";
+  }
+  if (up && right) {
+    return "up-right";
+  }
+  if (down && left) {
+    return "down-left";
+  }
+  if (down && right) {
+    return "down-right";
+  }
+  if (up) {
+    return "up";
+  }
+  if (down) {
+    return "down";
+  }
+  if (left) {
+    return "left";
+  }
+  if (right) {
+    return "right";
+  }
+  return null;
+}
+
+function updateKeyboardMovement(): void {
+  const next = directionFromKeys();
+  if (next !== activeDirection) {
+    activeDirection = next;
+    if (next) {
+      move(next);
+    } else {
+      send({ kind: "stop" });
+    }
+  }
 }
 
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (key === "arrowup" || key === "w") {
+  if (
+    key === "arrowup" ||
+    key === "arrowdown" ||
+    key === "arrowleft" ||
+    key === "arrowright" ||
+    key === "w" ||
+    key === "a" ||
+    key === "s" ||
+    key === "d"
+  ) {
     event.preventDefault();
-    move("up");
-  } else if (key === "arrowdown" || key === "s") {
-    event.preventDefault();
-    move("down");
-  } else if (key === "arrowleft" || key === "a") {
-    event.preventDefault();
-    move("left");
-  } else if (key === "arrowright" || key === "d") {
-    event.preventDefault();
-    move("right");
+    if (!pressedKeys.has(key)) {
+      pressedKeys.add(key);
+      updateKeyboardMovement();
+    }
+  }
+});
+
+document.addEventListener("keyup", (event) => {
+  const key = event.key.toLowerCase();
+  if (pressedKeys.delete(key)) {
+    updateKeyboardMovement();
   }
 });
 
@@ -421,6 +505,9 @@ document.querySelector("#cheers")?.addEventListener("click", () => {
 });
 document.querySelector("#wave")?.addEventListener("click", () => {
   send({ kind: "wave" });
+});
+document.querySelector("#stop")?.addEventListener("click", () => {
+  send({ kind: "stop" });
 });
 document.querySelector("#chatSend")?.addEventListener("click", () => {
   const text = chatInput.value.trim();
@@ -460,8 +547,26 @@ async function start(): Promise<void> {
   app.stage.addChild(worldLayer);
   ensureTextures();
   updateSeats();
+
+  canvas.addEventListener("click", (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const tileWidth = rect.width / cafeMap.width;
+    const tileHeight = rect.height / cafeMap.height;
+    const tileX = Math.floor((event.clientX - rect.left) / tileWidth);
+    const tileY = Math.floor((event.clientY - rect.top) / tileHeight);
+    if (tileX < 0 || tileY < 0 || tileX >= cafeMap.width || tileY >= cafeMap.height) {
+      return;
+    }
+    send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: cafeMap.revision });
+  });
+
   connect();
   render();
+  const animate = () => {
+    render();
+    window.requestAnimationFrame(animate);
+  };
+  window.requestAnimationFrame(animate);
 }
 
 start().catch((error) => {

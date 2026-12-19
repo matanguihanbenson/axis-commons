@@ -15,4 +15,4 @@ Automated local playtest over real WebSocket connections with three clients: Ana
 | 5 | Invite to Orbit, accept and reconnect | Pass | Mutual relationship survived reconnect; declined request disappeared without a notification. |
 | 6 | Disconnect during coffee | Pass | Seat was reclaimed inside the hold, taken after expiry, and the previous occupant could not displace. |
 
-All 6 checks passed. Core tests: 8 passed. `npm run check:decisions`: 30 entries.
+All 6 checks passed. Core tests: 15 passed, including eight-direction and pathfinding movement. `npm run check:decisions`: 35 entries.

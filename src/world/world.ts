@@ -1,5 +1,5 @@
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
-import { isWalkable, manhattan } from "./map.js";
+import { isWalkable, manhattan, findPath } from "./map.js";
 import type { TileMap } from "./map.js";
 import type { WorldStore } from "./store.js";
 
@@ -25,6 +25,14 @@ function directionDelta(direction: Direction): Point {
       return { x: -1, y: 0 };
     case "right":
       return { x: 1, y: 0 };
+    case "up-left":
+      return { x: -1, y: -1 };
+    case "up-right":
+      return { x: 1, y: -1 };
+    case "down-left":
+      return { x: -1, y: 1 };
+    case "down-right":
+      return { x: 1, y: 1 };
   }
 }
 
@@ -44,16 +52,30 @@ export function validateMove(
   if (!isWalkable(map, next)) {
     return { ok: false, message: "That move is not allowed." };
   }
-  const distance = manhattan(current, next);
-  if (distance !== 1) {
+  const dx = Math.abs(next.x - current.x);
+  const dy = Math.abs(next.y - current.y);
+  if (Math.max(dx, dy) !== 1 || (dx === 0 && dy === 0)) {
     return { ok: false, message: "That move is not allowed." };
+  }
+  const diagonal = dx === 1 && dy === 1;
+  if (diagonal) {
+    const sideA = `${current.x + (next.x - current.x)},${current.y}`;
+    const sideB = `${current.x},${current.y + (next.y - current.y)}`;
+    if (
+      occupied.has(sideA) ||
+      occupied.has(sideB) ||
+      !isWalkable(map, { x: current.x + (next.x - current.x), y: current.y }) ||
+      !isWalkable(map, { x: current.x, y: current.y + (next.y - current.y) })
+    ) {
+      return { ok: false, message: "That move is not allowed." };
+    }
   }
   if (occupied.has(`${next.x},${next.y}`)) {
     return { ok: false, message: "That move is not allowed." };
   }
   if (lastMoveAt !== undefined) {
     const elapsed = now - lastMoveAt;
-    if (elapsed < MOVE_COOLDOWN_MS * distance) {
+    if (elapsed < MOVE_COOLDOWN_MS) {
       return { ok: false, message: "That move is not allowed." };
     }
   }
@@ -62,6 +84,7 @@ export function validateMove(
 
 export class World {
   private readonly lastMoveAt = new Map<string, number>();
+  private readonly activePaths = new Map<string, { start: Point; waypoints: Point[]; startedAt: number; stepMs: number }>();
   private readonly cheers = new Map<string, Set<string>>();
   private readonly connected = new Set<string>();
   private messageCounter = 0;
@@ -108,7 +131,31 @@ export class World {
         if (activeMember === null) {
           result = fail("Join first.");
         } else {
-          result = this.move(activeMember, envelope.intention.direction);
+          result = this.move(
+            activeMember,
+            envelope.intention.direction,
+            envelope.intention.mapRevision
+          );
+        }
+        break;
+      }
+      case "walk": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.walk(
+            activeMember,
+            envelope.intention.destination,
+            envelope.intention.mapRevision
+          );
+        }
+        break;
+      }
+      case "stop": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.stop(activeMember);
         }
         break;
       }
@@ -224,7 +271,22 @@ export class World {
     });
   }
 
-  move(memberId: string, direction: Direction, now = this.now()): ServerResult {
+  private validateMapRevision(mapRevision?: string): boolean {
+    if (mapRevision === undefined) {
+      return true;
+    }
+    return mapRevision === this.map.revision;
+  }
+
+  move(
+    memberId: string,
+    direction: Direction,
+    mapRevision?: string,
+    now = this.now()
+  ): ServerResult {
+    if (!this.validateMapRevision(mapRevision)) {
+      return fail("That move is not allowed.");
+    }
     const position = this.store.getPosition(memberId);
     if (!position) {
       return fail("Join first.");
@@ -257,7 +319,99 @@ export class World {
 
     this.store.setPosition(memberId, next);
     this.lastMoveAt.set(memberId, now);
-    return ok({ position: next });
+    this.activePaths.set(memberId, {
+      start: position,
+      waypoints: [next],
+      startedAt: now,
+      stepMs: MOVE_COOLDOWN_MS
+    });
+    return ok({ position: next, path: [next], startedAt: now, stepMs: MOVE_COOLDOWN_MS });
+  }
+
+  walk(
+    memberId: string,
+    destination: Point,
+    mapRevision?: string,
+    now = this.now()
+  ): ServerResult {
+    if (!this.validateMapRevision(mapRevision)) {
+      return fail("That move is not allowed.");
+    }
+    const position = this.store.getPosition(memberId);
+    if (!position) {
+      return fail("Join first.");
+    }
+
+    const occupied = new Set<string>();
+    for (const member of this.store.listMembers()) {
+      if (member.id === memberId) {
+        continue;
+      }
+      const otherPosition = this.store.getPosition(member.id);
+      if (otherPosition) {
+        occupied.add(`${otherPosition.x},${otherPosition.y}`);
+      }
+    }
+
+    const path = findPath(this.map, position, destination, occupied);
+    if (path === null) {
+      return fail("That move is not allowed.");
+    }
+
+    const steps = path.length;
+    const lastMoveAt = this.lastMoveAt.get(memberId);
+    if (lastMoveAt !== undefined && now - lastMoveAt < steps * MOVE_COOLDOWN_MS) {
+      return fail("That move is not allowed.");
+    }
+
+    const finalPosition = steps === 0 ? position : path[steps - 1];
+    this.store.setPosition(memberId, finalPosition);
+    this.lastMoveAt.set(memberId, now);
+    if (steps > 0) {
+      this.activePaths.set(memberId, {
+        start: position,
+        waypoints: path,
+        startedAt: now,
+        stepMs: MOVE_COOLDOWN_MS
+      });
+    } else {
+      this.activePaths.delete(memberId);
+    }
+
+    return ok({
+      position: finalPosition,
+      destination: finalPosition,
+      path,
+      startedAt: now,
+      stepMs: MOVE_COOLDOWN_MS
+    });
+  }
+
+  stop(memberId: string, now = this.now()): ServerResult {
+    const position = this.store.getPosition(memberId);
+    if (!position) {
+      return fail("Join first.");
+    }
+
+    const activePath = this.activePaths.get(memberId);
+    if (activePath) {
+      const elapsed = Math.max(0, now - activePath.startedAt);
+      const completedSteps = Math.min(
+        activePath.waypoints.length,
+        Math.floor(elapsed / activePath.stepMs)
+      );
+      const stoppedPosition =
+        completedSteps === 0
+          ? activePath.start
+          : activePath.waypoints[completedSteps - 1];
+      this.store.setPosition(memberId, stoppedPosition);
+      this.activePaths.delete(memberId);
+      this.lastMoveAt.set(memberId, activePath.startedAt + completedSteps * activePath.stepMs);
+      return ok({ position: stoppedPosition });
+    }
+
+    this.activePaths.delete(memberId);
+    return ok({ position });
   }
 
   wave(memberId: string): ServerResult {
@@ -342,6 +496,7 @@ export class World {
       this.store.setMemberSeat(memberId, null);
     }
     this.connected.delete(memberId);
+    this.activePaths.delete(memberId);
   }
 
   orderDrink(memberId: string): ServerResult {
@@ -529,18 +684,41 @@ export class World {
       seatId: string | undefined;
       drink: ReturnType<WorldStore["getDrink"]>;
       awards: string[];
+      path?: Point[];
+      pathStartedAt?: number;
+      stepMs?: number;
     }>;
     orbitPairs: Array<[string, string]>;
   } {
     return {
-      members: this.store.listMembers().map((member) => ({
-        id: member.id,
-        displayName: member.displayName,
-        position: this.store.getPosition(member.id),
-        seatId: this.store.getMemberSeat(member.id),
-        drink: this.store.getDrink(member.id),
-        awards: this.store.listAwards(member.id)
-      })),
+      members: this.store.listMembers().map((member) => {
+        const activePath = this.activePaths.get(member.id);
+        let path: Point[] | undefined;
+        let pathStartedAt: number | undefined;
+        let stepMs: number | undefined;
+        if (activePath) {
+          const elapsed = this.now() - activePath.startedAt;
+          const completed = Math.floor(elapsed / activePath.stepMs);
+          if (completed >= activePath.waypoints.length) {
+            this.activePaths.delete(member.id);
+          } else {
+            path = activePath.waypoints;
+            pathStartedAt = activePath.startedAt;
+            stepMs = activePath.stepMs;
+          }
+        }
+        return {
+          id: member.id,
+          displayName: member.displayName,
+          position: this.store.getPosition(member.id),
+          seatId: this.store.getMemberSeat(member.id),
+          drink: this.store.getDrink(member.id),
+          awards: this.store.listAwards(member.id),
+          path,
+          pathStartedAt,
+          stepMs
+        };
+      }),
       orbitPairs: this.store.getOrbitPairs()
     };
   }

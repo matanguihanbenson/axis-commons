@@ -407,3 +407,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: web/src/main.ts, web/src/scene.ts, web/src/pixelArt.ts
+
+### D-033
+- Date: 19 December 2026
+- Area: Movement
+- Context: Benny asked to move in all directions, not only left, right, up and down. The map movement was 4-way before (D-028).
+- Decision: Allow eight movement directions. A diagonal step moves to a diagonal neighbour tile at the same 100 ms cost and cooldown as a straight step. A diagonal step is refused when either adjacent side tile is blocked or occupied.
+- Alternatives considered: Keep 4-way movement only, or allow diagonal movement without a corner rule.
+- Why: Natural movement while keeping the same speed limit and preventing corner cutting.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/world.ts, src/world/map.ts
+
+### D-034
+- Date: 19 December 2026
+- Area: Movement
+- Context: Benny asked to click or tap to walk to a tile.
+- Decision: Clicking or tapping a walkable tile proposes a destination. The server computes and validates the path, then returns accepted waypoints, start time and speed. Other clients animate the avatar along that path. Stop and direction changes take effect at once.
+- Alternatives considered: Client-side pathfinding, or sending every intermediate tile from the client.
+- Why: The server stays the only authority for position and speed.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/world.ts, web/src/main.ts
+
+### D-035
+- Date: 19 December 2026
+- Area: Security
+- Context: Movement needs anti-cheat checks.
+- Decision: Validate session, zone, sequence number, map revision, speed measured over real time with diagonal counted the same as a straight step, collision, teleport attempts and place boundaries. A client that sends a direct position is refused.
+- Alternatives considered: Trust client coordinates.
+- Why: D-004 server authority.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/protocol.ts, src/world/world.ts

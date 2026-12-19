@@ -80,3 +80,98 @@ export function isWalkable(map: TileMap, point: Point): boolean {
 export function manhattan(a: Point, b: Point): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
+export function findPath(
+  map: TileMap,
+  start: Point,
+  goal: Point,
+  blocked: Set<string>
+): Point[] | null {
+  if (!isWalkable(map, start) || !isWalkable(map, goal)) {
+    return null;
+  }
+  const goalKey = `${goal.x},${goal.y}`;
+  if (blocked.has(goalKey)) {
+    return null;
+  }
+  const startKey = `${start.x},${start.y}`;
+  if (startKey === goalKey) {
+    return [];
+  }
+
+  const open: Point[] = [start];
+  const cameFrom = new Map<string, string>();
+  const gScore = new Map<string, number>([[startKey, 0]]);
+  const fScore = new Map<string, number>([[startKey, Math.max(Math.abs(goal.x - start.x), Math.abs(goal.y - start.y))]]);
+  const closed = new Set<string>();
+
+  while (open.length > 0) {
+    let current = open[0];
+    let currentIndex = 0;
+    for (let i = 1; i < open.length; i += 1) {
+      const key = `${open[i].x},${open[i].y}`;
+      const currentKey = `${current.x},${current.y}`;
+      if ((fScore.get(key) ?? Infinity) < (fScore.get(currentKey) ?? Infinity)) {
+        current = open[i];
+        currentIndex = i;
+      }
+    }
+    open.splice(currentIndex, 1);
+    const currentKey = `${current.x},${current.y}`;
+    closed.add(currentKey);
+
+    if (currentKey === goalKey) {
+      const path: Point[] = [];
+      let key = currentKey;
+      while (key !== startKey) {
+        const [x, y] = key.split(",").map(Number);
+        path.unshift({ x, y });
+        key = cameFrom.get(key)!;
+      }
+      return path;
+    }
+
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (dx === 0 && dy === 0) {
+          continue;
+        }
+        const neighbor = { x: current.x + dx, y: current.y + dy };
+        const neighborKey = `${neighbor.x},${neighbor.y}`;
+        if (closed.has(neighborKey)) {
+          continue;
+        }
+        if (!isWalkable(map, neighbor) || blocked.has(neighborKey)) {
+          continue;
+        }
+        const diagonal = dx !== 0 && dy !== 0;
+        if (diagonal) {
+          const sideA = `${current.x + dx},${current.y}`;
+          const sideB = `${current.x},${current.y + dy}`;
+          if (
+            blocked.has(sideA) ||
+            blocked.has(sideB) ||
+            !isWalkable(map, { x: current.x + dx, y: current.y }) ||
+            !isWalkable(map, { x: current.x, y: current.y + dy })
+          ) {
+            continue;
+          }
+        }
+
+        const tentative = (gScore.get(currentKey) ?? Infinity) + 1;
+        if (tentative < (gScore.get(neighborKey) ?? Infinity)) {
+          cameFrom.set(neighborKey, currentKey);
+          gScore.set(neighborKey, tentative);
+          fScore.set(
+            neighborKey,
+            tentative + Math.max(Math.abs(goal.x - neighbor.x), Math.abs(goal.y - neighbor.y))
+          );
+          if (!open.some((point) => point.x === neighbor.x && point.y === neighbor.y)) {
+            open.push(neighbor);
+          }
+        }
+      }
+    }
+  }
+
+  return null;
+}

@@ -1,4 +1,12 @@
-export type Direction = "up" | "down" | "left" | "right";
+export type Direction =
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "up-left"
+  | "up-right"
+  | "down-left"
+  | "down-right";
 
 export interface Point {
   x: number;
@@ -13,7 +21,9 @@ export interface ClientEnvelope {
 
 export type Intention =
   | { kind: "join"; memberId: string }
-  | { kind: "move"; direction: Direction }
+  | { kind: "move"; direction: Direction; mapRevision?: string }
+  | { kind: "walk"; destination: Point; mapRevision?: string }
+  | { kind: "stop" }
   | { kind: "wave" }
   | { kind: "claimSeat"; seatId: string }
   | { kind: "releaseSeat" }
