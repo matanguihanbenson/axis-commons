@@ -4,6 +4,7 @@ import {
   TOWN_SQUARE_WIDTH,
   TOWN_SQUARE_HEIGHT,
   TOWN_SQUARE_SPAWN,
+  TOWN_SQUARE_CAFE_DOOR,
   townSquareBlocked
 } from "./townSquareLayout.js";
 
@@ -76,7 +77,7 @@ export function createCafeMap(): TileMap {
     walkable,
     seats: seatMap,
     tables,
-    exits: [{ from: { x: 9, y: 3 }, to: "town-square", toTile: { x: 13, y: 7 } }]
+    exits: [{ from: { x: 9, y: 3 }, to: "town-square", toTile: { ...TOWN_SQUARE_CAFE_DOOR } }]
   };
 }
 
@@ -97,14 +98,14 @@ export function createTownSquareMap(): TileMap {
 
   return {
     id: TOWN_SQUARE_ID,
-    revision: "town-square-v1",
+    revision: "town-square-isometric-v2",
     width,
     height,
     spawn: { ...TOWN_SQUARE_SPAWN },
     walkable,
     seats: new Map(),
     tables: new Map(),
-    exits: [{ from: { x: 13, y: 6 }, to: "cafe-corner", toTile: { x: 9, y: 3 } }]
+    exits: [{ from: { ...TOWN_SQUARE_CAFE_DOOR }, to: "cafe-corner", toTile: { x: 9, y: 3 } }]
   };
 }
 

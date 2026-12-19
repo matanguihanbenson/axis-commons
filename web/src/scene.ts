@@ -23,6 +23,7 @@ export interface SceneFurniture {
 export interface SceneSpec {
   id: string;
   name: string;
+  projection?: "orthographic" | "isometric";
   width: number;
   height: number;
   tileSize: number;
@@ -61,9 +62,10 @@ export const cafeScene: SceneSpec = {
 export const townSquareScene: SceneSpec = {
   id: "town-square",
   name: "Town square",
+  projection: "isometric",
   width: TOWN_SQUARE_WIDTH,
   height: TOWN_SQUARE_HEIGHT,
-  tileSize: 48,
+  tileSize: 128,
   tiles: townSquareTiles,
   furniture: [],
   seats: [],

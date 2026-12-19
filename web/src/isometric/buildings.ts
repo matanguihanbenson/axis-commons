@@ -1,0 +1,158 @@
+import * as PIXI from "pixi.js";
+import { depthKey, projectTile } from "./projection.js";
+
+export interface IsoBuildingSpec {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  floors: number;
+  front: number;
+  side: number;
+  roof: number;
+  trim: number;
+  sign: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function lerp(a: Point, b: Point, t: number, lift: number): Point {
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t - lift
+  };
+}
+
+function quad(
+  graphics: PIXI.Graphics,
+  points: readonly Point[],
+  color: number,
+  stroke = 0x392c2b
+): void {
+  graphics.poly(points.flatMap((point) => [point.x, point.y]), true);
+  graphics.fill(color);
+  graphics.stroke({ color: stroke, width: 2, pixelLine: true });
+}
+
+export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIXI.Container {
+  const root = new PIXI.Container();
+  const left = -spec.depth * 64;
+  const frontRight = (spec.width - spec.depth) * 64;
+  const lift = spec.floors * 48;
+  const a = { x: 0, y: 0 };
+  const b = { x: spec.width * 64, y: spec.width * 32 };
+  const c = { x: frontRight, y: (spec.width + spec.depth) * 32 };
+  const d = { x: left, y: spec.depth * 32 };
+  const at = { x: a.x, y: a.y - lift };
+  const bt = { x: b.x, y: b.y - lift };
+  const ct = { x: c.x, y: c.y - lift };
+  const dt = { x: d.x, y: d.y - lift };
+
+  const shadow = new PIXI.Graphics();
+  shadow.ellipse(frontRight / 2, (spec.width + spec.depth) * 16 + 4, spec.width * 74, (spec.width + spec.depth) * 13);
+  shadow.fill({ color: 0x17251f, alpha: 0.21 });
+  root.addChild(shadow);
+
+  const walls = new PIXI.Graphics();
+  quad(walls, [d, c, ct, dt], spec.front);
+  quad(walls, [b, c, ct, bt], spec.side);
+  quad(walls, [at, bt, ct, dt], spec.roof, 0x45352d);
+
+  for (let floor = 0; floor < spec.floors; floor += 1) {
+    const base = 7 + floor * 48;
+    const windowTop = base + 31;
+    const windowWidth = Math.min(0.105, 0.42 / spec.width);
+    const windowsPerFace = Math.max(1, Math.floor(spec.width / 1.5));
+    for (let index = 0; index < windowsPerFace; index += 1) {
+      const center = (index + 0.5) / windowsPerFace;
+      const half = windowWidth / 2;
+      const window = new PIXI.Graphics();
+      quad(window, [
+        lerp(d, c, center - half, base),
+        lerp(d, c, center + half, base),
+        lerp(d, c, center + half, windowTop),
+        lerp(d, c, center - half, windowTop)
+      ], floor === 0 ? 0x9fd5d0 : 0x86c8cd, 0xe8d4ac);
+      const mullion = lerp(d, c, center, base);
+      const mullionTop = lerp(d, c, center, windowTop);
+      window.moveTo(mullion.x, mullion.y);
+      window.lineTo(mullionTop.x, mullionTop.y);
+      window.stroke({ color: 0xf2e2c2, width: 2, pixelLine: true });
+      walls.addChild(window);
+    }
+    for (let index = 0; index < Math.max(1, Math.floor(spec.depth)); index += 1) {
+      const center = (index + 0.5) / Math.max(1, Math.floor(spec.depth));
+      const half = Math.min(0.16, 0.3 / spec.depth);
+      const window = new PIXI.Graphics();
+      quad(window, [
+        lerp(b, c, center - half, base),
+        lerp(b, c, center + half, base),
+        lerp(b, c, center + half, windowTop),
+        lerp(b, c, center - half, windowTop)
+      ], floor === 0 ? 0x83bfc0 : 0x74adb7, 0xddcaa7);
+      walls.addChild(window);
+    }
+  }
+
+  const storefront = new PIXI.Graphics();
+  const fascia = [d, c, ct, dt];
+  const fasciaMidA = lerp(d, c, 0.02, 43);
+  const fasciaMidB = lerp(d, c, 0.98, 43);
+  storefront.moveTo(fasciaMidA.x, fasciaMidA.y);
+  storefront.lineTo(fasciaMidB.x, fasciaMidB.y);
+  storefront.stroke({ color: spec.trim, width: 10, pixelLine: true });
+  const signCenter = lerp(d, c, 0.5, 56);
+  storefront.roundRect(signCenter.x - 57, signCenter.y - 13, 114, 26, 3);
+  storefront.fill(spec.sign);
+  storefront.stroke({ color: 0xf3e0b9, width: 2, pixelLine: true });
+
+  const title = new PIXI.Text({
+    text: spec.label,
+    style: {
+      fontFamily: "system-ui, sans-serif",
+      fontSize: 14,
+      fontWeight: "800",
+      fill: 0xfff8e8,
+      align: "center",
+      letterSpacing: 1
+    }
+  });
+  title.anchor.set(0.5, 0.5);
+  title.position.set(signCenter.x, signCenter.y);
+
+  const doorT = spec.width > 3 ? 0.77 : 0.58;
+  const doorA = lerp(d, c, doorT - 0.09, 0);
+  const doorB = lerp(d, c, doorT + 0.09, 0);
+  const door = new PIXI.Graphics();
+  quad(door, [
+    { x: doorA.x, y: doorA.y },
+    { x: doorB.x, y: doorB.y },
+    { x: doorB.x, y: doorB.y - 43 },
+    { x: doorA.x, y: doorA.y - 43 }
+  ], 0x314543, 0xf0cd91);
+
+  const roofTrim = new PIXI.Graphics();
+  roofTrim.moveTo(at.x, at.y);
+  roofTrim.lineTo(bt.x, bt.y);
+  roofTrim.lineTo(ct.x, ct.y);
+  roofTrim.lineTo(dt.x, dt.y);
+  roofTrim.closePath();
+  roofTrim.stroke({ color: spec.trim, width: 5, pixelLine: true });
+
+  walls.zIndex = 0;
+  storefront.zIndex = 2;
+  door.zIndex = 3;
+  roofTrim.zIndex = 4;
+  title.zIndex = 5;
+  root.addChild(walls, storefront, door, roofTrim, title);
+  const ground = projectTile({ x: spec.x, y: spec.y }, mapHeight);
+  root.position.set(ground.x, ground.y);
+  root.zIndex = depthKey({ x: spec.x + spec.width - 1, y: spec.y + spec.depth - 1 }, 1);
+  root.sortableChildren = true;
+  return root;
+}

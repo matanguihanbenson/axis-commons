@@ -1,6 +1,6 @@
 # Axis Commons · Technical plan for a ₱0 pilot
 
-[Product draft](../README.md) · [Playtest](playtest.md) · 19 December 2026 · Proposed, unbuilt
+[Product draft](../README.md) · [Isometric town spec](city-visual-spec.md) · [Playtest](playtest.md) · 19 December 2026 · Hosted design proposed, local prototype in progress
 
 **Recommendation.** Use a static TypeScript client and one SQLite-backed Cloudflare Durable Object for the invited group. A Durable Object is a small server with its own persistent database. This lets one authority decide who got a seat, who can see a message and whether a reward was already earned. The main compromise is that this group shares one server location and one failure point.
 
@@ -19,7 +19,7 @@
 
 **Local first.** Use the [Cloudflare Vite plugin or Wrangler with local bindings](https://developers.cloudflare.com/workers/local-development/). Keep remote bindings, preview deployments and production credentials out of local tests. Seed two fictional members in an isolated development store. Exclude the test login path and its data from hosted builds. Local development can prove behavior, but it cannot certify hosted quota use, placement or latency.
 
-**What moved out of the early stack.** The first shell needs no server-rendered pages. PixiJS is the proposed rendering choice pending a touch, keyboard and performance check. A room with fixed tiles, destinations and seats can use a short list of WebSocket actions. That removes the need for a separate Colyseus process, Redis presence service, managed Postgres or voice server during the pilot. Reconsider them when requirements justify their operational cost. D1 is also optional later for data shared across independent rooms.
+**What moved out of the early stack.** The first shell needs no server-rendered pages. The local prototype uses PixiJS 8 and Vite; touch, keyboard, reduced-motion and performance checks remain open. A room with fixed tiles, destinations and seats can use a short list of WebSocket actions. That removes the need for a separate Colyseus process, Redis presence service, managed Postgres or voice server during the pilot. Reconsider them when requirements justify their operational cost. D1 is also optional later for data shared across independent rooms.
 
 ## 2. What fits on Free
 

@@ -5,7 +5,19 @@ import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
 import { easeCameraPosition, positionAlongWalk } from "./motion.js";
 import { BUILD_STAGES, HOUSE_BLUEPRINTS, LOT_SPECS, lotBounds } from "../../src/world/homes.js";
+import { completedWalkSteps, resolveWalkStepDurations } from "../../src/world/movement.js";
 import { TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
+import {
+  depthKey,
+  ISO_VERTICAL_OFFSET,
+  isoWorldBounds,
+  pickTile,
+  projectTile,
+  projectWorldPoint
+} from "./isometric/projection.js";
+import { createTraffic as createTrafficFleet, stepTraffic, type TrafficVehicle } from "./isometric/traffic.js";
+import { TRAFFIC_ROADS } from "./isometric/cityLayout.js";
+import { loadIsometricTextures, renderIsometricScene } from "./isometric/renderer.js";
 import {
   makePixelTexture,
   floorA,
@@ -45,8 +57,7 @@ const BASE_DIRECTION_BY_DELTA: Record<string, BaseDirection> = {
   "1,0": "east",
   "1,1": "south-east"
 };
-const BASE_FRAME_MS = 125;
-const VEHICLE_FRAME_MS = 125;
+const BASE_FRAME_MS = 180;
 const CITY_TILE_ALIASES: Record<string, string> = {
   grassAlt: "grass",
   paving: "city-plaza-paving",
@@ -132,6 +143,7 @@ interface MemberView {
   pathStart?: { x: number; y: number };
   pathStartedAt?: number;
   stepMs?: number;
+  stepDurationsMs?: number[];
 }
 
 let socket: WebSocket | null = null;
@@ -191,17 +203,10 @@ let depthLayer: PIXI.Container;
 let markerLayer: PIXI.Container;
 let destinationMarker: PIXI.Graphics;
 const textures = new Map<string, PIXI.Texture>();
-const scenePropSprites: PIXI.Sprite[] = [];
-const trafficSprites: Array<{
-  sprite: PIXI.Sprite;
-  type: "taxi" | "ambulance";
-  facing: "east" | "west";
-  frameCount: number;
-  laneY: number;
-  direction: number;
-  speed: number;
-  offset: number;
-}> = [];
+const scenePropSprites: PIXI.Container[] = [];
+const trafficSprites: Array<{ sprite: PIXI.Sprite; vehicle: TrafficVehicle }> = [];
+let trafficVehicles: TrafficVehicle[] = [];
+let isometricTextures = new Map<string, PIXI.Texture>();
 const actorSprites: Array<{
   member: (typeof members)[number];
   root: PIXI.Container;
@@ -284,6 +289,10 @@ async function ensureTextures(): Promise<void> {
   for (const [name, texture] of Object.entries(baseSheet.textures)) {
     baseTextures.set(name, texture);
   }
+  isometricTextures = await loadIsometricTextures();
+  for (const [name, texture] of isometricTextures) {
+    textures.set(name, texture);
+  }
   textures.set("floorA", makePixelTexture(floorA, palettes.floor, "floorA"));
   textures.set("floorB", makePixelTexture(floorB, palettes.floorB, "floorB"));
   textures.set("wall", makePixelTexture(wallTile, palettes.wall, "wall"));
@@ -337,22 +346,17 @@ function baseAnimation(
   now: number,
   fallback: BaseDirection
 ): { direction: BaseDirection; frame: number } {
-  if (
-    !member.path ||
-    !member.pathStart ||
-    !member.pathStartedAt ||
-    !member.stepMs ||
-    member.path.length === 0
-  ) {
+  if (!member.path || !member.pathStart || typeof member.pathStartedAt !== "number" || member.path.length === 0) {
     return { direction: fallback, frame: 0 };
   }
 
   const elapsed = Math.max(0, now - member.pathStartedAt);
-  if (elapsed >= member.path.length * member.stepMs) {
+  const durations = resolveWalkStepDurations(member.path.length, member.stepDurationsMs, member.stepMs);
+  const step = completedWalkSteps(durations, elapsed);
+  if (step >= member.path.length) {
     return { direction: fallback, frame: 0 };
   }
 
-  const step = Math.min(member.path.length - 1, Math.floor(elapsed / member.stepMs));
   const previous = step === 0 ? member.pathStart : member.path[step - 1];
   const next = member.path[step];
   const delta = `${Math.sign(next.x - previous.x)},${Math.sign(next.y - previous.y)}`;
@@ -481,6 +485,25 @@ function renderScene(): void {
     scenePropSprites.length = 0;
   }
   sceneLayer.removeChildren();
+  if (currentScene.projection === "isometric") {
+    sceneLayer.position.set(0, ISO_VERTICAL_OFFSET);
+    depthLayer.position.set(0, ISO_VERTICAL_OFFSET);
+    markerLayer.position.set(0, ISO_VERTICAL_OFFSET);
+    scenePropSprites.push(...renderIsometricScene(
+      currentScene,
+      sceneLayer,
+      depthLayer,
+      isometricTextures,
+      lots
+    ));
+    for (const car of trafficSprites) {
+      car.sprite.visible = currentPlace === "town-square";
+    }
+    return;
+  }
+  sceneLayer.position.set(0, 0);
+  depthLayer.position.set(0, 0);
+  markerLayer.position.set(0, 0);
   const tileSize = currentScene.tileSize;
   const props: PIXI.Sprite[] = [];
   for (let y = 0; y < currentScene.height; y += 1) {
@@ -625,8 +648,9 @@ function renderActors(): void {
     const facing = lastBaseFacing.get(member.id) ?? "south";
     const avatar = new PIXI.Sprite(baseTexture(facing, 0));
     avatar.anchor.set(0.5, 0.92);
-    avatar.width = 64;
-    avatar.height = 64;
+    const avatarSize = currentScene.projection === "isometric" ? 88 : 64;
+    avatar.width = avatarSize;
+    avatar.height = avatarSize;
     const name = new PIXI.Text({
       text: member.displayName,
       style: {
@@ -638,9 +662,10 @@ function renderActors(): void {
     });
     name.anchor.set(0.5, 1);
     const nameplate = new PIXI.Graphics();
-    nameplate.roundRect(-name.width / 2 - 5, -63, name.width + 10, 15, 5);
+    const nameplateY = currentScene.projection === "isometric" ? -97 : -63;
+    nameplate.roundRect(-name.width / 2 - 5, nameplateY, name.width + 10, 15, 5);
     nameplate.fill({ color: 0x20312d, alpha: 0.9 });
-    name.position.set(0, -64);
+    name.position.set(0, currentScene.projection === "isometric" ? -98 : -64);
     root.addChild(shadow, avatar);
 
     if (member.awards && member.awards.length > 0) {
@@ -674,8 +699,13 @@ function updateActorPositions(): void {
       continue;
     }
     actor.root.visible = true;
-    actor.root.position.set(position.x * tileSize + tileSize / 2, position.y * tileSize + tileSize - 4);
-    actor.root.zIndex = actor.root.y;
+    const worldPoint = currentScene.projection === "isometric"
+      ? projectWorldPoint(position, currentScene.height)
+      : { x: position.x * tileSize + tileSize / 2, y: position.y * tileSize + tileSize - 4 };
+    actor.root.position.set(worldPoint.x, worldPoint.y);
+    actor.root.zIndex = currentScene.projection === "isometric"
+      ? depthKey(position, 5)
+      : actor.root.y;
     const animation = baseAnimation(actor.member, Date.now(), actor.facing);
     actor.facing = animation.direction;
     lastBaseFacing.set(actor.member.id, animation.direction);
@@ -687,50 +717,42 @@ function updateActorPositions(): void {
 }
 
 function createTraffic(): void {
-  const vehicles: Array<{
-    type: "taxi" | "ambulance";
-    facing: "east" | "west";
-    laneY: number;
-    direction: number;
-    offset: number;
-  }> = [
-    { type: "taxi", facing: "west", laneY: 2, direction: -1, offset: 0 },
-    { type: "taxi", facing: "west", laneY: 2, direction: -1, offset: TILE * 6 },
-    { type: "ambulance", facing: "west", laneY: 2, direction: -1, offset: TILE * 12 },
-    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: 0 },
-    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: TILE * 6 },
-    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: TILE * 12 }
-  ];
-  for (const vehicle of vehicles) {
-    const frameCount = vehicle.type === "taxi" ? 3 : 4;
-    const frameHeight = 160;
-    const sprite = new PIXI.Sprite(tileTexture(`${vehicle.type}-${vehicle.facing}-0`));
+  trafficVehicles = createTrafficFleet(TRAFFIC_ROADS, currentScene.width);
+  trafficSprites.length = 0;
+  for (const vehicle of trafficVehicles) {
+    const sprite = new PIXI.Sprite(tileTexture(`${vehicle.kind}-${vehicle.heading}-0`));
     sprite.anchor.set(0.5, 0.9);
-    sprite.scale.set(TILE / frameHeight);
+    sprite.scale.set(vehicle.kind === "taxi" ? 0.72 : 0.82);
     depthLayer.addChild(sprite);
-    trafficSprites.push({
-      sprite,
-      type: vehicle.type,
-      facing: vehicle.facing,
-      frameCount,
-      laneY: vehicle.laneY,
-      direction: vehicle.direction,
-      speed: 48,
-      offset: vehicle.offset
-    });
+    trafficSprites.push({ sprite, vehicle });
   }
 }
 
 function updateTraffic(now: number): void {
-  const roadLength = currentScene.width * TILE + TILE * 2;
+  if (currentPlace !== "town-square" || currentScene.projection !== "isometric") {
+    for (const car of trafficSprites) car.sprite.visible = false;
+    return;
+  }
+  const pedestrians = members.flatMap((member) => {
+    const position = currentPosition(member);
+    return position ? [position] : [];
+  });
+  const poses = reducedMotion
+    ? new Map(trafficVehicles.map((vehicle) => [vehicle.id, {
+        x: vehicle.traveledMeters / 2,
+        y: vehicle.laneY,
+        speedMps: 0,
+        frame: 0
+      }]))
+    : stepTraffic(trafficVehicles, TRAFFIC_ROADS, pedestrians, now);
   for (const car of trafficSprites) {
-    const progress = reducedMotion ? car.offset : now / 1000 * car.speed * car.direction + car.offset;
-    const x = ((progress % roadLength) + roadLength) % roadLength - TILE;
-    car.sprite.position.set(x, car.laneY * TILE + TILE / 2);
-    car.sprite.zIndex = car.laneY * TILE + TILE / 2;
-    car.sprite.visible = currentPlace === "town-square";
-    const frame = reducedMotion ? 0 : Math.floor(now / VEHICLE_FRAME_MS) % car.frameCount;
-    const texture = tileTexture(`${car.type}-${car.facing}-${frame}`);
+    const pose = poses.get(car.vehicle.id);
+    if (!pose) continue;
+    const point = projectWorldPoint(pose, currentScene.height);
+    car.sprite.position.set(point.x, point.y);
+    car.sprite.zIndex = depthKey(pose, 2);
+    car.sprite.visible = true;
+    const texture = tileTexture(`${car.vehicle.kind}-${car.vehicle.heading}-${pose.frame}`);
     if (car.sprite.texture !== texture) {
       car.sprite.texture = texture;
     }
@@ -879,18 +901,26 @@ function layoutView(now = performance.now()): void {
     app.renderer.resize(viewportWidth, viewportHeight, window.devicePixelRatio || 1);
     lastRendererSize = { width: viewportWidth, height: viewportHeight };
   }
-  const mapWidth = currentMap.width * TILE;
-  const mapHeight = currentMap.height * TILE;
+  const bounds = currentScene.projection === "isometric"
+    ? isoWorldBounds(currentMap.width, currentMap.height)
+    : { x: currentMap.width * TILE, y: currentMap.height * TILE };
+  const mapWidth = bounds.x;
+  const mapHeight = bounds.y;
   const scale = Math.max(viewportWidth / mapWidth, viewportHeight / mapHeight);
   worldLayer.scale.set(scale);
   const me = members.find((member) => member.id === memberId);
   const pos = me ? currentPosition(me) : undefined;
-  const playerX = (pos?.x ?? (currentMap.width - 1) / 2) * TILE;
-  const playerY = (pos?.y ?? (currentMap.height - 1) / 2) * TILE;
+  const fallback = { x: (currentMap.width - 1) / 2, y: (currentMap.height - 1) / 2 };
+  const playerPoint = currentScene.projection === "isometric"
+    ? projectWorldPoint(pos ?? fallback, currentMap.height)
+    : { x: (pos?.x ?? fallback.x) * TILE + TILE / 2, y: (pos?.y ?? fallback.y) * TILE + TILE / 2 };
+  const playerX = playerPoint.x;
+  const playerY = playerPoint.y;
+  const paddedPlayerY = playerY + (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0);
   const scaledMapWidth = mapWidth * scale;
   const scaledMapHeight = mapHeight * scale;
-  let x = viewportWidth / 2 - (playerX + TILE / 2) * scale;
-  let y = viewportHeight / 2 - (playerY + TILE / 2) * scale;
+  let x = viewportWidth / 2 - playerX * scale;
+  let y = viewportHeight / 2 - paddedPlayerY * scale;
   if (scaledMapWidth <= viewportWidth) {
     x = (viewportWidth - scaledMapWidth) / 2;
   } else {
@@ -1083,11 +1113,15 @@ function updateLocalRenderState(data: any, kind: string | null): void {
     localPreviewMember.pathStartedAt =
       typeof data.startedAt === "number" ? data.startedAt : undefined;
     localPreviewMember.stepMs = typeof data.stepMs === "number" ? data.stepMs : undefined;
+    localPreviewMember.stepDurationsMs = Array.isArray(data.stepDurationsMs)
+      ? data.stepDurationsMs
+      : undefined;
   } else {
     localPreviewMember.path = undefined;
     localPreviewMember.pathStart = undefined;
     localPreviewMember.pathStartedAt = undefined;
     localPreviewMember.stepMs = undefined;
+    localPreviewMember.stepDurationsMs = undefined;
   }
 }
 
@@ -1522,8 +1556,19 @@ async function start(): Promise<void> {
 
   canvas.addEventListener("click", (event) => {
     const rect = canvas.getBoundingClientRect();
-    const tileX = Math.floor((event.clientX - rect.left - worldLayer.x) / (TILE * worldLayer.scale.x));
-    const tileY = Math.floor((event.clientY - rect.top - worldLayer.y) / (TILE * worldLayer.scale.y));
+    const localPoint = {
+      x: (event.clientX - rect.left - worldLayer.x) / worldLayer.scale.x,
+      y: (event.clientY - rect.top - worldLayer.y) / worldLayer.scale.y -
+        (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0)
+    };
+    const tilePoint = currentScene.projection === "isometric"
+      ? pickTile(localPoint, currentScene.height)
+      : {
+          x: Math.floor(localPoint.x / TILE),
+          y: Math.floor(localPoint.y / TILE)
+        };
+    const tileX = tilePoint.x;
+    const tileY = tilePoint.y;
     if (tileX < 0 || tileY < 0 || tileX >= currentMap.width || tileY >= currentMap.height) {
       return;
     }
@@ -1532,10 +1577,18 @@ async function start(): Promise<void> {
       return;
     }
     destinationMarker.clear();
-    destinationMarker.rect(5, 5, TILE - 10, TILE - 10);
-    destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
+    if (currentScene.projection === "isometric") {
+      destinationMarker.poly([64, 3, 125, 32, 64, 61, 3, 32], true);
+      destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
+    } else {
+      destinationMarker.rect(5, 5, TILE - 10, TILE - 10);
+      destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
+    }
     destinationMarker.visible = true;
-    destinationMarker.position.set(tileX * TILE, tileY * TILE);
+    const markerPosition = currentScene.projection === "isometric"
+      ? projectTile({ x: tileX, y: tileY }, currentScene.height)
+      : { x: tileX * TILE, y: tileY * TILE };
+    destinationMarker.position.set(markerPosition.x, markerPosition.y);
     send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });
   });
 

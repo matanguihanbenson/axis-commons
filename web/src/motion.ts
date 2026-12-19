@@ -1,3 +1,5 @@
+import { completedWalkSteps, elapsedWalkStepMs, resolveWalkStepDurations } from "../../src/world/movement.js";
+
 export interface MotionPoint {
   x: number;
   y: number;
@@ -9,6 +11,7 @@ export interface WalkSnapshot {
   pathStart?: MotionPoint;
   pathStartedAt?: number;
   stepMs?: number;
+  stepDurationsMs?: readonly number[];
 }
 
 export function positionAlongWalk(
@@ -16,7 +19,7 @@ export function positionAlongWalk(
   now: number,
   reducedMotion: boolean
 ): MotionPoint | undefined {
-  const { position, path, pathStart, pathStartedAt, stepMs } = member;
+  const { position, path, pathStart, pathStartedAt, stepMs, stepDurationsMs } = member;
   if (!position) {
     return undefined;
   }
@@ -25,8 +28,6 @@ export function positionAlongWalk(
     !path ||
     !pathStart ||
     typeof pathStartedAt !== "number" ||
-    !stepMs ||
-    stepMs <= 0 ||
     path.length === 0
   ) {
     return position;
@@ -36,12 +37,16 @@ export function positionAlongWalk(
     return position;
   }
   const elapsed = Math.max(0, now - pathStartedAt);
-  const total = path.length * stepMs;
-  if (elapsed >= total) {
+  const durations = resolveWalkStepDurations(path.length, stepDurationsMs, stepMs);
+  if (durations.length !== path.length) {
     return position;
   }
-  const step = Math.min(path.length - 1, Math.floor(elapsed / stepMs));
-  const progress = (elapsed - step * stepMs) / stepMs;
+  const step = completedWalkSteps(durations, elapsed);
+  if (step >= path.length) {
+    return position;
+  }
+  const stepDurationMs = durations[step];
+  const progress = (elapsed - elapsedWalkStepMs(durations, step)) / stepDurationMs;
   const from = step === 0 ? pathStart : path[step - 1];
   const to = path[step];
   return {

@@ -731,3 +731,63 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/main.ts`, `src/world/world.ts`
+
+### D-060
+- Date: 19 December 2026
+- Area: Isometric town rendering
+- Context: The town's flat 48px grid did not match the user-provided isometric art direction or the supplied isometric tile pack.
+- Decision: Supersede D-054 and D-056 for the town renderer's tile geometry and terrain, and D-051 for town-scene composition. Use a 2:1 isometric projection with 128 × 64px ground tiles representing 2m on each map axis. Organize the provided pack under `web/public/assets/tiles/isometric/`, use its 128 × 64 terrain and road files at runtime, and keep its higher-resolution variants and manifest organized for later review. Draw current modular shops with reusable PixiJS geometry and keep character and vehicle atlases separate. Use a 16 × 18 town map, with a vertical render margin for roofs.
+- Alternatives considered: Keep the flat grid; use only the full atlas; replace all props with generated art.
+- Why: The 2:1 projection follows the draft's town direction, the individual tile textures align to the renderer's projection, and structured source files remain available for later scale and quality checks.
+- Evidence: User-provided draft sections 17–18 and `C:\Users\werk\Downloads\axis-commons-iso-tiles (1)\iso-tiles`.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `docs/city-visual-spec.md`, `web/src/isometric/`, `web/public/assets/tiles/isometric/`
+
+### D-061
+- Date: 19 December 2026
+- Area: Isometric traffic
+- Context: Previous traffic used the same east/west frames and timing on a flat grid, and car placement crossed the road divider.
+- Decision: Supersede D-057 for vehicle orientation, lane placement, scale and animation timing. Render opposing south-east and north-west traffic in two 3m lanes within each 6m road band. Vary desired speeds from 5.8 to 9.3 m/s, accelerate and brake gradually, animate frames by distance, and slow vehicles for pedestrians at marked crossings within 12m. Keep traffic client-rendered and decorative under D-051; it does not change player movement or collision. Freeze traffic under reduced-motion preference.
+- Alternatives considered: Same speed and timer for every car; server-simulated traffic; letting cars affect player collision.
+- Why: Directional lanes and varied driving behavior read more like ordinary two-way street traffic without introducing a second gameplay authority.
+- Evidence: User-provided draft sections 17–18, especially road scale and traffic lanes.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/traffic.ts`, `web/src/isometric/cityLayout.ts`, `web/src/main.ts`
+
+### D-062
+- Date: 19 December 2026
+- Area: Walking pace
+- Context: The former 100ms cooldown let a character cover 2m in 100ms, and diagonal paths used the same duration as cardinal paths.
+- Decision: Supersede D-028 and D-033 only for movement timing. Set player walking speed to 1.4 m/s on 2m logical tiles. A cardinal step takes about 1.43 seconds and a diagonal step about 2.02 seconds. Send per-step durations with accepted paths, interpolate those steps in browsers, and permit the first step to start immediately after joining.
+- Alternatives considered: Keep the 100ms cadence; use one duration for cardinal and diagonal steps; simulate movement in the browser.
+- Why: Gives the sprite a measured walking pace while the server remains the authority for positions and accepted routes.
+- Evidence: User request about character movement speed and draft section 18's measured world scale.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `src/world/movement.ts`, `src/world/world.ts`, `web/src/motion.ts`, `web/src/main.ts`
+
+### D-063
+- Date: 19 December 2026
+- Area: Town street and lot layout
+- Context: The earlier 16 × 12 town had no room for two correctly scaled road bands, crossings, a plaza, cafe frontage and corner building lots.
+- Decision: Supersede D-048 only for town-square lot coordinates. Use a 16 × 18 map with 6m streets at rows 3–5 and 12–14, crossings at columns 2, 8 and 13, a center plaza, the cafe at the Plaza edge, and four 2 × 2 corner lots outside the vehicle lanes. Block player movement on road and center-mark tiles except marked crossings.
+- Alternatives considered: Keep the compact road row; place house lots beside traffic lanes; let players walk across arbitrary road tiles.
+- Why: Makes room for paired lanes and a readable isometric street plan while preserving walkable crossings and build sites.
+- Evidence: User-provided draft sections 17–18 and their isometric street reference.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `src/world/townSquareLayout.ts`, `src/world/homes.ts`, `src/world/map.ts`, `docs/city-visual-spec.md`
+
+### D-064
+- Date: 19 December 2026
+- Area: Player spawn placement
+- Context: Each map declared one entry tile, so two local players joining together or entering the cafe together could occupy the same tile and visually hide one another.
+- Decision: Supersede D-051 only for handling occupied spawn and exit tiles. Keep the declared map spawn or exit arrival tile as the first choice, then choose the nearest unoccupied walkable tile by breadth-first search in the destination place. If no open tile exists, refuse the join or transition with a clear message.
+- Alternatives considered: Allow spawn overlap; choose a random tile; start all members on the nearest empty tile without honoring the declared entrance.
+- Why: Keeps arrivals together at the intended entrance while making two-player testing readable and movement collision rules consistent.
+- Evidence: Local two-player browser inspection showed the common spawn can overlap when another member already occupies it.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `src/world/world.ts`, `tests/core.test.ts`

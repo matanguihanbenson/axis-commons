@@ -12,7 +12,7 @@ Build one place where two people can form a habit. Someone who sits by the café
 
 **Status** — The owner is reviewing the scope. Nothing in this draft authorizes publication, launch, spending or sending the work to a coding agent.
 
-[Technical plan and free limits](docs/technical-plan.md) · [Playtest and release checks](docs/playtest.md) · [Original December draft](docs/original-draft.txt)
+[Technical plan and free limits](docs/technical-plan.md) · [Isometric town spec](docs/city-visual-spec.md) · [Playtest and release checks](docs/playtest.md) · [Original December draft](docs/original-draft.txt)
 
 ## 1. The first visit
 
@@ -84,7 +84,7 @@ These are pilot proposals. The [original draft](docs/original-draft.txt) remains
 | `/settings` and `/safety` | Presence, motion, chat size, account, rules, blocked accounts, reports and appeals. |
 | `/admin` | Role-checked queue for reports, restrictions, appeals, an action log and controls to close chat or entry. |
 
-**Visual proposal.** The pivot dot marks the Plaza meeting spot. A warm pool of café light is visible from spawn. A striped awning, steam over a cup and a plant in the window make the place recognizable at a glance. Try a 16-pixel tile and a 16 × 24-pixel avatar at integer zoom. Use one original sprite atlas for terrain, buildings, avatars and street details. Give the Plaza a walkable street edge, marked crossings and a few small cars as background motion. Traffic is decorative and never changes movement or collision rules. Keep the interface charcoal and warm off-white, with blue for actions. Use system text and original sprites. Explore *Tambayan* as a working name with Filipino testers before settling on a district identity.
+**Visual proposal.** The local town prototype follows the draft's 2:1 isometric tile geometry, measured world scale, corner shops, marked crossings and background traffic. It now uses the user-provided 128 × 64 tile pack for ground and roads, with modular building geometry and organized assets. The reference illustration remains an art direction target; the local implementation and remaining scale decisions are documented in the [isometric town spec](docs/city-visual-spec.md) and remain pending owner review. Traffic stays decorative and cannot change authoritative movement or collision. Keep the interface charcoal and warm off-white, with blue for actions. Use system text and bundled assets. Explore *Tambayan* as a working name with Filipino testers before settling on a district identity.
 
 **Access.** Every seat, activity and safety action also has a labeled control outside the canvas. Try touch, keyboard and screen reader navigation from the start. Show states with words, allow larger chat text, support reduced motion and never require sound. Set focus back to the relevant object when a menu closes.
 

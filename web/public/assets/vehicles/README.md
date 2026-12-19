@@ -17,6 +17,7 @@
 Individual frames, GIF previews, and `vehicle-behavior.json` state/event timings are included.
 
 ## In-game use
-- The town-square traffic uses the taxi and ambulance movement atlases, selecting east- and west-facing frames for the two road lanes.
-- Vehicle frames keep their documented `(0.5, 0.9)` pivot and are scaled to the 48px road tile height.
-- Traffic is decorative only. Passenger pickup, drop-off, idle, and emergency behaviors are not simulated.
+- The isometric town selects south-east and north-west frames for opposing road lanes and keeps each atlas's documented `(0.5, 0.9)` pivot.
+- Rendering scales match the town's measured road and vehicle proportions. Speed varies by vehicle, acceleration and braking are gradual, and frame changes follow distance traveled.
+- Cars yield when a player stands on a marked crossing. Traffic stays client-side and decorative, with no effect on authoritative movement or collision. Passenger pickup, drop-off, idle and emergency-response behaviors are not simulated.
+- `docs/city-visual-spec.md` records the road layout and traffic behavior.

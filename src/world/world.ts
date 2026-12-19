@@ -3,6 +3,12 @@ import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
 import type { HouseRecord, LotRecord, WorldStore } from "./store.js";
 import {
+  completedWalkSteps,
+  elapsedWalkStepMs,
+  totalWalkDurationMs,
+  walkStepDurationMs
+} from "./movement.js";
+import {
   BUILD_STAGES,
   BUILD_STAGE_MS,
   LOT_RELEASE_MS,
@@ -13,7 +19,6 @@ import {
   stageRemainingMs
 } from "./homes.js";
 
-const MOVE_COOLDOWN_MS = 100;
 const SEAT_HOLD_MS = 30_000;
 const FIRST_ROUND_STAMP = "first-round";
 
@@ -57,7 +62,8 @@ export function validateMove(
   next: Point,
   lastMoveAt: number | undefined,
   now: number,
-  occupied: Set<string>
+  occupied: Set<string>,
+  previousStepDurationMs?: number
 ): MoveValidation {
   if (!isWalkable(map, next)) {
     return { ok: false, message: "That move is not allowed." };
@@ -85,7 +91,7 @@ export function validateMove(
   }
   if (lastMoveAt !== undefined) {
     const elapsed = now - lastMoveAt;
-    if (elapsed < MOVE_COOLDOWN_MS) {
+    if (elapsed < (previousStepDurationMs ?? walkStepDurationMs(current, next))) {
       return { ok: false, message: "That move is not allowed." };
     }
   }
@@ -94,7 +100,13 @@ export function validateMove(
 
 export class World {
   private readonly lastMoveAt = new Map<string, number>();
-  private readonly activePaths = new Map<string, { start: Point; waypoints: Point[]; startedAt: number; stepMs: number }>();
+  private readonly lastMoveDurationMs = new Map<string, number>();
+  private readonly activePaths = new Map<string, {
+    start: Point;
+    waypoints: Point[];
+    startedAt: number;
+    stepDurationsMs: number[];
+  }>();
   private readonly sharedTables = new Set<string>();
   private readonly proposedThisVisit = new Set<string>();
   private readonly meetingRequests = new Map<string, { from: string; to: string; slot: string }>();
@@ -133,6 +145,56 @@ export class World {
 
   private currentPlaceId(memberId: string): string {
     return this.memberPlace.get(memberId) ?? this.defaultPlaceId;
+  }
+
+  private findAvailableSpawn(
+    map: TileMap,
+    placeId: string,
+    memberId: string,
+    origin: Point = map.spawn
+  ): Point | undefined {
+    const occupied = new Set<string>();
+    for (const member of this.store.listMembers()) {
+      if (member.id === memberId || this.currentPlaceId(member.id) !== placeId) {
+        continue;
+      }
+      const position = this.store.getPosition(member.id);
+      if (position) {
+        occupied.add(`${position.x},${position.y}`);
+      }
+    }
+
+    const queue: Point[] = [{ ...origin }];
+    const visited = new Set<string>();
+    const directions = [
+      { x: 0, y: -1 },
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+      { x: -1, y: 0 }
+    ];
+    while (queue.length > 0) {
+      const candidate = queue.shift()!;
+      const candidateKey = `${candidate.x},${candidate.y}`;
+      if (visited.has(candidateKey)) {
+        continue;
+      }
+      visited.add(candidateKey);
+      if (isWalkable(map, candidate) && !occupied.has(candidateKey)) {
+        return candidate;
+      }
+      for (const direction of directions) {
+        const next = { x: candidate.x + direction.x, y: candidate.y + direction.y };
+        const nextKey = `${next.x},${next.y}`;
+        if (
+          next.x >= 0 && next.y >= 0 &&
+          next.x < map.width && next.y < map.height &&
+          !visited.has(nextKey)
+        ) {
+          queue.push(next);
+        }
+      }
+    }
+    return undefined;
   }
 
   handle(
@@ -382,10 +444,14 @@ export class World {
     }
     const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;
     const map = this.maps.get(spawnPlaceId)!;
+    const spawn = this.findAvailableSpawn(map, spawnPlaceId, memberId);
+    if (!spawn) {
+      return fail("No open start tile is available in this place. Try again later.");
+    }
     this.releaseExpiredLots(this.now());
     this.store.setMemberLastVisit(memberId, this.now());
     this.memberPlace.set(memberId, spawnPlaceId);
-    this.store.setPosition(memberId, { ...map.spawn });
+    this.store.setPosition(memberId, spawn);
     for (const key of [...this.proposedThisVisit]) {
       if (key.includes(memberId)) {
         this.proposedThisVisit.delete(key);
@@ -397,7 +463,9 @@ export class World {
       }
     }
     this.connected.add(memberId);
-    this.lastMoveAt.set(memberId, this.now());
+    const initialStepDuration = walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 });
+    this.lastMoveAt.set(memberId, this.now() - initialStepDuration);
+    this.lastMoveDurationMs.set(memberId, initialStepDuration);
     return ok({
       memberId,
       place: spawnPlaceId,
@@ -459,46 +527,53 @@ export class World {
       next,
       this.lastMoveAt.get(memberId),
       now,
-      occupied
+      occupied,
+      this.lastMoveDurationMs.get(memberId)
     );
     if (!validation.ok) {
       return fail(validation.message ?? "That move is not allowed.");
+    }
+
+    const stepDurationMs = walkStepDurationMs(position, next);
+    const exit = getExit(map, next);
+    const nextMap = exit ? this.maps.get(exit.to)! : undefined;
+    const arrival = exit && nextMap
+      ? this.findAvailableSpawn(nextMap, exit.to, memberId, exit.toTile)
+      : undefined;
+    if (exit && !arrival) {
+      return fail("The other place has no open arrival tile. Stay here and try again later.");
     }
 
     const seatBeforeMove = this.store.getMemberSeat(memberId);
     if (seatBeforeMove !== undefined) {
       this.releaseSeat(memberId);
     }
-    const exit = getExit(map, next);
     if (exit) {
       this.memberPlace.set(memberId, exit.to);
-      this.store.setPosition(memberId, exit.toTile);
+      this.store.setPosition(memberId, arrival!);
       this.lastMoveAt.set(memberId, now);
-      this.activePaths.set(memberId, {
-        start: position,
-        waypoints: [next],
-        startedAt: now,
-        stepMs: MOVE_COOLDOWN_MS
-      });
-      const nextMap = this.maps.get(exit.to)!;
+      this.lastMoveDurationMs.set(memberId, stepDurationMs);
+      this.activePaths.delete(memberId);
       return ok({
         place: exit.to,
-        position: exit.toTile,
+        position: arrival!,
         map: exit.to,
-        revision: nextMap.revision,
-        path: [next],
+        revision: nextMap!.revision,
+        path: [],
         startedAt: now,
-        stepMs: MOVE_COOLDOWN_MS
+        stepMs: stepDurationMs,
+        stepDurationsMs: [stepDurationMs]
       });
     }
 
     this.store.setPosition(memberId, next);
     this.lastMoveAt.set(memberId, now);
+    this.lastMoveDurationMs.set(memberId, stepDurationMs);
     this.activePaths.set(memberId, {
       start: position,
       waypoints: [next],
       startedAt: now,
-      stepMs: MOVE_COOLDOWN_MS
+      stepDurationsMs: [stepDurationMs]
     });
     return ok({
       place: placeId,
@@ -507,7 +582,8 @@ export class World {
       revision: map.revision,
       path: [next],
       startedAt: now,
-      stepMs: MOVE_COOLDOWN_MS
+      stepMs: stepDurationMs,
+      stepDurationsMs: [stepDurationMs]
     });
   }
 
@@ -557,15 +633,27 @@ export class World {
     }
 
     const steps = path.length;
+    const stepDurationsMs: number[] = [];
+    let previous = position;
+    for (const waypoint of path) {
+      stepDurationsMs.push(walkStepDurationMs(previous, waypoint));
+      previous = waypoint;
+    }
+    const totalDurationMs = totalWalkDurationMs(stepDurationsMs);
+    const activePath = this.activePaths.get(memberId);
     const lastMoveAt = this.lastMoveAt.get(memberId);
-    if (lastMoveAt !== undefined && now - lastMoveAt < steps * MOVE_COOLDOWN_MS) {
+    if (activePath) {
+      const completed = completedWalkSteps(activePath.stepDurationsMs, now - activePath.startedAt);
+      if (completed < activePath.waypoints.length) {
+        return fail("Finish the current walk before choosing another destination.");
+      }
+      this.activePaths.delete(memberId);
+    }
+    const previousStepDuration = this.lastMoveDurationMs.get(memberId) ?? stepDurationsMs[0];
+    if (steps > 0 && lastMoveAt !== undefined && now - lastMoveAt < previousStepDuration) {
       return fail("That move is not allowed.");
     }
 
-    const seatBeforeWalk = this.store.getMemberSeat(memberId);
-    if (seatBeforeWalk !== undefined) {
-      this.releaseSeat(memberId);
-    }
     const finalPosition = steps === 0 ? position : path[steps - 1];
     const exit = steps > 0 ? getExit(map, finalPosition) : undefined;
     let finalPlace = placeId;
@@ -574,17 +662,28 @@ export class World {
     if (exit) {
       finalPlace = exit.to;
       finalMap = this.maps.get(exit.to)!;
-      finalPos = exit.toTile;
+      const arrival = this.findAvailableSpawn(finalMap, exit.to, memberId, exit.toTile);
+      if (!arrival) {
+        return fail("The other place has no open arrival tile. Stay here and try again later.");
+      }
+      finalPos = arrival;
     }
 
+    const seatBeforeWalk = this.store.getMemberSeat(memberId);
+    if (seatBeforeWalk !== undefined) {
+      this.releaseSeat(memberId);
+    }
     this.store.setPosition(memberId, finalPos);
     this.lastMoveAt.set(memberId, now);
     if (steps > 0) {
+      this.lastMoveDurationMs.set(memberId, stepDurationsMs[0]);
+    }
+    if (steps > 0 && !exit) {
       this.activePaths.set(memberId, {
         start: position,
         waypoints: path,
         startedAt: now,
-        stepMs: MOVE_COOLDOWN_MS
+        stepDurationsMs
       });
     } else {
       this.activePaths.delete(memberId);
@@ -596,9 +695,10 @@ export class World {
       map: finalPlace,
       revision: finalMap.revision,
       destination: finalPos,
-      path,
+      path: exit ? [] : path,
       startedAt: now,
-      stepMs: MOVE_COOLDOWN_MS
+      stepMs: steps > 0 ? Math.round(totalDurationMs / steps) : 0,
+      stepDurationsMs
     });
   }
 
@@ -611,17 +711,18 @@ export class World {
     const activePath = this.activePaths.get(memberId);
     if (activePath) {
       const elapsed = Math.max(0, now - activePath.startedAt);
-      const completedSteps = Math.min(
-        activePath.waypoints.length,
-        Math.floor(elapsed / activePath.stepMs)
-      );
+      const completedSteps = completedWalkSteps(activePath.stepDurationsMs, elapsed);
       const stoppedPosition =
         completedSteps === 0
           ? activePath.start
           : activePath.waypoints[completedSteps - 1];
       this.store.setPosition(memberId, stoppedPosition);
       this.activePaths.delete(memberId);
-      this.lastMoveAt.set(memberId, activePath.startedAt + completedSteps * activePath.stepMs);
+      this.lastMoveAt.set(memberId, activePath.startedAt + elapsedWalkStepMs(activePath.stepDurationsMs, completedSteps));
+      this.lastMoveDurationMs.set(
+        memberId,
+        activePath.stepDurationsMs[Math.max(0, completedSteps - 1)] ?? activePath.stepDurationsMs[0]
+      );
       return ok({ position: stoppedPosition });
     }
 
@@ -1303,6 +1404,7 @@ export class World {
       pathStart?: Point;
       pathStartedAt?: number;
       stepMs?: number;
+      stepDurationsMs?: number[];
     }>;
     orbitPairs: Array<[string, string]>;
     lots: Array<Record<string, unknown>>;
@@ -1324,16 +1426,20 @@ export class World {
           let pathStart: Point | undefined;
           let pathStartedAt: number | undefined;
           let stepMs: number | undefined;
+          let stepDurationsMs: number[] | undefined;
           if (activePath) {
             const elapsed = this.now() - activePath.startedAt;
-            const completed = Math.floor(elapsed / activePath.stepMs);
+            const completed = completedWalkSteps(activePath.stepDurationsMs, elapsed);
             if (completed >= activePath.waypoints.length) {
               this.activePaths.delete(member.id);
             } else {
               path = activePath.waypoints;
               pathStart = { ...activePath.start };
               pathStartedAt = activePath.startedAt;
-              stepMs = activePath.stepMs;
+              stepDurationsMs = [...activePath.stepDurationsMs];
+              stepMs = activePath.stepDurationsMs.length > 0
+                ? Math.round(totalWalkDurationMs(activePath.stepDurationsMs) / activePath.stepDurationsMs.length)
+                : undefined;
             }
           }
           return {
@@ -1347,7 +1453,8 @@ export class World {
             path,
             pathStart,
             pathStartedAt,
-            stepMs
+            stepMs,
+            stepDurationsMs
           };
         }),
       orbitPairs:

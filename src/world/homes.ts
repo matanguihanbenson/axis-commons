@@ -36,12 +36,12 @@ export const LOT_SPECS: LotSpec[] = [
   {
     id: "lot-sw",
     name: "Southwest lot",
-    tiles: [{ x: 2, y: 10 }, { x: 3, y: 10 }, { x: 2, y: 11 }, { x: 3, y: 11 }]
+    tiles: [{ x: 2, y: 16 }, { x: 3, y: 16 }, { x: 2, y: 17 }, { x: 3, y: 17 }]
   },
   {
     id: "lot-se",
     name: "Southeast lot",
-    tiles: [{ x: 14, y: 10 }, { x: 15, y: 10 }, { x: 14, y: 11 }, { x: 15, y: 11 }]
+    tiles: [{ x: 14, y: 16 }, { x: 15, y: 16 }, { x: 14, y: 17 }, { x: 15, y: 17 }]
   }
 ];
 

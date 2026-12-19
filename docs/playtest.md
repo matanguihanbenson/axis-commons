@@ -12,6 +12,7 @@ Use two isolated browser profiles and a third observer. Start with a blank test 
 
 | Check | Expected result |
 | --- | --- |
+| Isometric town scene | 2:1 ground diamonds align; shop roofs are visible; the character, cars, road divider and curb read at a consistent scale; traffic stays within two lanes and yields at a crossing. Reduced-motion mode freezes ambient traffic. |
 | Enter separately and find the café | Both see each other's saved avatars. The observer sees the correct number of people. A fresh visit alone offers a solo activity. |
 | Click the same chair simultaneously | One seat, one winner. The other member sees an available alternative. Switching tabs or retrying never duplicates a person. |
 | Sit together, order and exchange a sentence | Both see the drinks arrive. Only seated participants receive the message. The observer's connection receives no table text. |
