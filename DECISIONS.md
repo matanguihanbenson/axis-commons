@@ -367,8 +367,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: PixiJS.
 - Why: Keeps the first browser build small and dependency-light while preserving the pixel look.
 - Evidence: agent's call, pending owner
-- Status: agent's call, pending owner
-- Outcome: Pending
+- Status: superseded by D-032
+- Outcome: Superseded by D-032.
 - Source: web/src/main.ts
 
 ### D-030
@@ -394,3 +394,16 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: scripts/playtest-local.mjs
+
+
+### D-032
+- Date: 19 December 2026
+- Area: Rendering
+- Context: Benny asked for PixiJS and a real pixel look.
+- Decision: Replace the plain canvas renderer with PixiJS, add original pixel sprites and a separate scene data module, and keep logic coordinates unchanged.
+- Alternatives considered: Keep plain canvas.
+- Why: benny chose PixiJS.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/src/main.ts, web/src/scene.ts, web/src/pixelArt.ts

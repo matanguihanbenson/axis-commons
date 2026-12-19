@@ -1,19 +1,30 @@
 /// <reference types="vite/client" />
 import "./style.css";
+import * as PIXI from "pixi.js";
 import { cafeMap } from "./map.js";
+import { cafeScene } from "./scene.js";
+import {
+  makePixelTexture,
+  floorA,
+  floorB,
+  wallTile,
+  counterTile,
+  tableTile,
+  chairTile,
+  cupTile,
+  stampTile,
+  avatarA,
+  avatarB,
+  avatarC,
+  avatarD,
+  palettes
+} from "./pixelArt.js";
 
 const TILE = 48;
-const canvas = document.querySelector<HTMLCanvasElement>("#world")!!;
+const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 if (!canvas) {
   throw new Error("Missing canvas.");
 }
-const ctx = canvas.getContext("2d")!;
-if (!ctx) {
-  throw new Error("Missing canvas context.");
-}
-
-canvas.width = cafeMap.width * TILE;
-canvas.height = cafeMap.height * TILE;
 
 // Local-only test identity picker. Remove this path from any hosted build.
 const params = new URLSearchParams(window.location.search);
@@ -57,6 +68,10 @@ let chatMessages: Array<{ memberId: string; text: string; audience: string }> = 
 let orbitState: "none" | "pending" | "mutual" = "none";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let app: PIXI.Application;
+let worldLayer: PIXI.Container;
+const textures = new Map<string, PIXI.Texture>();
+
 function wsUrl(): string {
   return import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8080";
 }
@@ -84,46 +99,135 @@ function clearRefusal(): void {
   refusalsEl.textContent = "";
 }
 
-function draw(): void {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#dfe7d6";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+function avatarIndex(id: string): number {
+  if (id === "ana") {
+    return 0;
+  }
+  if (id === "ben") {
+    return 1;
+  }
+  if (id === "observer") {
+    return 2;
+  }
+  return 3;
+}
 
-  ctx.strokeStyle = "#b7c7a8";
-  for (let y = 0; y < cafeMap.height; y += 1) {
-    for (let x = 0; x < cafeMap.width; x += 1) {
-      ctx.strokeRect(x * TILE, y * TILE, TILE, TILE);
+const avatarGrids = [avatarA, avatarB, avatarC, avatarD];
+const avatarPalettes = [palettes.avatarA, palettes.avatarB, palettes.avatarC, palettes.avatarD];
+
+function ensureTextures(): void {
+  textures.set("floorA", makePixelTexture(floorA, palettes.floor, "floorA"));
+  textures.set("floorB", makePixelTexture(floorB, palettes.floorB, "floorB"));
+  textures.set("wall", makePixelTexture(wallTile, palettes.wall, "wall"));
+  textures.set("counter", makePixelTexture(counterTile, palettes.counter, "counter"));
+  textures.set("table", makePixelTexture(tableTile, palettes.table, "table"));
+  textures.set("chair", makePixelTexture(chairTile, palettes.chair, "chair"));
+  textures.set("cup", makePixelTexture(cupTile, palettes.cup, "cup"));
+  textures.set("stamp", makePixelTexture(stampTile, palettes.stamp, "stamp"));
+  for (let i = 0; i < avatarGrids.length; i += 1) {
+    textures.set(`avatar${i}`, makePixelTexture(avatarGrids[i], avatarPalettes[i], `avatar${i}`));
+  }
+}
+
+function tileTexture(kind: string): PIXI.Texture {
+  const texture = textures.get(kind);
+  if (!texture) {
+    throw new Error(`Missing texture ${kind}.`);
+  }
+  return texture;
+}
+
+function render(): void {
+  worldLayer.removeChildren();
+
+  const tileSize = cafeScene.tileSize;
+  for (let y = 0; y < cafeScene.height; y += 1) {
+    for (let x = 0; x < cafeScene.width; x += 1) {
+      const kind = cafeScene.tiles[y][x];
+      const sprite = new PIXI.Sprite(tileTexture(kind));
+      sprite.x = x * tileSize;
+      sprite.y = y * tileSize;
+      sprite.width = tileSize;
+      sprite.height = tileSize;
+      worldLayer.addChild(sprite);
     }
   }
 
-  for (const seat of cafeMap.seats.values()) {
-    ctx.fillStyle = "#8b6f47";
-    ctx.fillRect(seat.position.x * TILE + 12, seat.position.y * TILE + 12, TILE - 24, TILE - 24);
-    ctx.fillStyle = "#5f4b32";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(seat.id, seat.position.x * TILE + 4, seat.position.y * TILE + 14);
+  for (const furniture of cafeScene.furniture) {
+    const textureName = furniture.type === "table" ? "table" : "counter";
+    const sprite = new PIXI.Sprite(tileTexture(textureName));
+    sprite.x = furniture.x * tileSize;
+    sprite.y = furniture.y * tileSize;
+    sprite.width = furniture.width * tileSize;
+    sprite.height = furniture.height * tileSize;
+    worldLayer.addChild(sprite);
+  }
+
+  if (cafeScene.labels) {
+    for (const seat of cafeScene.seats) {
+      const chair = new PIXI.Sprite(tileTexture("chair"));
+      chair.x = seat.position.x * tileSize;
+      chair.y = seat.position.y * tileSize;
+      chair.width = tileSize;
+      chair.height = tileSize;
+      worldLayer.addChild(chair);
+
+      const label = new PIXI.Text({
+        text: seat.id,
+        style: {
+          fontFamily: "system-ui, sans-serif",
+          fontSize: 10,
+          fill: 0x5f4b32
+        }
+      });
+      label.x = seat.position.x * tileSize + tileSize / 2;
+      label.y = seat.position.y * tileSize + 2;
+      label.anchor.set(0.5, 0);
+      worldLayer.addChild(label);
+    }
   }
 
   for (const member of members) {
     if (!member.position) {
       continue;
     }
-    const x = member.position.x * TILE + TILE / 2;
-    const y = member.position.y * TILE + TILE / 2;
-    ctx.fillStyle = member.id === memberId ? "#2f6f4f" : "#4f6fa8";
-    ctx.fillRect(x - 12, y - 12, 24, 24);
-    ctx.fillStyle = "#111";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(member.displayName, x, y - 16);
-    ctx.textAlign = "left";
+    const index = avatarIndex(member.id);
+    const avatar = new PIXI.Sprite(tileTexture(`avatar${index}`));
+    avatar.x = member.position.x * tileSize;
+    avatar.y = member.position.y * tileSize;
+    avatar.width = tileSize;
+    avatar.height = tileSize;
+    worldLayer.addChild(avatar);
+
+    const name = new PIXI.Text({
+      text: member.displayName,
+      style: {
+        fontFamily: "system-ui, sans-serif",
+        fontSize: 11,
+        fill: 0x111111
+      }
+    });
+    name.x = member.position.x * tileSize + tileSize / 2;
+    name.y = member.position.y * tileSize - 2;
+    name.anchor.set(0.5, 1);
+    worldLayer.addChild(name);
+
     if (member.awards && member.awards.length > 0) {
-      ctx.fillStyle = "#b8860b";
-      ctx.fillText("stamp", x - 12, y + 28);
+      const badge = new PIXI.Sprite(tileTexture("stamp"));
+      badge.x = member.position.x * tileSize + 2;
+      badge.y = member.position.y * tileSize + tileSize - 18;
+      badge.width = 16;
+      badge.height = 16;
+      worldLayer.addChild(badge);
     }
+
     if (member.drink?.status === "delivered") {
-      ctx.fillStyle = "#7a3e1b";
-      ctx.fillRect(x + 14, y - 6, 8, 12);
+      const cup = new PIXI.Sprite(tileTexture("cup"));
+      cup.x = member.position.x * tileSize + tileSize - 18;
+      cup.y = member.position.y * tileSize + tileSize - 20;
+      cup.width = 16;
+      cup.height = 16;
+      worldLayer.addChild(cup);
     }
   }
 }
@@ -183,7 +287,7 @@ function handlePresence(payload: any): void {
   }
   updatePresent();
   updateOrbitTargets();
-  draw();
+  render();
 }
 
 function handleChat(payload: any): void {
@@ -235,7 +339,7 @@ function applyResult(result: any): void {
     }
   }
   pendingKind = null;
-  draw();
+  render();
 }
 
 function connect(): void {
@@ -339,6 +443,27 @@ document.querySelector("#orbitRemove")?.addEventListener("click", () => {
   send({ kind: "orbitRemove", memberId: orbitTarget.value });
 });
 
-updateSeats();
-connect();
-draw();
+async function start(): Promise<void> {
+  app = new PIXI.Application();
+  await app.init({
+    canvas,
+    width: cafeMap.width * TILE,
+    height: cafeMap.height * TILE,
+    background: 0xdfe7d6,
+    antialias: false,
+    roundPixels: true,
+    resolution: window.devicePixelRatio || 1,
+    autoDensity: true
+  });
+
+  worldLayer = new PIXI.Container();
+  app.stage.addChild(worldLayer);
+  ensureTextures();
+  updateSeats();
+  connect();
+  render();
+}
+
+start().catch((error) => {
+  console.error(error);
+});

@@ -9,7 +9,7 @@ const server = spawn("npm", ["run", "dev:server"], {
   env: { ...process.env, PORT: String(PORT), SEAT_HOLD_MS: String(HOLD_MS) }
 });
 
-await new Promise((resolve) => setTimeout(resolve, 4000));
+await new Promise((resolve) => setTimeout(resolve, 8000));
 
 const results = [];
 function record(name, passed, note) {
