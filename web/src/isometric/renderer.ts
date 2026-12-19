@@ -5,6 +5,8 @@ import { createIsoBuilding } from "./buildings.js";
 import { createIsoDecoration, type IsoDecorationKind } from "./decorations.js";
 import { depthKey, projectTile, projectWorldPoint } from "./projection.js";
 import { CITY_BUILDINGS, TRAFFIC_ROADS } from "./cityLayout.js";
+import { createBusTerminal } from "./busTerminal.js";
+import { TOWN_SQUARE_BUS_TERMINAL } from "../../../src/world/townSquareLayout.js";
 import { ISOMETRIC_TILE_FILES } from "./tiles.js";
 import { LOT_SPECS, lotBounds } from "../../../src/world/homes.js";
 
@@ -52,6 +54,7 @@ function textureForGround(
     case "fountain":
       return "plaza";
     case "building":
+    case "busTerminal":
       return "brick-pavers";
     case "tree":
     case "bench":
@@ -235,6 +238,10 @@ export function renderIsometricScene(
       }
       if (kind === "fountain") {
         props.push(createIsoDecoration("fountain", x, y, scene.height));
+      } else if (kind === "busTerminal") {
+        if (x === TOWN_SQUARE_BUS_TERMINAL.x && y === TOWN_SQUARE_BUS_TERMINAL.y) {
+          props.push(createBusTerminal(scene.height));
+        }
       } else if (["tree", "bench", "lamp", "flower", "planter"].includes(kind)) {
         props.push(createIsoDecoration(kind as IsoDecorationKind, x, y, scene.height));
       } else if (kind === "doorCafe") {

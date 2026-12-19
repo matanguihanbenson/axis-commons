@@ -34,6 +34,7 @@
       "animation": "passenger-pickup",
       "frames": 8,
       "frameMs": 420,
+      "route": "pull over to the curb, dwell, then merge back into the same lane",
       "events": {
         "3": "door_open",
         "5": "passenger_seated",
@@ -43,7 +44,22 @@
     "passenger_dropoff": {
       "animation": "passenger-pickup-reverse",
       "frames": 8,
-      "frameMs": 420
+      "frameMs": 420,
+      "route": "pull over to the curb, dwell, then merge back into the same lane"
     }
+  },
+  "bus": {
+    "route": "north avenue with two passenger stops and a terminal spur",
+    "terminal": {
+      "arrival": "slow on the access lane and park in a marked bay",
+      "dwellMs": 10000,
+      "departure": "follow the curved exit spur and rejoin the avenue"
+    }
+  },
+  "traffic": {
+    "states": ["cruising", "braking", "yielding", "stopped", "parked", "departing", "offscreen"],
+    "speed": "vehicle-specific desired speeds, gradual acceleration, braking distance and same-lane following",
+    "routes": "smooth sampled curves with delayed offscreen respawn; no on-screen wrap",
+    "authority": "decorative client simulation; it never changes player movement or collision"
   }
 }

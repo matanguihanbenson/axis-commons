@@ -14,10 +14,14 @@
 - `taxi/actions/taxi-passenger-pickup-reverse.png`: passenger drop-off sequence
 - `taxi/actions/taxi-idle-{north,east,south,west}.png`: 4-frame idle bob
 
+## Bus
+- `bus/commons-bus.svg`: original local vector bus art, sized for the town's measured street scale.
+- The bus follows the north avenue, stops at two passenger points, pulls into a marked terminal bay, waits, then returns to its route.
+
 Individual frames, GIF previews, and `vehicle-behavior.json` state/event timings are included.
 
 ## In-game use
-- The isometric town selects south-east and north-west frames for opposing road lanes and keeps each atlas's documented `(0.5, 0.9)` pivot.
-- Rendering scales match the town's measured road and vehicle proportions. Speed varies by vehicle, acceleration and braking are gradual, and frame changes follow distance traveled.
-- Cars yield when a player stands on a marked crossing. Traffic stays client-side and decorative, with no effect on authoritative movement or collision. Passenger pickup, drop-off, idle and emergency-response behaviors are not simulated.
-- `docs/city-visual-spec.md` records the road layout and traffic behavior.
+- Traffic follows smooth sampled routes with lane-specific direction and orientation. Vehicles accelerate and brake gradually, follow cars in their lane, and leave the map before respawning after a delay.
+- Taxis pull to the curb and play the passenger pickup or drop-off sequence. Ambulances travel at emergency pace and yield when a pedestrian is close to a marked crossing. Buses serve two stops and park in the north-side terminal.
+- Traffic remains decorative and client-side. It does not change authoritative player movement or collision. Reduced-motion mode freezes each vehicle where it is.
+- `docs/city-visual-spec.md` records the road layout, vehicle states and terminal.

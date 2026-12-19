@@ -343,6 +343,18 @@ async function ensureTextures(): Promise<void> {
       textures.set(name, texture);
     }
   }
+  const busTexture = await PIXI.Assets.load<PIXI.Texture>("/assets/vehicles/bus/commons-bus.svg");
+  busTexture.source.scaleMode = "linear";
+  textures.set("bus", busTexture);
+  for (const action of ["pickup", "dropoff"] as const) {
+    const actionDirectory = action === "pickup" ? "taxi-passenger-pickup" : "taxi-passenger-pickup-reverse";
+    for (let frame = 0; frame < 8; frame += 1) {
+      const path = `/assets/vehicles/taxi/actions/${actionDirectory}-${frame}.png`;
+      const texture = await PIXI.Assets.load<PIXI.Texture>(path);
+      texture.source.scaleMode = "nearest";
+      textures.set(`taxi-${action}-${frame}`, texture);
+    }
+  }
   for (const [name, sourceName] of Object.entries(CITY_TILE_ALIASES)) {
     const texture = cityTiles.textures[sourceName];
     if (!texture) {
@@ -795,9 +807,11 @@ function createTraffic(): void {
   trafficVehicles = createTrafficFleet(TRAFFIC_ROADS, currentScene.width);
   trafficSprites.length = 0;
   for (const vehicle of trafficVehicles) {
-    const sprite = new PIXI.Sprite(tileTexture(`${vehicle.kind}-${vehicle.heading}-0`));
+    const texture = vehicle.kind === "bus" ? tileTexture("bus") : tileTexture(`${vehicle.kind}-${vehicle.heading}-0`);
+    const sprite = new PIXI.Sprite(texture);
     sprite.anchor.set(0.5, 0.9);
-    sprite.scale.set(vehicle.kind === "taxi" ? 0.72 : 0.82);
+    const scale = vehicle.kind === "taxi" ? 0.72 : vehicle.kind === "ambulance" ? 0.82 : 1;
+    sprite.scale.set(scale);
     depthLayer.addChild(sprite);
     trafficSprites.push({ sprite, vehicle });
   }
@@ -814,10 +828,18 @@ function updateTraffic(now: number): void {
   });
   const poses = reducedMotion
     ? new Map(trafficVehicles.map((vehicle) => [vehicle.id, {
-        x: vehicle.traveledMeters / 2,
-        y: vehicle.laneY,
+        x: vehicle.x,
+        y: vehicle.y,
         speedMps: 0,
-        frame: 0
+        frame: vehicle.animationFrame,
+        heading: vehicle.heading,
+        state: vehicle.state,
+        visible: vehicle.state !== "offscreen",
+        rotation: Math.atan2(
+          (vehicle.lastMoveDirection.x + vehicle.lastMoveDirection.y) * 32,
+          (vehicle.lastMoveDirection.x - vehicle.lastMoveDirection.y) * 64
+        ),
+        actionFrame: Math.min(7, Math.max(0, Math.floor((now - vehicle.actionStartedAt) / 420)))
       }]))
     : stepTraffic(trafficVehicles, TRAFFIC_ROADS, pedestrians, now);
   for (const car of trafficSprites) {
@@ -826,8 +848,20 @@ function updateTraffic(now: number): void {
     const point = projectWorldPoint(pose, currentScene.height);
     car.sprite.position.set(point.x, point.y);
     car.sprite.zIndex = depthKey(pose, 2);
-    car.sprite.visible = true;
-    const texture = tileTexture(`${car.vehicle.kind}-${car.vehicle.heading}-${pose.frame}`);
+    car.sprite.visible = pose.visible;
+    if (car.vehicle.kind === "bus") car.sprite.rotation = pose.rotation;
+    const action = car.vehicle.kind === "taxi" && (pose.state === "pickup" || pose.state === "dropoff")
+      ? pose.state
+      : null;
+    const texture = car.vehicle.kind === "bus"
+      ? tileTexture("bus")
+      : action
+        ? tileTexture(`taxi-${action}-${pose.actionFrame}`)
+        : tileTexture(`${car.vehicle.kind}-${pose.heading}-${pose.frame}`);
+    if (car.vehicle.kind === "taxi") {
+      const scale = action ? 0.5 : 0.72;
+      car.sprite.scale.set(scale * (action && car.vehicle.direction === -1 ? -1 : 1), scale);
+    }
     if (car.sprite.texture !== texture) {
       car.sprite.texture = texture;
     }

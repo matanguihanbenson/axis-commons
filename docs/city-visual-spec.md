@@ -22,9 +22,11 @@ Server movement runs at 0.9 m/s. A 2 m cardinal step takes about 2.22 seconds; a
 
 ## 3. Traffic
 
-Eight client-rendered vehicles use the two directional lanes across the four avenues. Taxi and ambulance sizes follow their vehicle measurements; desired speeds vary from 5.4 to 8.2 m/s with gradual acceleration and braking. Sprites face the direction they travel and advance their atlas frames by distance traveled. Fractional frame positions stay enabled for smooth motion, and static ground tiles are cached instead of rebuilt after each player action.
+Traffic uses smooth sampled routes with waypoint stops, a current speed and explicit states. Cars cruise at individual speeds, brake based on stopping distance, follow a same-lane vehicle, and yield for a pedestrian on a nearby crossing. They drive beyond the map edge and wait before reentering, so they never wrap visibly from one side of the town to the other. Ambulances have higher response speeds and retain more crossing priority, while still slowing for a close pedestrian.
 
-Vehicles yield at a marked crossing when a pedestrian is on it and the nearest car is within 12 m. They remain decorative: traffic is not collision authority and does not update player positions. Reduced-motion mode freezes vehicles on their lanes.
+Taxis pull to a curbside stop and play the supplied passenger pickup or drop-off frames before merging back into their lane. A bus serves passenger stops, leaves the north avenue through a smooth access spur, parks for ten seconds in a marked bay at the Bus Terminal, and rejoins the avenue. The terminal is placed in its own blocked lot between the north and market avenues, with a sidewalk approach at its north edge.
+
+Vehicles remain decorative and client-side: traffic does not change player positions, collision or server authority. Sprite frames follow distance traveled, route turns derive their orientation from the route tangent, and reduced-motion mode freezes the fleet in place. Static ground tiles are cached instead of rebuilt after each player action.
 
 ## 4. Supplied tile pack
 

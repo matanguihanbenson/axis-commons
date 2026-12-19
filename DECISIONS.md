@@ -863,3 +863,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/main.ts`, `web/src/isometric/buildings.ts`, `docs/city-visual-spec.md`
+
+### D-071
+- Date: 20 December 2026
+- Area: Route-based traffic and bus terminal
+- Context: D-066's independent modulo-wrapped lane positions still made traffic feel repetitive and caused visible resets. It had no curb service, route turns, following distance, or place for buses to wait.
+- Decision: Supersede D-066 for traffic motion and vehicle behavior. Keep the traffic decorative under D-051, but move each vehicle along a sampled waypoint route with gradual speed changes, stopping-distance braking, same-lane following, crossing yields, named service states, and offscreen-only respawn. Taxis pull into curb stops and use their existing pickup and drop-off frames. Ambulances use a distinct response pace and closer pedestrian-yield threshold. Add one bus route with passenger stops and a ten-second parking dwell in a marked, walkable-sidewalk-accessible terminal lot north of the market avenue. Use existing free art plus an original local SVG bus; do not add a paid dependency or service.
+- Alternatives considered: Continue wrapping vehicles on a straight line; simulate traffic on the server; add paid art; make the bus terminal a visual-only building without routes or parking behavior.
+- Why: Routes and state changes give traffic readable purpose, while interpolation and offscreen respawn address the visible reversal and teleport complaints. The terminal makes the bus stop meaningful without changing player collision or server authority.
+- Evidence: User request to refactor vehicle behavior and add bus parking; Game Developer's public GlassBox account describes lightweight agents with destinations, Wired describes agent interactions, and the SimCity 2013 manual describes bus stops and passenger service. These public descriptions inform the design pattern, not the game's proprietary implementation details.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/traffic.ts`, `web/src/isometric/busTerminal.ts`, `src/world/townSquareLayout.ts`, `web/src/main.ts`, `tests/core.test.ts`, `docs/city-visual-spec.md`

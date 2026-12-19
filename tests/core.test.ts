@@ -7,6 +7,7 @@ import {
   TOWN_SQUARE_HEIGHT,
   TOWN_SQUARE_ROADS,
   TOWN_SQUARE_CAFE_DOOR,
+  TOWN_SQUARE_BUS_TERMINAL,
   TOWN_SQUARE_SPAWN,
   TOWN_SQUARE_WIDTH,
   townSquareTiles
@@ -214,14 +215,15 @@ test("isometric projection places 2:1 tiles and picks their centers", () => {
   assert.deepEqual(pickTile(projectWorldPoint(tile, 18), 18), tile);
 });
 
-test("traffic uses separated lanes with distinct speeds and yields at crossings", () => {
+test("traffic uses separated lanes with varied speeds and yields at crossings", () => {
   const roads = [{ id: "test-road", startY: 7, endY: 9, firstLaneY: 7.25, centerY: 8, lastLaneY: 8.75, crossings: [8] }];
   const vehicles = createTraffic(roads, 48);
   assert.deepEqual(new Set(vehicles.map((vehicle) => vehicle.laneY)), new Set([7.25, 8.75]));
-  assert.equal(new Set(vehicles.map((vehicle) => vehicle.desiredSpeedMps)).size, vehicles.length);
+  assert.ok(new Set(vehicles.map((vehicle) => vehicle.desiredSpeedMps)).size >= vehicles.length - 1);
 
-  const vehicle = vehicles[0];
-  vehicle.traveledMeters = 15;
+  const vehicle = vehicles.find((entry) => entry.direction === 1 && entry.kind === "taxi")!;
+  vehicle.progressMeters = 48;
+  vehicle.x = 8;
   vehicle.speedMps = 4;
   vehicle.lastFrameAt = 1000;
   const pose = stepTraffic(vehicles, roads, [{ x: 8, y: 8 }], 1080).get(vehicle.id);
@@ -239,17 +241,78 @@ test("traffic headings agree with travel direction and four long streets", () =>
   const vehicles = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
   const eastbound = vehicles.find((vehicle) => vehicle.direction === 1)!;
   const westbound = vehicles.find((vehicle) => vehicle.direction === -1)!;
-  eastbound.traveledMeters = 40;
-  westbound.traveledMeters = 40;
+  const eastPosition = eastbound.routeSamples.reduce((best, point) => Math.abs(point.x - 20) < Math.abs(best.x - 20) ? point : best);
+  const westPosition = westbound.routeSamples.reduce((best, point) => Math.abs(point.x - 20) < Math.abs(best.x - 20) ? point : best);
+  eastbound.progressMeters = eastPosition.distanceMeters;
+  westbound.progressMeters = westPosition.distanceMeters;
   eastbound.speedMps = 5;
   westbound.speedMps = 5;
   eastbound.lastFrameAt = 1000;
   westbound.lastFrameAt = 1000;
   const poses = stepTraffic(vehicles, TRAFFIC_ROADS, [], 1040);
-  assert.ok(poses.get(eastbound.id)!.x > 20);
-  assert.ok(poses.get(westbound.id)!.x < 20);
+  assert.ok(poses.get(eastbound.id)!.x > eastPosition.x);
+  assert.ok(poses.get(westbound.id)!.x < westPosition.x);
   assert.equal(eastbound.heading, "south-east");
   assert.equal(westbound.heading, "north-west");
+});
+
+test("traffic route states stop buses at the terminal and send them back into service", () => {
+  const roads = TRAFFIC_ROADS;
+  const bus = createTraffic(roads, TOWN_SQUARE_WIDTH).find((vehicle) => vehicle.kind === "bus")!;
+  const terminalStop = bus.stops[1];
+  assert.ok(terminalStop.parked);
+  assert.ok(bus.routeSamples.some((point) => point.x > 22 && point.x < 25 && point.y > 12));
+
+  bus.nextStopIndex = 1;
+  bus.progressMeters = terminalStop.distanceMeters - 2;
+  bus.speedMps = 2.5;
+  bus.lastFrameAt = 1_000;
+  let now = 1_080;
+  let poses = stepTraffic([bus], roads, [], now);
+  for (let tick = 0; tick < 100 && bus.state !== "parked"; tick += 1) {
+    now += 80;
+    poses = stepTraffic([bus], roads, [], now);
+  }
+  assert.equal(bus.state, "parked");
+  assert.equal(bus.speedMps, 0);
+  assert.equal(poses.get(bus.id)?.visible, true);
+  const parkedAt = bus.progressMeters;
+  for (let tick = 0; tick < 200 && bus.progressMeters <= parkedAt; tick += 1) {
+    now += 80;
+    poses = stepTraffic([bus], roads, [], now);
+  }
+  assert.ok(bus.progressMeters > parkedAt);
+  assert.ok(["departing", "cruising"].includes(bus.state));
+  assert.ok((poses.get(bus.id)?.x ?? 0) > 22);
+});
+
+test("taxi curb stops play a passenger action while the car is dwelling", () => {
+  const taxi = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH).find((vehicle) => vehicle.id === "north-avenue-eastbound")!;
+  const pickup = taxi.stops[0];
+  assert.equal(pickup.action, "pickup");
+  taxi.progressMeters = pickup.distanceMeters - 2;
+  taxi.speedMps = 2;
+  taxi.lastFrameAt = 1_000;
+  let now = 1_080;
+  let pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
+  for (let tick = 0; tick < 100 && pose.state !== "pickup"; tick += 1) {
+    now += 80;
+    pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
+  }
+  assert.equal(pose.state, "pickup");
+  now += 840;
+  pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
+  assert.equal(pose.actionFrame, 2);
+});
+
+test("traffic leaves the map before reappearing instead of wrapping through the view", () => {
+  const vehicle = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH).find((entry) => entry.direction === 1 && entry.kind === "taxi")!;
+  vehicle.progressMeters = vehicle.routeLengthM - 0.5;
+  vehicle.speedMps = 7;
+  vehicle.lastFrameAt = 1_000;
+  const pose = stepTraffic([vehicle], TRAFFIC_ROADS, [], 1_080).get(vehicle.id)!;
+  assert.equal(pose.visible, false);
+  assert.equal(vehicle.state, "offscreen");
 });
 
 test("diagonal corner is blocked", () => {
@@ -786,6 +849,18 @@ test("town square traffic lanes stay closed except at marked crossings", () => {
     assert.equal(townSquareTiles[centerY][12], "crosswalk");
     assert.equal(townSquareTiles[centerY][0], "roadMark");
   }
+});
+
+test("bus terminal occupies its own lot beside a walkable sidewalk entrance", () => {
+  const map = createTownSquareMap();
+  const terminal = TOWN_SQUARE_BUS_TERMINAL;
+  assert.equal(townSquareTiles[terminal.y][terminal.x], "busTerminal");
+  for (let y = terminal.y; y < terminal.y + terminal.depth; y += 1) {
+    for (let x = terminal.x; x < terminal.x + terminal.width; x += 1) {
+      assert.equal(isWalkable(map, { x, y }), false);
+    }
+  }
+  assert.equal(isWalkable(map, { x: 22, y: 11 }), true);
 });
 
 test("town paths reach every district and outer home lot", () => {

@@ -29,6 +29,8 @@ export const TOWN_SQUARE_BUILDING_FOOTPRINTS = [
   { id: "tambayan-cafe", label: "KAPE", x: 30, y: 24, width: 4, depth: 3 }
 ] as const;
 
+export const TOWN_SQUARE_BUS_TERMINAL = { x: 20, y: 12, width: 10, depth: 6 } as const;
+
 function setRect(x: number, y: number, width: number, height: number, value: string): void {
   for (let row = y; row < y + height; row += 1) {
     for (let column = x; column < x + width; column += 1) {
@@ -86,6 +88,7 @@ setRect(20, 34, 9, 6, "P");
 for (const building of TOWN_SQUARE_BUILDING_FOOTPRINTS) {
   setRect(building.x, building.y, building.width, building.depth, "B");
 }
+setRect(TOWN_SQUARE_BUS_TERMINAL.x, TOWN_SQUARE_BUS_TERMINAL.y, TOWN_SQUARE_BUS_TERMINAL.width, TOWN_SQUARE_BUS_TERMINAL.depth, "Q");
 
 for (const lot of LOT_SPECS) {
   for (const tile of lot.tiles) {
@@ -112,6 +115,7 @@ const TILE_NAMES: Record<string, string> = {
   S: "sidewalk",
   F: "fountain",
   B: "building",
+  Q: "busTerminal",
   D: "doorCafe",
   L: "doorLocked",
   J: "lamp",
@@ -124,7 +128,7 @@ const TILE_NAMES: Record<string, string> = {
   X: "crosswalk"
 };
 
-const BLOCKED_KINDS = new Set(["fountain", "building", "tree", "bench", "lamp", "planter", "road", "roadMark", "doorLocked"]);
+const BLOCKED_KINDS = new Set(["fountain", "building", "busTerminal", "tree", "bench", "lamp", "planter", "road", "roadMark", "doorLocked"]);
 
 export const TOWN_SQUARE_WIDTH = WIDTH;
 export const TOWN_SQUARE_HEIGHT = HEIGHT;
