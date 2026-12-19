@@ -32,8 +32,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Next.js shell, PixiJS or Phaser, Colyseus, Socket.IO, PostgreSQL, Redis, LiveKit voice, CDN, object storage (original draft 7.1).
 - Why: One authority decides seats, messages and rewards; keeps within one free hosting plan.
 - Evidence: "Use a static TypeScript client and one SQLite-backed Cloudflare Durable Object for the invited group." (docs/technical-plan.md Recommendation)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-002
@@ -44,8 +44,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Paid hosting or managed services.
 - Why: Budget policy.
 - Evidence: "Do not enable a paid subscription, trial with automatic conversion, billable add-on, metered fallback or paid build pipeline." (docs/technical-plan.md Budget policy)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-003
@@ -56,8 +56,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: One shared room.
 - Why: Smaller instances keep conversation readable and help people recognise one another.
 - Evidence: "The world must never be simulated as one giant room containing every user." (docs/original-draft.txt 7.3)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-004
@@ -68,8 +68,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Client-authoritative movement.
 - Why: The browser sends intentions; the server validates and broadcasts.
 - Evidence: "The server is authoritative for:" (docs/original-draft.txt 7.2)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-005
@@ -80,8 +80,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Follower-based social network.
 - Why: Presence, place, activity and mutual relationships are the product.
 - Evidence: "There is no follower count, public like total, paid visibility or endless activity feed. Friendship stays mutual. A member can remove it anytime." (README.md 4)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: README.md
 
 ### D-006
@@ -92,8 +92,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Public place visibility.
 - Why: Privacy layers.
 - Evidence: "Exact current place is visible to Orbit members only by default." (docs/original-draft.txt 8.3)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-007
@@ -104,8 +104,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Open sign-up or email links.
 - Why: Private enrollment and safety.
 - Evidence: "Give each invited tester an expiring single-use enrollment code privately. Atomically consume it when a passkey is registered." (docs/technical-plan.md 4.1)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-008
@@ -116,8 +116,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Token in URL or localStorage.
 - Why: Session security.
 - Evidence: "Use an opaque host-only session cookie with `__Host-` prefix, Secure, HttpOnly, Path=/ and SameSite=Strict." (docs/technical-plan.md 4.2)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-009
@@ -128,8 +128,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Full chat from start.
 - Why: Pilot safety and scope.
 - Evidence: "Keep free-text proximity chat, DMs, links, uploads and voice disabled for this test." (docs/technical-plan.md 4.3)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-010
@@ -140,8 +140,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Longer retention.
 - Why: Privacy and storage limits.
 - Evidence: "Expire ordinary messages after 10 minutes and invitations after their window. Keep a minimal record of second visits for 14 days. Remove closed report evidence after 30 days unless an authorized hold applies." (docs/technical-plan.md 4.6)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-011
@@ -152,8 +152,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Client-side seat claim.
 - Why: Server authority and fairness.
 - Evidence: "In one transaction check distance, availability, restrictions and duplicate action ID, then claim the seat." (docs/technical-plan.md 3 Sitting and drinks)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-012
@@ -164,8 +164,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Repeatable or tradable reward.
 - Why: Shared ritual without score or leaderboard.
 - Evidence: "Both earn the stamp exactly once." (README.md 3)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: README.md
 
 ### D-013
@@ -176,8 +176,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Open meeting invites.
 - Why: Familiarity and consent.
 - Evidence: "A plan reserves no chair and grants no presence permission." (README.md 3)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: README.md
 
 ### D-014
@@ -188,8 +188,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Technical maximum capacity.
 - Why: Conversation readability and recognition.
 - Evidence: "Capacity is a social-design limit, not only a technical limit." (docs/original-draft.txt 7.4)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-015
@@ -200,8 +200,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Phaser.
 - Why: Pixel world rendering.
 - Evidence: "PixiJS is the proposed rendering choice pending a touch, keyboard and performance check." (docs/technical-plan.md 1)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-016
@@ -212,8 +212,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Other hostnames.
 - Why: Same-origin app, API and WebSocket.
 - Evidence: "No DNS, hosting or account changes are part of this proposal." (docs/technical-plan.md 5)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-017
@@ -224,8 +224,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: More rooms or larger capacity.
 - Why: Two visible places can feel alive with four people.
 - Evidence: "One neighborhood with a tiny Plaza and adjoining café, up to 12 people total" (README.md 2)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: README.md
 
 ### D-018
@@ -236,8 +236,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Public like button on every object.
 - Why: Positive acknowledgement tied to real shared activity.
 - Evidence: "An Appreciation requires a meaningful context, such as completing an activity together or attending a hosted room." (docs/original-draft.txt 5.5)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-019
@@ -248,8 +248,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Leaderboards and streaks.
 - Why: Status must not copy the follower economy.
 - Evidence: "No global popularity leaderboard in the MVP." (docs/original-draft.txt 5.5)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-020
@@ -260,8 +260,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Cloudflare-specific logic throughout.
 - Why: Records can move if free services change.
 - Evidence: "Keep map rules, seating, focus, Orbit permissions and award logic in plain TypeScript." (docs/technical-plan.md 3 Portability)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-021
@@ -272,8 +272,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Feature-complete by screens.
 - Why: Quality gates.
 - Evidence: "No phase is complete because screens exist. Each gate must be demonstrated." (docs/original-draft.txt 13)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/original-draft.txt
 
 ### D-022
@@ -284,8 +284,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Continue and fix later.
 - Why: Stop conditions.
 - Evidence: "Pause the pilot if safety controls fail, unauthorized data reaches a client, an award or seat is duplicated, required storage fails, moderation coverage ends or quota headroom becomes unsafe." (docs/playtest.md 3 Stop conditions)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/playtest.md
 
 ### D-023
@@ -296,8 +296,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Keep chat open without moderation.
 - Why: Safety is a launch feature.
 - Evidence: "Disable chat if report handling or moderation is unavailable." (docs/technical-plan.md 4.4)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 
 ### D-024
@@ -308,8 +308,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Mutable IDs and shared records.
 - Why: Data integrity and audit.
 - Evidence: "Use immutable member IDs and unique normalized handles." (docs/technical-plan.md 4.5)
-- Status: proposed in draft, awaiting owner ratification by benny
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: docs/technical-plan.md
 ### D-025
 - Date: 19 December 2026
@@ -319,8 +319,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Keep only CRM-style roles.
 - Why: The Durable Object protocol and playtest checks need dedicated owners.
 - Evidence: agent's call, pending owner
-- Status: agent's call, pending owner
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: agents/rules/world-server.md, agents/rules/playtest.md
 
 ### D-026
@@ -331,8 +331,8 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Alternatives considered: Generic web security rules only.
 - Why: Faked moves, forged seats, duplicate awards, reused invite codes, cookie flags, data leaks and message floods need explicit handling.
 - Evidence: agent's call, pending owner
-- Status: agent's call, pending owner
-- Outcome: Pending
+- Status: ratified by benny (19 Dec 2026)
+- Outcome: Ratified 19 Dec 2026.
 - Source: rules.md section 25
 
 ### D-027
