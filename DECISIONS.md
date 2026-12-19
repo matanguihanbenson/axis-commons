@@ -1,0 +1,348 @@
+# DECISIONS.md
+
+## What this system is
+
+Axis Commons is a realtime pixel social world for the web. People create an avatar, enter shared places, see who is around, and spend time together through ordinary activities. It is not a feed-first social network. It has no infinite scroll and no one-sided follower graph. Presence, place, activity, and mutual relationships are the product. (README.md, original-draft.txt 1)
+
+## Schema
+
+Each entry uses these fields:
+
+- ID: D-001 upwards, never reused.
+- Date: decision date.
+- Area: short area name.
+- Context: why the decision was needed.
+- Decision: the decision made.
+- Alternatives considered: other options.
+- Why: reason.
+- Evidence: quote and file.
+- Status: proposed in draft, awaiting owner ratification by benny, unless the doc says ratified.
+- Outcome: result or pending.
+- Source: file and section.
+
+A decision is superseded, never deleted. Add a new entry that references the old one.
+
+## Entries
+
+### D-001
+- Date: 19 December 2026
+- Area: Budget and stack
+- Context: The pilot must cost ₱0 in new fees.
+- Decision: Use a static TypeScript client and one SQLite-backed Cloudflare Durable Object for the invited group.
+- Alternatives considered: Next.js shell, PixiJS or Phaser, Colyseus, Socket.IO, PostgreSQL, Redis, LiveKit voice, CDN, object storage (original draft 7.1).
+- Why: One authority decides seats, messages and rewards; keeps within one free hosting plan.
+- Evidence: "Use a static TypeScript client and one SQLite-backed Cloudflare Durable Object for the invited group." (docs/technical-plan.md Recommendation)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-002
+- Date: 19 December 2026
+- Area: Budget
+- Context: No new spending.
+- Decision: Use only an explicitly confirmed Workers Free account with enough unused quota. Do not enable a paid subscription, trial with automatic conversion, billable add-on, metered fallback or paid build pipeline. If that condition fails, keep testing locally.
+- Alternatives considered: Paid hosting or managed services.
+- Why: Budget policy.
+- Evidence: "Do not enable a paid subscription, trial with automatic conversion, billable add-on, metered fallback or paid build pipeline." (docs/technical-plan.md Budget policy)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-003
+- Date: 19 December 2026
+- Area: World model
+- Context: Social usability.
+- Decision: The world is never simulated as one giant room containing every user. Each place can have many instances.
+- Alternatives considered: One shared room.
+- Why: Smaller instances keep conversation readable and help people recognise one another.
+- Evidence: "The world must never be simulated as one giant room containing every user." (docs/original-draft.txt 7.3)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-004
+- Date: 19 December 2026
+- Area: Authority
+- Context: Prevent client cheating.
+- Decision: The server is authoritative for movement, collision, membership, capacity, seats, activity, chat permissions, inventory, room authority and activity state.
+- Alternatives considered: Client-authoritative movement.
+- Why: The browser sends intentions; the server validates and broadcasts.
+- Evidence: "The server is authoritative for:" (docs/original-draft.txt 7.2)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-005
+- Date: 19 December 2026
+- Area: Social graph
+- Context: Avoid follower economy.
+- Decision: No one-sided follower graph. Friendship is mutual and removable. No follower count, public like total, paid visibility or endless activity feed.
+- Alternatives considered: Follower-based social network.
+- Why: Presence, place, activity and mutual relationships are the product.
+- Evidence: "There is no follower count, public like total, paid visibility or endless activity feed. Friendship stays mutual. A member can remove it anytime." (README.md 4)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: README.md
+
+### D-006
+- Date: 19 December 2026
+- Area: Visibility
+- Context: Privacy default.
+- Decision: Exact current place is visible to Orbit members only by default.
+- Alternatives considered: Public place visibility.
+- Why: Privacy layers.
+- Evidence: "Exact current place is visible to Orbit members only by default." (docs/original-draft.txt 8.3)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-007
+- Date: 19 December 2026
+- Area: Identity
+- Context: Invited pilot enrollment.
+- Decision: Give each invited tester an expiring single-use enrollment code privately. Atomically consume it when a passkey is registered.
+- Alternatives considered: Open sign-up or email links.
+- Why: Private enrollment and safety.
+- Evidence: "Give each invited tester an expiring single-use enrollment code privately. Atomically consume it when a passkey is registered." (docs/technical-plan.md 4.1)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-008
+- Date: 19 December 2026
+- Area: Sessions
+- Context: Secure session handling.
+- Decision: Use an opaque host-only session cookie with `__Host-` prefix, Secure, HttpOnly, Path=/ and SameSite=Strict.
+- Alternatives considered: Token in URL or localStorage.
+- Why: Session security.
+- Evidence: "Use an opaque host-only session cookie with `__Host-` prefix, Secure, HttpOnly, Path=/ and SameSite=Strict." (docs/technical-plan.md 4.2)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-009
+- Date: 19 December 2026
+- Area: Pilot chat
+- Context: Reduce risk in pilot.
+- Decision: Keep free-text proximity chat, DMs, links, uploads and voice disabled for this test. Restrict conversation to seated participants. Label the audience in the composer.
+- Alternatives considered: Full chat from start.
+- Why: Pilot safety and scope.
+- Evidence: "Keep free-text proximity chat, DMs, links, uploads and voice disabled for this test." (docs/technical-plan.md 4.3)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-010
+- Date: 19 December 2026
+- Area: Retention
+- Context: Data minimisation.
+- Decision: Expire ordinary messages after 10 minutes and invitations after their window. Keep a minimal record of second visits for 14 days. Remove closed report evidence after 30 days unless an authorized hold applies.
+- Alternatives considered: Longer retention.
+- Why: Privacy and storage limits.
+- Evidence: "Expire ordinary messages after 10 minutes and invitations after their window. Keep a minimal record of second visits for 14 days. Remove closed report evidence after 30 days unless an authorized hold applies." (docs/technical-plan.md 4.6)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-011
+- Date: 19 December 2026
+- Area: Seating
+- Context: Race conditions on chairs.
+- Decision: In one transaction check distance, availability, restrictions and duplicate action ID, then claim the seat. Use a unique seat key and a unique seated-member constraint. Hold the seat for 30 seconds after disconnect.
+- Alternatives considered: Client-side seat claim.
+- Why: Server authority and fairness.
+- Evidence: "In one transaction check distance, availability, restrictions and duplicate action ID, then claim the seat." (docs/technical-plan.md 3 Sitting and drinks)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-012
+- Date: 19 December 2026
+- Area: Reward
+- Context: First shared memento.
+- Decision: The First Round stamp is earned when two different accounts at the same table each order a drink and choose Cheers once both cups arrive. Both earn it exactly once. It can be pinned or kept private.
+- Alternatives considered: Repeatable or tradable reward.
+- Why: Shared ritual without score or leaderboard.
+- Evidence: "Both earn the stamp exactly once." (README.md 3)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: README.md
+
+### D-013
+- Date: 19 December 2026
+- Area: Meeting plan
+- Context: Return visits.
+- Decision: Only mutual Orbit members who have just shared a table may propose "Same time tomorrow?". One pending invitation per pair. Limit proposals to one per pair per day. A plan reserves no chair and grants no presence permission.
+- Alternatives considered: Open meeting invites.
+- Why: Familiarity and consent.
+- Evidence: "A plan reserves no chair and grants no presence permission." (README.md 3)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: README.md
+
+### D-014
+- Date: 19 December 2026
+- Area: Capacity
+- Context: Social usability.
+- Decision: Capacity is a social-design limit. Proposed starting ranges: cafe table 2-6, cafe instance 30-60, plaza instance 80-150, cinema screening 20-50, park instance 40-80, Nook 10-30, voice group 2-8.
+- Alternatives considered: Technical maximum capacity.
+- Why: Conversation readability and recognition.
+- Evidence: "Capacity is a social-design limit, not only a technical limit." (docs/original-draft.txt 7.4)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-015
+- Date: 19 December 2026
+- Area: Renderer
+- Context: Rendering choice.
+- Decision: PixiJS is the proposed rendering choice, pending a touch, keyboard and performance check.
+- Alternatives considered: Phaser.
+- Why: Pixel world rendering.
+- Evidence: "PixiJS is the proposed rendering choice pending a touch, keyboard and performance check." (docs/technical-plan.md 1)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-016
+- Date: 19 December 2026
+- Area: Host
+- Context: Domain choice.
+- Decision: `commons.pr-axisdev.com` can serve the app, API and secure WebSocket on the same origin. No DNS, hosting or account changes are part of this proposal.
+- Alternatives considered: Other hostnames.
+- Why: Same-origin app, API and WebSocket.
+- Evidence: "No DNS, hosting or account changes are part of this proposal." (docs/technical-plan.md 5)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-017
+- Date: 19 December 2026
+- Area: Scope
+- Context: Pilot size.
+- Decision: One neighbourhood with a tiny Plaza and adjoining cafe, up to 12 people total. Two four-seat conversation tables and one four-seat quiet table.
+- Alternatives considered: More rooms or larger capacity.
+- Why: Two visible places can feel alive with four people.
+- Evidence: "One neighborhood with a tiny Plaza and adjoining café, up to 12 people total" (README.md 2)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: README.md
+
+### D-018
+- Date: 19 December 2026
+- Area: Appreciations
+- Context: Avoid like economy.
+- Decision: Appreciations require a meaningful context, have daily and per-person caps, have no dislikes or downvotes, and do not buy visibility.
+- Alternatives considered: Public like button on every object.
+- Why: Positive acknowledgement tied to real shared activity.
+- Evidence: "An Appreciation requires a meaningful context, such as completing an activity together or attending a hosted room." (docs/original-draft.txt 5.5)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-019
+- Date: 19 December 2026
+- Area: Anti-toxicity
+- Context: Status without popularity.
+- Decision: No global popularity leaderboard in the MVP. No ranking of Orbit members against one another. No paid achievement that pretends to be earned. No streak design that punishes illness, rest, or time away.
+- Alternatives considered: Leaderboards and streaks.
+- Why: Status must not copy the follower economy.
+- Evidence: "No global popularity leaderboard in the MVP." (docs/original-draft.txt 5.5)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-020
+- Date: 19 December 2026
+- Area: Portability
+- Context: Avoid lock-in.
+- Decision: Keep map rules, seating, focus, Orbit permissions and award logic in plain TypeScript. Isolate Cloudflare bindings, storage and sockets behind small interfaces.
+- Alternatives considered: Cloudflare-specific logic throughout.
+- Why: Records can move if free services change.
+- Evidence: "Keep map rules, seating, focus, Orbit permissions and award logic in plain TypeScript." (docs/technical-plan.md 3 Portability)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-021
+- Date: 19 December 2026
+- Area: Quality
+- Context: Phase completion.
+- Decision: No phase is complete because screens exist. Each gate must be demonstrated.
+- Alternatives considered: Feature-complete by screens.
+- Why: Quality gates.
+- Evidence: "No phase is complete because screens exist. Each gate must be demonstrated." (docs/original-draft.txt 13)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/original-draft.txt
+
+### D-022
+- Date: 19 December 2026
+- Area: Stop conditions
+- Context: Pilot safety.
+- Decision: Pause the pilot if safety controls fail, unauthorized data reaches a client, an award or seat is duplicated, required storage fails, moderation coverage ends or quota headroom becomes unsafe.
+- Alternatives considered: Continue and fix later.
+- Why: Stop conditions.
+- Evidence: "Pause the pilot if safety controls fail, unauthorized data reaches a client, an award or seat is duplicated, required storage fails, moderation coverage ends or quota headroom becomes unsafe." (docs/playtest.md 3 Stop conditions)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/playtest.md
+
+### D-023
+- Date: 19 December 2026
+- Area: Safety
+- Context: Moderation availability.
+- Decision: Disable chat if report handling or moderation is unavailable. Block ends the relationship and plans, suppresses messages and join actions in both directions and prevents a shared table.
+- Alternatives considered: Keep chat open without moderation.
+- Why: Safety is a launch feature.
+- Evidence: "Disable chat if report handling or moderation is unavailable." (docs/technical-plan.md 4.4)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+
+### D-024
+- Date: 19 December 2026
+- Area: Data
+- Context: Records and audit.
+- Decision: Use immutable member IDs and unique normalized handles. Keep one record per unordered Orbit pair, directional blocks and mutes, and a unique award per member and stamp. Prevent ordinary application roles from editing the audit log.
+- Alternatives considered: Mutable IDs and shared records.
+- Why: Data integrity and audit.
+- Evidence: "Use immutable member IDs and unique normalized handles." (docs/technical-plan.md 4.5)
+- Status: proposed in draft, awaiting owner ratification by benny
+- Outcome: Pending
+- Source: docs/technical-plan.md
+### D-025
+- Date: 19 December 2026
+- Area: Agent workflow
+- Context: Axis Commons is a realtime game world, not a CRM.
+- Decision: Add `world-server` and `playtest` helper roles, with rules in `agents/rules/world-server.md` and `agents/rules/playtest.md`.
+- Alternatives considered: Keep only CRM-style roles.
+- Why: The Durable Object protocol and playtest checks need dedicated owners.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: agents/rules/world-server.md, agents/rules/playtest.md
+
+### D-026
+- Date: 19 December 2026
+- Area: Security
+- Context: Realtime world attacks.
+- Decision: Apply the game-specific security rules and plain refusal messages in rules.md section 25.
+- Alternatives considered: Generic web security rules only.
+- Why: Faked moves, forged seats, duplicate awards, reused invite codes, cookie flags, data leaks and message floods need explicit handling.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: rules.md section 25
+
+### D-027
+- Date: 19 December 2026
+- Area: Commits
+- Context: benny set the commit author email.
+- Decision: Use `mark.up1109@gmail.com` as `user.email` for commits in this repo, keeping the author name already configured on the machine.
+- Alternatives considered: Use a different email.
+- Why: benny's instruction.
+- Evidence: "for commits, use my mark.up1109@gmail.com" (benny's message, 19 Dec 2026)
+- Status: ratified by benny
+- Outcome: Pending
+- Source: benny's message 19 Dec 2026

@@ -1,0 +1,511 @@
+Axis Commons — Product and Technical Spec
+Status: Draft for product-owner approval. Nothing in this spec authorises publication, launch, spending, or sending to a coding agent.
+Date: 19 December 2026
+Product family: pr-axis
+Working name: Axis Commons
+Descriptor: by pr-axis
+Proposed tagline: A little pixel place to be together.
+Proposed social promise: Find your people. Stay in orbit.
+1. Product definition
+Axis Commons is a realtime pixel social world for the web. People create an avatar, enter shared places, see who is around, and spend time together through ordinary activities: drinking coffee at a cafe, watching a film, studying, playing a small game, sitting in a park, visiting a personal room, or simply talking.
+Axis Commons is not a feed-first social network. It has no infinite scroll and no one-sided follower graph. Presence, place, activity, and mutual relationships are the product. Status still matters: people need achievements, rare items, titles, memories, and a profile worth showing. The flex system is therefore built around what a person has done, hosted, collected, and contributed, rather than how large an audience they can accumulate.
+The core loop is:
+Create and customise a pixel avatar.
+Enter a neighbourhood or shared place.
+See who is present and what activity is available.
+Join a table, room, screening, game, or quiet shared activity.
+Build familiarity through repeated presence.
+Invite people into an Orbit.
+Return because specific people, places, and rituals feel familiar.
+Earn achievements, titles, badges, cosmetics, furniture, memories, and room items through participation.
+Show selected achievements and collections on a public profile at /@username.
+The product succeeds when a user thinks, “My people are usually at the cafe around this time,” rather than, “I need to check another feed.”
+2. Brand and naming system
+2.1 Name
+Axis Commons is the product name. “Commons” means a shared public place. It describes the plaza, cafe, cinema, park, and other gathering places more accurately than “social media.”
+The family relationship is shown as Axis Commons by pr-axis. The product should feel related to pr-axis without looking like a business tool.
+2.2 Visual meaning
+The pr-axis axis line and pivot dot become the town centre. Paths, buildings, homes, and activities branch around the pivot. The pivot is not decoration only; it marks the centre of the neighbourhood, the user’s current place, or the point where people gather.
+2.3 Social language
+Invite to Orbit — send a mutual friend invitation.
+Orbit Request — a pending invitation.
+In Your Orbit — accepted friends.
+Inner Orbit — close friends granted extra permissions by the user.
+Shared Orbit — a temporary party or activity group.
+Join Their Orbit — travel to a friend’s current place or instance when permission allows.
+Orbit Activity — what people in the user’s Orbit are currently doing, subject to privacy settings.
+Orbit Room — a private hangout room for a small group.
+Remove from Orbit — end the mutual friendship.
+Block and Report remain plain safety terms. Safety actions must never be hidden behind cute language.
+“Invite to Orbit” is preferred over “Add to Orbit” because the relationship is mutual. Nobody follows or collects another person one-sidedly.
+2.4 Privacy layers
+Commons — public places where an avatar may be seen by people in the same instance.
+Orbit — accepted friends who may message, see permitted activity, and request to join.
+Inner Orbit — close friends who may receive stronger permissions, such as entering a personal room or joining without a separate request.
+Nook — the user’s personal room.
+2.5 Proposed visual direction
+The final palette is an open product-owner decision. The proposed direction is:
+Charcoal and warm off-white for the surrounding web interface, maintaining a family relationship with pr-axis.
+Trust blue used sparingly for system actions and the pivot.
+Warm cafe, park, cinema, and neighbourhood colours inside the pixel world.
+Pixel art with readable silhouettes, consistent scale, limited animation frames, and no generic AI-generated asset look.
+Inter for interface text, with weight variation by hierarchy.
+A pixel display treatment only for small wordmarks or in-world signs where readability remains strong.
+Purple must not become the default theme merely because it is a personal favourite. Colour is decided for this product on its own merits.
+3. Audience and positioning
+3.1 Primary audience
+The first audience is people who want low-pressure online companionship without performing for a feed: friends separated by distance, students, remote workers, small communities, couples, study groups, and people who enjoy cosy pixel worlds.
+The first neighbourhood may use Filipino warmth and references, including a proposed Tambayan District, without limiting the whole product to one country. Localisation must be respectful and specific, not a decorative stereotype.
+3.2 What Axis Commons is not
+Axis Commons is not:
+A one-sided follower-based social network.
+A dating app.
+A virtual office first.
+A competitive MMO.
+A metaverse land or token product.
+A chat room with a decorative map.
+A place where popularity metrics decide visibility.
+3.3 Differentiation
+The differentiator is activities with social rituals. Coffee involves choosing a drink, sitting at a table, seeing it arrive, and having a reason to stay. A film room synchronises playback and reactions. A study room provides shared timers and quiet presence. A park bench allows two people to sit without needing a game objective.
+Walking around is the connective tissue, not the whole product.
+4. Where it lives
+4.1 User side
+Axis Commons is a standalone web app. The proposed route structure is:
+/ — public landing page and entry point.
+/create-avatar — first-time avatar creation.
+/commons — neighbourhood selection and entry.
+/commons/:neighbourhood — realtime world view.
+/orbit — friends, requests, Inner Orbit, and activity.
+/nook — personal room and room editor.
+/@username — canonical public profile, achievement showcase, selected stats, memories, and Orbit invitation surface. A bare /username route may redirect to /@username only when it does not conflict with a reserved system route.
+/settings — account, privacy, safety, audio, accessibility, and notification settings.
+/safety — reporting, blocking, appeals, and community rules.
+The realtime world is the primary surface. Menus support presence; they must not turn the product back into a feed.
+4.2 Admin and moderation side
+The admin side is a separate protected surface, proposed at /admin, visible only to authorised staff roles.
+Admin sections:
+Overview — live instances, occupancy, reports, system health, and capacity warnings.
+People — account lookup, restrictions, appeals, and audit history.
+Reports — report queue, evidence context, decisions, and escalation.
+Places — neighbourhoods, place definitions, capacity, maintenance mode, and instance controls.
+Activities — activity definitions, schedules, capacity, and disable switches.
+Catalogue — cosmetics, furniture, prices, availability, and soft-delete/restore.
+Announcements — maintenance notices and community messages.
+Audit Log — immutable record of staff actions.
+4.3 Roles and permissions
+Visitor — may view the landing page and public information; cannot enter social instances without an account unless a limited guest trial is explicitly approved.
+Member — may create an avatar, enter public places, chat, join activities, manage an Orbit, and own a Nook.
+Host — a member temporarily responsible for a private room or activity instance; may invite, remove from that instance, and change permitted room settings.
+Moderator — may review reports, mute, remove from instances, restrict features, and escalate.
+Admin — may manage places, activities, catalogue, announcements, and moderator permissions.
+Owner — full control, including admin assignment and irreversible account actions under policy.
+Permissions must be enforced on the server. Hiding a button is not permission enforcement.
+5. MVP scope
+5.1 MVP neighbourhood
+The MVP contains one polished neighbourhood, not a whole city.
+Required places:
+Plaza — arrival point, notice board, meeting point, and route to other places.
+Cafe — tables, drink ordering, sitting, conversation, and quiet study corner.
+Cinema — scheduled or host-selected watch-together room with synchronised playback and reactions.
+Park — benches, picnic spots, ambient activities, and small group gathering.
+Nook — personal room with basic furniture placement and visitor permissions.
+5.2 MVP avatar
+Avatar creation includes:
+Body base and skin tone.
+Hair style and colour.
+Face or expression options within pixel readability limits.
+Top, bottom, shoes, and one accessory.
+Name and username.
+Pronouns or profile text only if the user chooses to show them.
+Preview in idle, walk, sit, wave, and drink states.
+The avatar must remain readable at small size. Cosmetic variety must not break collision, seating, clothing layers, or animation consistency.
+5.3 MVP social actions
+Walk, run only if it does not damage the calm social pace, sit, stand, wave, dance, laugh, heart, clap, and point.
+Proximity speech bubbles.
+Table chat.
+Direct messages with Orbit members.
+Invite to Orbit, accept, decline, remove, block, and report.
+Join a friend’s permitted place or instance.
+Shared Orbit party invites.
+Activity join, leave, ready, and host controls.
+5.4 MVP activities
+Cafe table conversation with drink selection and delivery animation.
+Watch-together cinema with synchronised start, pause authority, reactions, and late-join handling.
+Study table with shared timer and quiet presence.
+One simple cooperative or social mini-game, such as a memory, drawing, or trivia activity.
+Park picnic or bench sitting with ambient interaction.
+Every activity must have a clear beginning, shared state, late-join rule, leave rule, host-transfer rule, and ending state.
+5.5 Achievement, status, and profile system
+People need a sense of achievement and something to flex. Axis Commons provides status without copying the follower economy.
+Public profile
+Every member has a canonical profile at /@username. The profile contains:
+Avatar, display name, username, banner, frame, and selected title.
+Commons Level and level progress.
+Pinned achievement badges, proposed at up to six.
+Achievement shelf grouped by category and rarity.
+Selected public stats, such as days in the Commons, activities joined, activities hosted, places discovered, films watched, study sessions completed, and Orbit size if the member chooses to show it.
+Cosmetic and furniture showcase.
+Memory wall: selected activity photos, tickets, postcards, and event keepsakes.
+Nook preview and visit button when visitor permissions allow.
+Invite to Orbit, Message if permitted, Block, and Report actions.
+Privacy controls for stats, Orbit size, activity history, memories, and Nook visibility.
+The profile is a trophy room and identity page, not a feed. It must not become an endless stream of posts.
+Achievement categories
+Social — first Orbit invitation accepted, hosting a full cafe table, welcoming newcomers, shared activities with different people.
+Explorer — discovering places, seasonal areas, hidden corners, and neighbourhood events.
+Cafe — trying drinks, hosting coffee sessions, study-table consistency, regulars’ rituals.
+Cinema — attending screenings, hosting watch parties, completing themed film nights.
+Study and focus — completed focus sessions, streaks with rest-day protection, group study milestones.
+Host — well-attended rooms and activities, repeat visitors, community events.
+Collector — cosmetic sets, furniture sets, seasonal items, and rare finds.
+Kindness and community — verified helpful participation, event support, welcoming behaviour, and positive activity completion. Kindness must not be farmable through empty clicks.
+Seasonal and founder — limited event badges, beta participation, anniversary badges, and first-neighbourhood keepsakes.
+Rarity and display
+Achievements use clear rarity tiers, proposed as Common, Rare, Epic, Legendary, and Founder or Seasonal where applicable. Rarity must reflect genuine scarcity or difficulty. Paid items may be collectible, but paid status must not masquerade as earned achievement.
+Flex surfaces include:
+Selected title under the avatar nameplate.
+Profile frame and banner.
+Pinned badges on the profile.
+Trophy shelf or wall inside the Nook.
+Rare emotes, entrance effects, furniture, and cosmetics.
+Activity keepsakes such as cinema tickets, cafe stamps, and event postcards.
+Seasonal profile decorations.
+Appreciations instead of likes
+Axis Commons may include Appreciations: a positive acknowledgement tied to a real shared activity, helpful hosting, or a memory. Appreciations are not a public like button on every object.
+Rules:
+An Appreciation requires a meaningful context, such as completing an activity together or attending a hosted room.
+Daily and per-person caps prevent farming.
+No dislikes, downvotes, or public negative score.
+Appreciation totals may appear on the profile only if the member enables them.
+Appreciations contribute to selected community achievements but do not buy visibility in public places.
+Anti-toxicity rules
+No global popularity leaderboard in the MVP.
+No ranking of Orbit members against one another.
+No paid achievement that pretends to be earned.
+No streak design that punishes illness, rest, or time away. Streaks require freezes or weekly goals.
+No public exact Orbit count by default; the member may show it, show a milestone range, or hide it.
+Achievements reward participation, hosting, exploration, collection, and contribution, not merely time spent idle.
+Idle presence, repeated empty actions, alternate accounts, and reciprocal farming must not efficiently unlock status.
+5.6 Explicitly out of MVP
+One-sided public follower counts.
+Generic public likes on every object.
+User-generated public worlds.
+Large-scale voice in public plazas.
+Virtual land ownership.
+Cryptocurrency or tradable tokens.
+Dating or matchmaking.
+Complex combat, levelling, or economy simulation.
+Native mobile apps before the web experience is proven.
+Unlimited room sizes.
+6. User flows
+6.1 First entry
+Visitor opens the landing page.
+Visitor chooses “Enter Axis Commons.”
+Visitor creates an account or signs in.
+New member creates an avatar.
+Member chooses privacy defaults before entering a public place.
+Member arrives in the Plaza with a short guided first activity.
+Member is prompted to sit at a cafe table, join a public activity, or invite a friend.
+Member leaves with a Nook, an Orbit list, and one clear reason to return.
+The first session must not begin with an empty map and no guidance. If few people are online, scheduled activities, community hosts, or clearly labelled ambient non-player characters may provide life, but fake users must never pretend to be real people.
+6.2 Returning member
+Member signs in.
+Home view shows Orbit activity, upcoming activities, and last place.
+Member chooses “Join” beside a friend or activity, or enters the Plaza.
+The system places the member into the correct instance or a new instance of the same place.
+Presence and privacy settings are restored.
+6.3 Invite to Orbit
+Member selects another avatar or profile.
+Member chooses “Invite to Orbit.”
+Recipient receives a request with Accept, Decline, Block, and Report options.
+Acceptance creates a mutual Orbit relationship.
+Either person may later promote the other to Inner Orbit, remove them, mute them, or block them.
+Declining must not notify the sender with a shaming or exact rejection state. The request simply expires or disappears according to policy.
+6.4 Joining an activity
+Member approaches a table, screening, game, or activity marker.
+The interface shows activity name, host, current participants, capacity, privacy, and expected duration.
+Member joins if a seat is available or requests entry if the activity is private.
+The server reserves the seat before the client animates entry.
+Late joiners receive the current shared state.
+Leaving releases the seat and updates the group.
+6.5 Personal room
+Member enters the Nook.
+Member edits furniture and room permissions.
+Member invites Orbit or Inner Orbit members.
+Visitors enter a room instance with a defined capacity.
+Host may remove a visitor from the room without blocking the account globally.
+7. Realtime architecture
+7.1 Recommended stack
+Web app shell: Next.js for landing, account, profile, settings, Orbit, Nook management, and admin surfaces.
+World renderer: PixiJS or Phaser for the pixel world. One renderer must be selected before build; the other is held as a non-equal alternative.
+Realtime server: Colyseus is the recommended starting point because the product is room-based and state-synchronised. Socket.IO is held as an alternative only if a prototype proves a specific requirement Colyseus cannot meet.
+Database: PostgreSQL for durable account, profile, avatar, Orbit, inventory, room, activity, report, and audit data.
+Presence and coordination: Redis for online presence, instance directory, occupancy, matchmaking, rate limits, and communication between realtime processes.
+Voice: WebRTC through an SFU such as LiveKit, restricted to small activity groups and private rooms.
+Assets: CDN-hosted sprite sheets, tile maps, audio, and place assets loaded per zone.
+Media: Object storage for profile images, room snapshots, report evidence, and user-uploaded media if later approved.
+No provider, price, or hosting claim in this draft is final. Current documentation, limits, regional availability, and cost must be verified before implementation.
+7.2 Authoritative server rule
+The server is authoritative for:
+Avatar position and movement validity.
+Collision and place boundaries.
+Instance membership and capacity.
+Seats and activity participation.
+Chat permissions, mutes, blocks, and rate limits.
+Inventory, currency, cosmetics, and furniture ownership.
+Room permissions and host authority.
+Activity state and results.
+The browser sends intentions such as “move in this direction,” “sit at this seat,” or “order this drink.” The server validates and broadcasts the accepted result.
+7.3 Instance model
+The world must never be simulated as one giant room containing every user.
+Each place can have many instances:
+Plaza Instance 1, Plaza Instance 2, Plaza Instance 3.
+Cafe instances.
+Cinema screenings.
+Park instances.
+Private Nook instances.
+Activity instances.
+When an instance reaches its comfortable capacity, new arrivals enter another instance of the same place. Friends may join a specific instance through an invite or permitted Join Their Orbit action.
+Instance selection considers:
+Friend presence.
+Current occupancy.
+Language or community preference if explicitly chosen.
+Activity state.
+Server load.
+Accessibility or quiet-space preference.
+Whether the user is returning to a previous instance.
+7.4 Comfort capacity
+Capacity is a social-design limit, not only a technical limit. Proposed starting ranges, to be load-tested and revised:
+Cafe table: 2–6 people.
+Cafe instance: 30–60 people.
+Plaza instance: 80–150 people.
+Cinema screening: 20–50 viewers.
+Park instance: 40–80 people.
+Nook: 10–30 visitors, owner-controlled within system limits.
+Voice group: 2–8 active speakers.
+A cafe containing 500 avatars may be technically possible and socially unusable. Smaller instances keep conversation readable and help people recognise one another.
+7.5 Interest management
+Each client receives detailed updates only for nearby avatars and relevant activity state.
+Implementation direction:
+Divide each place into spatial grid cells.
+Subscribe each client to the current cell and neighbouring cells.
+Send full movement updates for nearby avatars.
+Send reduced or no movement updates for distant avatars.
+Send place-level events only when they affect the user, such as an activity starting or a friend arriving.
+Remove distant avatar state from the client when it leaves the interest area.
+7.6 Movement synchronisation
+The client moves responsively for local feel.
+The client sends movement intent or position updates at a controlled rate, proposed at 10–20 updates per second while moving.
+The server validates speed, direction, collision, teleport attempts, and place boundaries.
+Other clients interpolate between authoritative updates.
+Idle avatars stop sending movement updates.
+Emotes, sitting, ordering, and activity actions are discrete reliable events.
+Reconnection restores the member to the same instance and seat when still valid.
+7.7 Chat and voice
+Chat channels:
+Proximity speech bubbles with a defined radius.
+Table or activity chat.
+Shared Orbit party chat.
+Direct messages with Orbit members.
+System announcements.
+Voice is opt-in, small-group only, and never enabled by default in a public plaza. Push-to-talk, mute, device selection, speaking indicators, block enforcement, and report context are required before voice launches.
+7.8 Scaling path
+One realtime process with multiple room instances for prototype and closed beta.
+Multiple realtime processes behind a load balancer, coordinated through Redis.
+Regional realtime clusters when latency or audience geography requires them.
+Separate services for presence, matchmaking, chat history, media, and moderation only when measured load justifies the split.
+Scaling decisions must be based on measured concurrent users, messages per second, CPU, memory, bandwidth, reconnect rate, and cost per concurrent user. No capacity number is promised before load testing.
+8. Data model and lifecycle
+8.1 Core records
+Account — login identity, status, role, created date, last active date.
+Profile — username, display name, avatar configuration, bio, privacy settings.
+Avatar Loadout — equipped body, hair, clothing, accessory, and emotes.
+Cosmetic Item — catalogue definition, rarity or availability, price or unlock rule.
+Inventory Item — ownership of a cosmetic or furniture item.
+Orbit Relationship — mutual friendship, Inner Orbit flag, mute state, created date.
+Orbit Request — sender, recipient, status, expiry.
+Block — blocker, blocked account, created date, reason category if supplied.
+Place Definition — plaza, cafe, cinema, park, or other place type.
+Place Instance — live copy of a place, capacity, occupancy, host, privacy, server assignment.
+Activity Definition — cafe table, film, study, game, or other activity type.
+Activity Session — live or completed activity, participants, host, state, result.
+Nook — owner, layout, furniture, permissions, visitor capacity.
+Message — direct, table, party, or report-context message where retention is required.
+Report — reporter, reported account, category, context, status, decision.
+Moderation Action — restriction, mute, removal, suspension, appeal, and audit data.
+Announcement — maintenance or community notice, audience, schedule, expiry.
+Achievement Definition — category, requirement, rarity, icon, title reward, seasonal window, and active state.
+Member Achievement — member, achievement, earned date, progress snapshot, pinned state, and visibility.
+Appreciation — giver, receiver, activity context, created date, and anti-farming metadata.
+Profile Showcase — pinned badges, selected title, frame, banner, stats visibility, memory selection, and Nook preview setting.
+8.2 Lifecycle rules
+Every record type must support the lifecycle that applies to it:
+Create with required fields and validation.
+View by authorised users only.
+Edit where the record is mutable.
+Soft-delete where history, safety, ownership, or audit requires retention.
+Restore where soft-delete is reversible.
+Show linked-record behaviour when a parent record changes or is deleted.
+Specific rules:
+Deleting a profile must not silently redirect its username or profile link to another person.
+Removing an Orbit relationship does not delete direct-message history unless account-deletion policy requires it.
+Blocking prevents new contact and shared private activity according to policy, even if an old Orbit relationship exists.
+Soft-deleted catalogue items remain owned by existing users unless a safety or legal removal requires compensation.
+Deleted furniture placed in a Nook is removed from layout or replaced with a clearly marked unavailable state; it must not corrupt the room.
+Completed activity sessions retain only the summary needed for memories, rewards, safety, and analytics.
+Reports and moderation actions are retained under a defined safety policy and are not visible to ordinary members.
+8.3 Privacy defaults
+Exact current place is visible to Orbit members only by default.
+Inner Orbit may receive stronger activity visibility only when the user enables it.
+Public profile shows avatar, username, display name, and chosen bio; it does not show email, exact location, or private activity.
+Direct messages are Orbit-only by default.
+Strangers may use proximity chat in public places, subject to mute, block, and rate limits.
+Online status can be hidden, with the understanding that visible presence in a shared instance still reveals the avatar to people there.
+9. Safety and moderation
+Safety is a launch feature, not a later patch.
+Required controls:
+Block, mute, report, and leave-instance actions available from avatar, profile, chat, and activity surfaces.
+Rate limits for chat, Orbit requests, room invites, movement events, and account creation.
+Profanity and harassment filtering appropriate to language and context, with human review for serious reports.
+New-account restrictions for direct messages, public chat frequency, and room creation if abuse patterns require them.
+Report context capture: place, instance, activity, recent relevant messages, and participants, subject to privacy policy.
+Moderator queue with severity, repeat-offender history, evidence, decision, and appeal.
+Clear community rules written in plain language.
+Age policy and regional legal review before public launch.
+No private voice recording by default. Any safety retention must be disclosed, lawful, and narrowly scoped.
+The product must not use “cosy” branding to minimise harassment. A warm world requires firm boundaries.
+10. Economy and monetisation
+Monetisation must not damage the social core.
+Permitted directions:
+Cosmetic avatar items.
+Furniture and Nook decoration.
+Seasonal place decorations.
+Optional supporter subscription with cosmetics, extra room slots, or profile decoration.
+Paid private event rooms or community spaces, if moderation and capacity are handled.
+Not permitted in the initial model:
+Pay-to-be-seen ranking.
+Paid follower, appreciation, or popularity boosts.
+Paid achievements presented as earned status.
+Randomised paid loot mechanics without legal and ethical review.
+Tradable currency speculation.
+Ads inside social places.
+Free users must be able to socialise, join activities, maintain an Orbit, and own a basic Nook without payment.
+11. Analytics and success measures
+Measure belonging and return behaviour, not vanity reach.
+Core measures:
+First-session completion: avatar created, place entered, activity joined.
+Percentage of new members who join an activity.
+Percentage who form at least one mutual Orbit relationship.
+Seven-day and thirty-day return rate.
+Sessions per returning member.
+Time spent in shared activity versus idle presence.
+Repeat encounters with the same people.
+Activity completion and abandonment.
+Report rate, block rate, and moderation response time.
+Instance occupancy, reconnect rate, latency, and cost per concurrent user.
+Achievement completion, profile visits, pinned-badge selection, appreciation rate, and repeat hosting may be measured for product learning. No global popularity leaderboard is required, and status metrics must not be used to rank ordinary members against one another.
+12. Build phases
+Phase 0 — Prototype
+Goal: prove presence feels alive.
+One plaza and one cafe.
+Avatar movement, sitting, emotes, proximity chat.
+Room instances and capacity limits.
+Basic Orbit requests.
+Load test with simulated clients.
+Exit gate: movement feels smooth, instances fill and roll over correctly, and two users can reliably find and talk to each other.
+Phase 1 — Closed beta MVP
+Goal: prove people return for people and activities.
+Plaza, cafe, cinema, park, and Nook.
+Avatar creator.
+Orbit and Inner Orbit.
+Cafe, film, study, and one mini-game activity.
+Block, mute, report, and moderator queue.
+Admin place and capacity controls.
+Exit gate: invited users return without a scheduled test, form Orbit relationships, and complete activities without staff rescue.
+Phase 2 — Community expansion
+Goal: deepen rituals and identity.
+More neighbourhoods and seasonal places.
+Community-hosted events.
+Expanded cosmetics and furniture.
+Photo or memory keepsakes.
+Small-group voice.
+Accessibility and localisation improvements.
+Exit gate: community activity continues without constant official events.
+Phase 3 — Platform expansion
+Goal: scale only after social value is proven.
+Regional realtime clusters.
+Community-owned spaces.
+Creator tools under moderation.
+Native clients if web limits are measured and material.
+Partnerships or branded places only where they fit the world and do not turn it into advertising.
+13. Quality gates
+No phase is complete because screens exist. Each gate must be demonstrated.
+13.1 Functional gates
+Account creation, sign-in, sign-out, and session recovery.
+Avatar creation and loadout persistence.
+Instance assignment, capacity rollover, friend join, and reconnect.
+Movement validation and collision.
+Proximity, table, party, and direct chat permissions.
+Orbit request lifecycle.
+Activity join, late join, leave, host transfer, and completion.
+Nook editing, visitor permissions, and furniture persistence.
+Block, mute, report, moderation decision, and appeal.
+Admin place, activity, catalogue, and announcement management.
+Achievement progress, unlock, pinning, rarity display, and anti-farming rules.
+Public profile at /@username, privacy controls, reserved username handling, and profile-link stability after username changes.
+13.2 Realtime gates
+Simulated load at target instance capacity.
+Multiple full instances across multiple realtime processes.
+Interest-management bandwidth measurement.
+Reconnect during movement, chat, film playback, and activity participation.
+Server restart and instance recovery behaviour.
+Abuse tests for movement spam, chat spam, invite spam, and invalid actions.
+13.3 Human and agent operation
+The product must be operable by a human member in the fewest clear steps and testable by an authorised agent in a browser.
+Every critical action has a visible label, not only an icon.
+Avatar, seat, activity, and Orbit states are readable without relying on colour alone.
+Keyboard navigation reaches menus, chat, Orbit, settings, and activity controls.
+Test accounts can be created in a non-production environment without exposing real user data.
+Admin actions show target, consequence, and confirmation before irreversible changes.
+Error states state what happened, whether progress was saved, and what the user can do next.
+13.4 Accessibility gates
+Reduced-motion option.
+Chat text scaling.
+Colour-independent status indicators.
+Keyboard-only menu and activity participation where feasible.
+Captions or text alternatives for important audio cues.
+Photosensitivity review for flashing effects.
+Mobile browser layout testing, even if desktop is the first target.
+14. Risks and mitigations
+Empty-world risk
+A social world with nobody online feels broken. Mitigate with one neighbourhood, scheduled activities, community hosts, friend invites, and honest ambient life. Do not fake real users.
+Harassment risk
+Proximity chat and avatar presence can be abused. Mitigate with block, mute, report, rate limits, moderation, private instances, and new-account controls from launch.
+Scope risk
+A city, economy, voice, creator tools, and many activities can consume the project before the core loop is proven. Mitigate with one neighbourhood and four places.
+Realtime cost risk
+Presence is more expensive than a feed because every connected user consumes ongoing server resources. Mitigate with instances, interest management, controlled update rates, measured capacity, and cost-per-concurrent-user tracking.
+Copyright and asset risk
+Pixel assets, music, film content, fonts, and branded items require licences. Watch-together features must not distribute copyrighted media without rights. User-supplied media requires moderation and takedown processes.
+Brand confusion risk
+Axis Commons must feel related to pr-axis without making business clients think the CRM is a game or making social users think they are entering a corporate tool. Use shared family marks with a warmer product identity.
+15. Open decisions
+The following decisions remain open and must not be treated as approved:
+Final palette, logo, and pixel-art scale.
+First neighbourhood name and cultural direction.
+Guest trial versus account-required entry.
+Age policy and launch regions.
+PixiJS versus Phaser, decided by prototype evidence.
+Voice at MVP or Phase 2.
+Film content model and licensing route.
+Monetisation timing and supporter benefits.
+Public launch name availability, domain, trademark, and social handles.
+Whether Inner Orbit is visible as a label to the other person or remains a private permission tier.
+Exact capacity limits after load and social testing.
+Data-retention periods for chat, reports, and moderation evidence.
+Whether Orbit size is shown exactly, as a milestone range, or hidden by default after beta testing.
+Final achievement categories, rarity names, and first seasonal badge set.
+16. Recommendation
+Build Axis Commons as one neighbourhood with excellent presence, not as a large empty world.
+The first proof is simple: two people enter, recognise each other’s avatars, sit at a cafe table, talk, join an activity, invite each other into Orbit, and want to return tomorrow. If that moment works, more places and activities have value. If that moment does not work, a bigger map will not save the product.
+Axis Commons is the place. Your orbit is your people.
