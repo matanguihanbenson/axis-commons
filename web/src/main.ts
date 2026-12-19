@@ -296,6 +296,7 @@ function render(): void {
       worldLayer.addChild(cup);
     }
   }
+  layoutView();
 }
 
 function updatePresent(): void {
@@ -342,14 +343,44 @@ function updateOrbitTargets(): void {
   }
 }
 
+function layoutView(): void {
+  if (!app?.renderer) {
+    return;
+  }
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  app.renderer.resize(viewportWidth, viewportHeight, window.devicePixelRatio || 1);
+  const mapWidth = currentMap.width * TILE;
+  const mapHeight = currentMap.height * TILE;
+  const scale = Math.min(viewportWidth / mapWidth, viewportHeight / mapHeight);
+  worldLayer.scale.set(scale);
+  const me = members.find((member) => member.id === memberId);
+  const pos = me ? currentPosition(me) : undefined;
+  const playerX = (pos?.x ?? (currentMap.width - 1) / 2) * TILE;
+  const playerY = (pos?.y ?? (currentMap.height - 1) / 2) * TILE;
+  const scaledMapWidth = mapWidth * scale;
+  const scaledMapHeight = mapHeight * scale;
+  let x = viewportWidth / 2 - (playerX + TILE / 2) * scale;
+  let y = viewportHeight / 2 - (playerY + TILE / 2) * scale;
+  if (scaledMapWidth <= viewportWidth) {
+    x = (viewportWidth - scaledMapWidth) / 2;
+  } else {
+    x = Math.min(0, Math.max(viewportWidth - scaledMapWidth, x));
+  }
+  if (scaledMapHeight <= viewportHeight) {
+    y = (viewportHeight - scaledMapHeight) / 2;
+  } else {
+    y = Math.min(0, Math.max(viewportHeight - scaledMapHeight, y));
+  }
+  worldLayer.position.set(x, y);
+}
+
 function switchPlace(place: string, revision?: string): void {
   if (place && place !== currentPlace) {
     currentPlace = place;
     currentMap = maps.get(place) ?? cafeMap;
     currentScene = scenes.get(place) ?? currentScene;
-    if (app?.renderer) {
-      app.renderer.resize(currentMap.width * TILE, currentMap.height * TILE);
-    }
+    layoutView();
   }
   if (revision) {
     currentRevision = revision;
@@ -942,10 +973,8 @@ async function start(): Promise<void> {
 
   canvas.addEventListener("click", (event) => {
     const rect = canvas.getBoundingClientRect();
-    const tileWidth = rect.width / currentMap.width;
-    const tileHeight = rect.height / currentMap.height;
-    const tileX = Math.floor((event.clientX - rect.left) / tileWidth);
-    const tileY = Math.floor((event.clientY - rect.top) / tileHeight);
+    const tileX = Math.floor((event.clientX - rect.left - worldLayer.x) / (TILE * worldLayer.scale.x));
+    const tileY = Math.floor((event.clientY - rect.top - worldLayer.y) / (TILE * worldLayer.scale.y));
     if (tileX < 0 || tileY < 0 || tileX >= currentMap.width || tileY >= currentMap.height) {
       return;
     }
@@ -956,6 +985,9 @@ async function start(): Promise<void> {
     send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });
   });
 
+  window.addEventListener("resize", layoutView);
+  window.visualViewport?.addEventListener("resize", layoutView);
+  document.addEventListener("fullscreenchange", layoutView);
   connect();
   render();
   const animate = () => {
