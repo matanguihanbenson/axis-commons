@@ -2,7 +2,9 @@
 
 Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people. You start in the town square. Walk through the cafe building door to enter the cafe interior, and walk through the cafe exit door to return to the town square. Other shop doors are closed for now.
 
-Avatar: everyone currently uses the same animated female base walk-cycle sprite. Character selection and customization are deferred; the male base is kept in the organized assets for later.
+Avatar: everyone currently uses the same animated female base walk-cycle sprite. A local preview appears at the town-square spawn immediately; after joining, movement follows server-accepted positions and paths. Character selection and customization are deferred; the male base is kept in the organized assets for later.
+
+Traffic: taxis and an ambulance use the imported directional movement spritesheets on the town-square roads. They are decorative and do not simulate passenger or emergency behaviors.
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
 

@@ -695,3 +695,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/public/assets/tiles/city/`, `web/src/main.ts`
+
+### D-057
+- Date: 19 December 2026
+- Area: City vehicles
+- Context: The supplied vehicle pack contains documented taxi and ambulance movement atlases sized for 160px-high frames.
+- Decision: Import the documented vehicle pack under `web/public/assets/vehicles/` and animate decorative taxi and ambulance traffic from the east- and west-facing atlas frames. Scale frames to the 48px road-tile height; do not simulate passenger, idle, or emergency behaviors.
+- Alternatives considered: Continue using placeholder cars; simulate the pack's interaction states.
+- Why: Uses the user's real vehicle sprites at consistent road scale without adding gameplay behavior or client authority.
+- Evidence: "for the vehicles/cars, please use this sprites, read the docs" (user request); `web/public/assets/vehicles/README.md`
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/public/assets/vehicles/`, `web/src/main.ts`
+
+### D-058
+- Date: 19 December 2026
+- Area: Avatar visibility and scene depth
+- Context: The local client showed no avatar when its presence snapshot omitted the local member, and static props and actors were rendered in separate layers.
+- Decision: Show one local base avatar at the shared town-square spawn in development and after a successful join, using only server-accepted positions and paths for movement. Place trees, other scene props, traffic, and actors in a shared depth-sorted layer ordered by their visual baselines.
+- Alternatives considered: Hide the avatar until presence arrives; put all actors above or below every prop.
+- Why: Makes the game immediately testable without simulating authoritative movement locally, and lets actors correctly pass behind or in front of trees.
+- Evidence: "please show a base character i can test immediately on the world" and "why are there sprites behind the trees?" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`, `web/src/scene.ts`, `src/world/townSquareLayout.ts`
+
+### D-059
+- Date: 19 December 2026
+- Area: Action identifiers
+- Context: Reusing the counter-only join action ID after a browser refresh replayed an anonymous cached success without associating the new WebSocket with the member.
+- Decision: Include a cryptographically generated per-page session ID in every client action ID, retaining the per-session counter to keep actions unique across refreshes and concurrent tabs.
+- Alternatives considered: Clear cached join results on disconnect; add special duplicate-join recovery to the server.
+- Why: Prevents a stale acknowledgment from masquerading as a successful join and keeps normal action replay semantics unchanged.
+- Evidence: "please show a base character i can test immediately on the world" (user request); reproduced with a page reload and the local WebSocket server.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`, `src/world/world.ts`

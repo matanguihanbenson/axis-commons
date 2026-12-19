@@ -5,6 +5,7 @@ import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
 import { easeCameraPosition, positionAlongWalk } from "./motion.js";
 import { BUILD_STAGES, HOUSE_BLUEPRINTS, LOT_SPECS, lotBounds } from "../../src/world/homes.js";
+import { TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import {
   makePixelTexture,
   floorA,
@@ -45,6 +46,7 @@ const BASE_DIRECTION_BY_DELTA: Record<string, BaseDirection> = {
   "1,1": "south-east"
 };
 const BASE_FRAME_MS = 125;
+const VEHICLE_FRAME_MS = 125;
 const CITY_TILE_ALIASES: Record<string, string> = {
   grassAlt: "grass",
   paving: "city-plaza-paving",
@@ -65,12 +67,6 @@ const CITY_ATLAS_FRAMES: Record<string, [number, number, number, number]> = {
   planter: [240, 0, 16, 16],
   lotDirt: [0, 16, 16, 16],
   lotMarker: [16, 16, 16, 16],
-  "car-red": [0, 32, 32, 16],
-  "car-blue": [40, 32, 32, 16],
-  "car-yellow": [80, 32, 32, 16],
-  "car-green": [120, 32, 32, 16],
-  "car-copper": [160, 32, 32, 16],
-  "car-rose": [200, 32, 32, 16],
   "house-cottage": [0, 96, 32, 32],
   "house-townhouse": [32, 96, 32, 32],
   "house-shop-house": [64, 96, 32, 32],
@@ -100,6 +96,7 @@ if (!canvas) {
 // Local-only test identity picker. Ignored in production builds.
 const params = new URLSearchParams(window.location.search);
 const memberId = import.meta.env.PROD ? "ana" : (params.get("member") ?? "ana");
+const actionSessionId = crypto.randomUUID();
 
 const statusEl = document.querySelector<HTMLElement>("#status")!;
 const identityEl = document.querySelector<HTMLElement>("#identity")!;
@@ -124,23 +121,7 @@ if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconne
 
 identityEl.textContent = `You are ${memberId}. Open another profile with ?member=ben`;
 
-let socket: WebSocket | null = null;
-let seq = 0;
-let actionCounter = 0;
-let pendingKind: string | null = null;
-let myPosition = { x: 0, y: 0 };
-let currentPlace = "cafe-corner";
-let currentMap = townSquareMap;
-let currentScene = townSquareScene;
-let currentRevision = townSquareMap.revision;
-let mySeat: string | null = null;
-let plans: Array<{ id: string; with: string; slot: string }> = [];
-let planRequests: Array<{ from: string; to: string; slot: string }> = [];
-let orbitPairs: Array<[string, string]> = [];
-let desiredSeat: string | null = null;
-let reconnectTimer: number | null = null;
-let reconnecting = false;
-let members: Array<{
+interface MemberView {
   id: string;
   displayName: string;
   position?: { x: number; y: number };
@@ -151,7 +132,31 @@ let members: Array<{
   pathStart?: { x: number; y: number };
   pathStartedAt?: number;
   stepMs?: number;
-}> = [];
+}
+
+let socket: WebSocket | null = null;
+let seq = 0;
+let actionCounter = 0;
+let pendingKind: string | null = null;
+let myPosition = { ...TOWN_SQUARE_SPAWN };
+let currentPlace = "town-square";
+let currentMap = townSquareMap;
+let currentScene = townSquareScene;
+let currentRevision = townSquareMap.revision;
+let mySeat: string | null = null;
+let plans: Array<{ id: string; with: string; slot: string }> = [];
+let planRequests: Array<{ from: string; to: string; slot: string }> = [];
+let orbitPairs: Array<[string, string]> = [];
+let desiredSeat: string | null = null;
+let reconnectTimer: number | null = null;
+let reconnecting = false;
+let members: MemberView[] = [];
+const localPreviewMember: MemberView = {
+  id: memberId,
+  displayName: "You",
+  position: { ...TOWN_SQUARE_SPAWN }
+};
+let hasJoined = false;
 let chatMessages: Array<{ memberId: string; text: string; audience: string }> = [];
 let orbitState: "none" | "pending" | "mutual" = "none";
 interface HouseView {
@@ -182,13 +187,16 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
 let app: PIXI.Application;
 let worldLayer: PIXI.Container;
 let sceneLayer: PIXI.Container;
-let trafficLayer: PIXI.Container;
+let depthLayer: PIXI.Container;
 let markerLayer: PIXI.Container;
-let actorLayer: PIXI.Container;
 let destinationMarker: PIXI.Graphics;
 const textures = new Map<string, PIXI.Texture>();
+const scenePropSprites: PIXI.Sprite[] = [];
 const trafficSprites: Array<{
   sprite: PIXI.Sprite;
+  type: "taxi" | "ambulance";
+  facing: "east" | "west";
+  frameCount: number;
   laneY: number;
   direction: number;
   speed: number;
@@ -215,7 +223,7 @@ function wsUrl(): string {
 
 function newActionId(): string {
   actionCounter += 1;
-  return `${memberId}-${actionCounter}`;
+  return `${memberId}-${actionSessionId}-${actionCounter}`;
 }
 
 function send(intention: Record<string, unknown>): void {
@@ -251,6 +259,16 @@ async function ensureTextures(): Promise<void> {
   cityTiles.textureSource.scaleMode = "linear";
   for (const [name, texture] of Object.entries(cityTiles.textures)) {
     textures.set(name, texture);
+  }
+  for (const path of [
+    "/assets/vehicles/taxi/taxi-movement.json",
+    "/assets/vehicles/ambulance/ambulance-movement.json"
+  ]) {
+    const vehicleSheet = await PIXI.Assets.load<PIXI.Spritesheet>(path);
+    vehicleSheet.textureSource.scaleMode = "nearest";
+    for (const [name, texture] of Object.entries(vehicleSheet.textures)) {
+      textures.set(name, texture);
+    }
   }
   for (const [name, sourceName] of Object.entries(CITY_TILE_ALIASES)) {
     const texture = cityTiles.textures[sourceName];
@@ -458,6 +476,10 @@ function drawLots(tileSize: number): void {
 }
 
 function renderScene(): void {
+  if (scenePropSprites.length > 0) {
+    depthLayer.removeChild(...scenePropSprites);
+    scenePropSprites.length = 0;
+  }
   sceneLayer.removeChildren();
   const tileSize = currentScene.tileSize;
   const props: PIXI.Sprite[] = [];
@@ -571,14 +593,28 @@ function renderScene(): void {
       sceneLayer.addChild(label);
     }
   }
-  sceneLayer.addChild(...props);
-  trafficLayer.visible = currentPlace === "town-square";
+  for (const prop of props) {
+    prop.zIndex = prop.y + (1 - prop.anchor.y) * prop.height;
+  }
+  scenePropSprites.push(...props);
+  depthLayer.addChild(...props);
+  depthLayer.sortChildren();
+  for (const car of trafficSprites) {
+    car.sprite.visible = currentPlace === "town-square";
+  }
 }
 
 function renderActors(): void {
-  actorLayer.removeChildren();
+  for (const actor of actorSprites) {
+    depthLayer.removeChild(actor.root);
+  }
   actorSprites.length = 0;
-  for (const member of members) {
+  const selfIsPresent = members.some((member) => member.id === memberId);
+  const renderMembers =
+    selfIsPresent || (import.meta.env.PROD && !hasJoined)
+      ? members
+      : [...members, localPreviewMember];
+  for (const member of renderMembers) {
     const position = currentPosition(member);
     if (!position) {
       continue;
@@ -623,7 +659,7 @@ function renderActors(): void {
       root.addChild(cup);
     }
     root.addChild(nameplate, name);
-    actorLayer.addChild(root);
+    depthLayer.addChild(root);
     actorSprites.push({ member, root, shadow, avatar, nameplate, name, facing });
   }
   updateActorPositions();
@@ -639,6 +675,7 @@ function updateActorPositions(): void {
     }
     actor.root.visible = true;
     actor.root.position.set(position.x * tileSize + tileSize / 2, position.y * tileSize + tileSize - 4);
+    actor.root.zIndex = actor.root.y;
     const animation = baseAnimation(actor.member, Date.now(), actor.facing);
     actor.facing = animation.direction;
     lastBaseFacing.set(actor.member.id, animation.direction);
@@ -650,23 +687,36 @@ function updateActorPositions(): void {
 }
 
 function createTraffic(): void {
-  const cars = ["car-red", "car-blue", "car-yellow", "car-green", "car-copper", "car-rose"];
-  for (let index = 0; index < cars.length; index += 1) {
-    const direction = index < 3 ? -1 : 1;
-    const sprite = new PIXI.Sprite(tileTexture(cars[index]));
-    sprite.anchor.set(0.5);
-    sprite.width = 32 * CITY_ART_SCALE;
-    sprite.height = 16 * CITY_ART_SCALE;
-    if (direction < 0) {
-      sprite.scale.x *= -1;
-    }
-    trafficLayer.addChild(sprite);
+  const vehicles: Array<{
+    type: "taxi" | "ambulance";
+    facing: "east" | "west";
+    laneY: number;
+    direction: number;
+    offset: number;
+  }> = [
+    { type: "taxi", facing: "west", laneY: 2, direction: -1, offset: 0 },
+    { type: "taxi", facing: "west", laneY: 2, direction: -1, offset: TILE * 6 },
+    { type: "ambulance", facing: "west", laneY: 2, direction: -1, offset: TILE * 12 },
+    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: 0 },
+    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: TILE * 6 },
+    { type: "taxi", facing: "east", laneY: 9, direction: 1, offset: TILE * 12 }
+  ];
+  for (const vehicle of vehicles) {
+    const frameCount = vehicle.type === "taxi" ? 3 : 4;
+    const frameHeight = 160;
+    const sprite = new PIXI.Sprite(tileTexture(`${vehicle.type}-${vehicle.facing}-0`));
+    sprite.anchor.set(0.5, 0.9);
+    sprite.scale.set(TILE / frameHeight);
+    depthLayer.addChild(sprite);
     trafficSprites.push({
       sprite,
-      laneY: index < 3 ? 2 : 9,
-      direction,
+      type: vehicle.type,
+      facing: vehicle.facing,
+      frameCount,
+      laneY: vehicle.laneY,
+      direction: vehicle.direction,
       speed: 48,
-      offset: index % 3 * TILE * 6
+      offset: vehicle.offset
     });
   }
 }
@@ -677,6 +727,13 @@ function updateTraffic(now: number): void {
     const progress = reducedMotion ? car.offset : now / 1000 * car.speed * car.direction + car.offset;
     const x = ((progress % roadLength) + roadLength) % roadLength - TILE;
     car.sprite.position.set(x, car.laneY * TILE + TILE / 2);
+    car.sprite.zIndex = car.laneY * TILE + TILE / 2;
+    car.sprite.visible = currentPlace === "town-square";
+    const frame = reducedMotion ? 0 : Math.floor(now / VEHICLE_FRAME_MS) % car.frameCount;
+    const texture = tileTexture(`${car.type}-${car.facing}-${frame}`);
+    if (car.sprite.texture !== texture) {
+      car.sprite.texture = texture;
+    }
   }
 }
 
@@ -978,6 +1035,10 @@ function handlePresence(payload: any): void {
   const me = members.find((item) => item.id === memberId);
   if (me?.position) {
     myPosition = me.position;
+    localPreviewMember.position = me.position;
+  }
+  if (me) {
+    hasJoined = true;
   }
   if (me?.seatId) {
     mySeat = me.seatId;
@@ -1003,6 +1064,33 @@ function handleChat(payload: any): void {
   updateChat();
 }
 
+function updateLocalRenderState(data: any, kind: string | null): void {
+  if (!["join", "move", "walk", "stop", "reconnect"].includes(kind ?? "")) {
+    return;
+  }
+  const pathStart = localPreviewMember.position ?? myPosition;
+  if (data.position) {
+    myPosition = data.position;
+    localPreviewMember.position = data.position;
+  }
+  if (kind === "join" || kind === "reconnect") {
+    hasJoined = true;
+  }
+  if (kind === "move" || kind === "walk") {
+    const path = Array.isArray(data.path) ? data.path : [];
+    localPreviewMember.path = path.length > 0 ? path : undefined;
+    localPreviewMember.pathStart = path.length > 0 ? pathStart : undefined;
+    localPreviewMember.pathStartedAt =
+      typeof data.startedAt === "number" ? data.startedAt : undefined;
+    localPreviewMember.stepMs = typeof data.stepMs === "number" ? data.stepMs : undefined;
+  } else {
+    localPreviewMember.path = undefined;
+    localPreviewMember.pathStart = undefined;
+    localPreviewMember.pathStartedAt = undefined;
+    localPreviewMember.stepMs = undefined;
+  }
+}
+
 function applyResult(result: any): void {
   if (!result || typeof result !== "object") {
     return;
@@ -1012,7 +1100,9 @@ function applyResult(result: any): void {
     return;
   }
   clearRefusal();
+  const resultKind = pendingKind;
   const data = result.data ?? {};
+  updateLocalRenderState(data, resultKind);
   if (pendingKind === "join") {
     if (data.place) {
       switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
@@ -1418,13 +1508,13 @@ async function start(): Promise<void> {
 
   worldLayer = new PIXI.Container();
   sceneLayer = new PIXI.Container();
-  trafficLayer = new PIXI.Container();
+  depthLayer = new PIXI.Container();
+  depthLayer.sortableChildren = true;
   markerLayer = new PIXI.Container();
-  actorLayer = new PIXI.Container();
   destinationMarker = new PIXI.Graphics();
   destinationMarker.visible = false;
   markerLayer.addChild(destinationMarker);
-  worldLayer.addChild(sceneLayer, trafficLayer, markerLayer, actorLayer);
+  worldLayer.addChild(sceneLayer, depthLayer, markerLayer);
   app.stage.addChild(worldLayer);
   await ensureTextures();
   createTraffic();

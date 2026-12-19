@@ -1,0 +1,49 @@
+{
+  "ambulance": {
+    "idle": {
+      "animation": "idle-{direction}",
+      "fps": 4,
+      "loop": true,
+      "lights": "flashing"
+    },
+    "patient_loading": {
+      "animation": "patient-loading",
+      "frames": 8,
+      "frameMs": 420,
+      "events": {
+        "2": "doors_open",
+        "4": "stretcher_out",
+        "6": "patient_inside",
+        "7": "doors_closed"
+      }
+    },
+    "patient_unloading": {
+      "animation": "patient-loading-reverse",
+      "frames": 8,
+      "frameMs": 420
+    }
+  },
+  "taxi": {
+    "idle": {
+      "animation": "idle-{direction}",
+      "fps": 4,
+      "loop": true,
+      "indicator": "on_when_waiting"
+    },
+    "passenger_pickup": {
+      "animation": "passenger-pickup",
+      "frames": 8,
+      "frameMs": 420,
+      "events": {
+        "3": "door_open",
+        "5": "passenger_seated",
+        "7": "door_closed"
+      }
+    },
+    "passenger_dropoff": {
+      "animation": "passenger-pickup-reverse",
+      "frames": 8,
+      "frameMs": 420
+    }
+  }
+}
