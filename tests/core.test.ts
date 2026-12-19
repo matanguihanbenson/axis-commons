@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTestWorld } from "../src/world/factory.js";
 import { validateMove } from "../src/world/world.js";
-import { createCafeMap, findPath } from "../src/world/map.js";
+import { createCafeMap, findPath, isWalkable } from "../src/world/map.js";
+import { allowMessage } from "../src/world/rateLimit.js";
+import { isAllowedSize } from "../src/world/validation.js";
 
 test("movement refuses out-of-bounds and teleport attempts", () => {
   const { world } = createTestWorld();
@@ -135,11 +137,14 @@ test("Orbit decline removes the request without a relationship", () => {
   );
 });
 test("diagonal move is accepted", () => {
-  const { world } = createTestWorld();
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  const result = world.move("ana", "down-right");
+  store.setPosition("ana", { x: 7, y: 0 });
+  now = 1200;
+  const result = world.move("ana", "down-right", undefined, now);
   assert.equal(result.ok, true);
-  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 1 });
+  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 8, y: 1 });
 });
 
 test("diagonal corner is blocked", () => {
@@ -151,12 +156,14 @@ test("diagonal corner is blocked", () => {
 
 test("diagonal is not faster than straight", () => {
   let now = 1000;
-  const { world } = createTestWorld(() => now);
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
-  assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
-  now = 1050;
-  assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
+  store.setPosition("ana", { x: 0, y: 5 });
   now = 1100;
+  assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
+  now = 1150;
+  assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
+  now = 1200;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -184,9 +191,10 @@ test("stop cancels an active walk", () => {
   let now = 1000;
   const { world } = createTestWorld(() => now);
   world.join("ana");
+  now = 1300;
   const walked = world.walk("ana", { x: 3, y: 0 }, undefined, now);
   assert.equal(walked.ok, true);
-  now = 1100;
+  now = 1400;
   const stopped = world.stop("ana", now);
   assert.equal(stopped.ok, true);
   assert.deepEqual((stopped.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 0 });
@@ -213,10 +221,12 @@ test("avatar look is saved and shown to others", () => {
 });
 
 test("walking through a doorway changes place", () => {
-  const { world, store } = createTestWorld();
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
   store.setPosition("ana", { x: 8, y: 3 });
-  const result = world.move("ana", "right");
+  now = 1200;
+  const result = world.move("ana", "right", undefined, now);
   assert.equal(result.ok, true);
   assert.equal((result.data as { place?: string })?.place, "plaza");
   assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 0, y: 3 });
@@ -224,11 +234,13 @@ test("walking through a doorway changes place", () => {
 });
 
 test("presence is separated by place", () => {
-  const { world, store } = createTestWorld();
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
   world.join("ben");
   store.setPosition("ana", { x: 8, y: 3 });
-  world.move("ana", "right");
+  now = 1200;
+  world.move("ana", "right", undefined, now);
   const cafeSnapshot = world.getSnapshot("cafe-corner");
   const plazaSnapshot = world.getSnapshot("plaza");
   assert.equal(cafeSnapshot.members.some((member) => member.id === "ana"), false);
@@ -247,22 +259,26 @@ test("cafe actions are refused in the plaza", () => {
 });
 
 test("leaving a seat frees it", () => {
-  const { world, store } = createTestWorld();
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
   store.setPosition("ana", { x: 0, y: 1 });
   assert.equal(world.claimSeat("ana", "t1-s1").ok, true);
   store.setPosition("ana", { x: 8, y: 3 });
-  assert.equal(world.move("ana", "right").ok, true);
+  now = 1200;
+  assert.equal(world.move("ana", "right", undefined, now).ok, true);
   assert.equal(store.getMemberSeat("ana"), undefined);
   assert.equal(store.getSeat("t1-s1")?.occupant, null);
 });
 
 test("reconnect returns to the same place", () => {
-  const { world, store } = createTestWorld();
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
   world.join("ana");
   store.setPosition("ana", { x: 8, y: 3 });
-  world.move("ana", "right");
-  world.disconnect("ana");
+  now = 1200;
+  world.move("ana", "right", undefined, now);
+  world.disconnect("ana", now);
   const result = world.reconnect("ana");
   assert.equal((result.data as { place?: string })?.place, "plaza");
 });
@@ -342,4 +358,151 @@ test("plan state survives reconnect", () => {
   world.disconnect("ana");
   world.reconnect("ana");
   assert.equal(world.getPlansForMember("ana").some((plan) => plan.with === "ben" && plan.slot === "evening"), true);
+});
+
+test("malformed envelope does not crash handle", () => {
+  const { world } = createTestWorld();
+  const result = world.handle("ana", { seq: 1, actionId: "bad", intention: null } as any);
+  assert.equal(result.result.ok, false);
+  assert.equal(result.fresh, false);
+});
+
+test("forged direction is refused", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  const result = world.handle("ana", {
+    seq: 1,
+    actionId: "bad-direction",
+    intention: { kind: "move", direction: "sideways" } as any
+  });
+  assert.equal(result.result.ok, false);
+});
+
+test("orbit pairs are scoped to the receiving member", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  world.join("observer");
+  world.orbitInvite("ana", "ben");
+  world.orbitAccept("ben", "ana");
+  world.orbitInvite("ben", "observer");
+  world.orbitAccept("observer", "ben");
+  const snapshot = world.getSnapshot("cafe-corner", "ana");
+  assert.equal(snapshot.orbitPairs.some((pair) => pair.includes("ana") && pair.includes("ben")), true);
+  assert.equal(snapshot.orbitPairs.some((pair) => pair.includes("ben") && pair.includes("observer")), false);
+});
+
+test("seat tile is not walkable", () => {
+  const map = createCafeMap();
+  assert.equal(isWalkable(map, { x: 1, y: 1 }), false);
+});
+
+test("walking releases a held seat", () => {
+  let now = 1000;
+  const { world, store } = createTestWorld(() => now);
+  world.join("ana");
+  store.setPosition("ana", { x: 0, y: 1 });
+  assert.equal(world.claimSeat("ana", "t1-s1").ok, true);
+  store.setPosition("ana", { x: 0, y: 2 });
+  now = 1200;
+  assert.equal(world.walk("ana", { x: 2, y: 2 }, undefined, now).ok, true);
+  assert.equal(store.getMemberSeat("ana"), undefined);
+  assert.equal(store.getSeat("t1-s1")?.occupant, null);
+});
+
+test("first move after join respects cooldown", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  const result = world.move("ana", "down", undefined, 0);
+  assert.equal(result.ok, false);
+});
+
+test("action ids are scoped to the member", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ana", { x: 0, y: 1 });
+  store.setPosition("ben", { x: 3, y: 1 });
+  const anaResult = world.handle("ana", {
+    seq: 1,
+    actionId: "same-id",
+    intention: { kind: "claimSeat", seatId: "t1-s1" }
+  });
+  const benResult = world.handle("ben", {
+    seq: 1,
+    actionId: "same-id",
+    intention: { kind: "claimSeat", seatId: "t1-s1" }
+  });
+  assert.equal(anaResult.result.ok, true);
+  assert.equal(benResult.result.ok, false);
+});
+
+test("cached action replay is not fresh", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 0, y: 1 });
+  const first = world.handle("ana", {
+    seq: 1,
+    actionId: "claim-1",
+    intention: { kind: "claimSeat", seatId: "t1-s1" }
+  });
+  const duplicate = world.handle("ana", {
+    seq: 2,
+    actionId: "claim-1",
+    intention: { kind: "claimSeat", seatId: "t1-s1" }
+  });
+  assert.equal(first.fresh, true);
+  assert.equal(duplicate.fresh, false);
+});
+
+test("table chat result carries cleaned text", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 0, y: 1 });
+  assert.equal(world.claimSeat("ana", "t1-s1").ok, true);
+  const result = world.tableChat("ana", "  hello table  ");
+  assert.equal(result.ok, true);
+  assert.equal((result.data as { text?: string })?.text, "hello table");
+});
+
+test("awards and drink status are hidden from other members", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ana", { x: 0, y: 1 });
+  store.setPosition("ben", { x: 3, y: 1 });
+  assert.equal(world.claimSeat("ana", "t1-s1").ok, true);
+  assert.equal(world.claimSeat("ben", "t1-s2").ok, true);
+  assert.equal(world.orderDrink("ana").ok, true);
+  const snapshot = world.getSnapshot("cafe-corner", "ben");
+  const ana = snapshot.members.find((member) => member.id === "ana");
+  assert.equal(ana?.drink, undefined);
+  assert.deepEqual(ana?.awards, []);
+});
+
+
+test("rate limiter allows 20 messages then refuses", () => {
+  const state = { messageCount: 0, windowStart: 1000, violations: 0 };
+  for (let i = 0; i < 20; i += 1) {
+    assert.equal(allowMessage(state, 1000).allowed, true);
+  }
+  const refused = allowMessage(state, 1000);
+  assert.equal(refused.allowed, false);
+  assert.equal(refused.disconnect, false);
+});
+
+test("rate limiter disconnects after three violations", () => {
+  const state = { messageCount: 0, windowStart: 1000, violations: 0 };
+  for (let i = 0; i < 20; i += 1) {
+    allowMessage(state, 1000);
+  }
+  allowMessage(state, 1000);
+  allowMessage(state, 1000);
+  const third = allowMessage(state, 1000);
+  assert.equal(third.disconnect, true);
+});
+
+test("oversized messages are rejected", () => {
+  assert.equal(isAllowedSize("a".repeat(16384)), true);
+  assert.equal(isAllowedSize("a".repeat(16385)), false);
 });

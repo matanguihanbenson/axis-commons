@@ -30,9 +30,9 @@ if (!canvas) {
   throw new Error("Missing canvas.");
 }
 
-// Local-only test identity picker. Remove this path from any hosted build.
+// Local-only test identity picker. Ignored in production builds.
 const params = new URLSearchParams(window.location.search);
-const memberId = params.get("member") ?? "ana";
+const memberId = import.meta.env.PROD ? "ana" : (params.get("member") ?? "ana");
 
 const statusEl = document.querySelector<HTMLElement>("#status")!;
 const identityEl = document.querySelector<HTMLElement>("#identity")!;

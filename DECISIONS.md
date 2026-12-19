@@ -503,3 +503,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: web/index.html, web/src/main.ts
+
+### D-041
+- Date: 19 December 2026
+- Area: Security
+- Context: Security audit 1 (b1b8097) listed 14 findings on the Phase 0 build; rules.md section 25 requires the refusal lines and limits used.
+- Decision: Fix all 14 findings or explain why they do not apply: WebSocket rate limiting (20 messages per request, disconnect repeat offenders), malformed envelope and size validation, scoped Orbit pairs, non-walkable seat tiles, seat release on move/walk, first-move cooldown, member-scoped action IDs with fresh replay flag, collision and visibility helpers, cleaned chat text, production guard for the local identity picker, and no presence for unjoined sockets. Keep the refusal lines exactly as rules.md section 25 states. Finding 10 is not applicable to the single-process in-memory store and is deferred to the Durable Object implementation.
+- Alternatives considered: Fixing only the three High findings.
+- Why: Closes the audit batch and keeps the 41 tests and 6 playtest checks passing.
+- Evidence: "Fix all 14 findings" (agents/reports/security-audit-1.md)
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/server.ts, src/world/world.ts, src/world/map.ts, src/world/validation.ts, src/world/rateLimit.ts, web/src/main.ts, tests/core.test.ts

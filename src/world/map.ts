@@ -51,6 +51,7 @@ export function createCafeMap(): TileMap {
   const seatMap = new Map<string, SeatSpec>();
   for (const seat of seats) {
     seatMap.set(seat.id, seat);
+    walkable.delete(`${seat.position.x},${seat.position.y}`);
   }
 
   const tables = new Map<string, TableSpec>([

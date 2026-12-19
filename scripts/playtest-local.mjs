@@ -94,7 +94,7 @@ function moveClient(client, path) {
   return path.reduce(async (previous, direction) => {
     await previous;
     await client.request({ kind: "move", direction });
-    await sleep(120);
+    await sleep(200);
   }, Promise.resolve());
 }
 
@@ -132,8 +132,8 @@ try {
   );
 
   // 2. Click the same chair simultaneously.
-  await moveClient(ana, ["down", "right"]);
-  await moveClient(ben, ["down", "right"]);
+  await moveClient(ana, ["down"]);
+  await moveClient(ben, ["right"]);
   await sleep(100);
   const [firstResult, secondResult] = await Promise.all([
     ana.request({ kind: "claimSeat", seatId: "t1-s1" }),
@@ -156,10 +156,9 @@ try {
   // 3. Sit together, order and exchange a sentence.
   // Ensure ana and ben are seated at the same table.
   // Ana moves to t1-s2; ben takes the freed t1-s1.
-  await moveClient(ana, ["right", "right", "right"]);
+  await moveClient(ana, ["down", "right", "right", "right", "up"]);
   await ana.request({ kind: "claimSeat", seatId: "t1-s2" });
   await sleep(200);
-  await moveClient(ben, ["right"]);
   await ben.request({ kind: "claimSeat", seatId: "t1-s1" });
   await sleep(200);
   await sleep(200);
@@ -227,29 +226,29 @@ try {
 
   // 6. Disconnect during coffee.
   // Ana occupies a seat, disconnects, reclaims within hold, then expires and Ben takes it.
-  await moveClient(ana3, ["down", "down", "down", "down", "right", "right", "right", "right", "up", "up", "up"]);
+  await moveClient(ana3, ["down", "down", "right", "right", "right", "up"]);
   await ana3.request({ kind: "claimSeat", seatId: "t1-s2" });
   await sleep(100);
   ana3.close();
-  await sleep(50);
+  await sleep(200);
   const ana4 = new Client("ana");
   await ana4.open();
   const j4 = await ana4.join();
-  await sleep(50);
-  await moveClient(ana4, ["down", "down", "down", "down", "right", "right", "right", "right", "up", "up", "up"]);
+  await sleep(200);
+  await moveClient(ana4, ["down", "down", "right", "right", "right", "up"]);
   const reclaim = await ana4.request({ kind: "claimSeat", seatId: "t1-s2" });
   // Expire the hold.
   await sleep(150);
   ana4.close();
-  await sleep(50);
-  await moveClient(ben, ["right", "right"]);
+  await sleep(200);
+  await moveClient(ben, ["right", "right", "right"]);
   const benClaim = await ben.request({ kind: "claimSeat", seatId: "t1-s2" });
-  await sleep(50);
+  await sleep(200);
   const ana5 = new Client("ana");
   await ana5.open();
   await ana5.join();
-  await sleep(50);
-  await moveClient(ana5, ["down", "down", "down", "down", "right", "right", "right", "right", "up", "up", "up"]);
+  await sleep(200);
+  await moveClient(ana5, ["down", "down", "right", "right", "right", "up"]);
   const anaDisplace = await ana5.request({ kind: "claimSeat", seatId: "t1-s2" });
   record(
     "Disconnect during coffee",

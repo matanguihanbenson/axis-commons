@@ -128,3 +128,19 @@ The local build has server-side movement, seating, awards, place separation and 
 1. Add WebSocket rate limiting and flood protection, including the every-20-messages rule and disconnecting repeat offenders (finding 1).
 2. Validate and size-limit WebSocket input so malformed messages cannot crash or exhaust the server (findings 2 and 4).
 3. Stop broadcasting all Orbit pairs; scope presence and Orbit data to the receiving member (finding 3).
+## Resolved
+
+1. Fixed: WebSocket rate limiting per connection (20 messages per 1 second window count as one request; refusal "Too many requests. Try again in a moment."; disconnect after 3 violations). Test: `rate limiter allows 20 messages then refuses`, `rate limiter disconnects after three violations`.
+2. Fixed: Envelope shape, intention kind, direction, destination, member id and other fields validated before handling; malformed JSON/shape returns "That request is not allowed." Test: `malformed envelope does not crash handle`, `forged direction is refused`.
+3. Fixed: Orbit pairs scoped to the receiving member in `getSnapshot`. Test: `orbit pairs are scoped to the receiving member`.
+4. Fixed: WebSocket `maxPayload` set to 16384 bytes and oversized input rejected with the refusal line. Test: `oversized messages are rejected`.
+5. Fixed: Seat tiles marked non-walkable in `createCafeMap`. Test: `seat tile is not walkable`.
+6. Fixed: Accepted move and walk release any held seat. Test: `leaving a seat frees it`, `walking releases a held seat`.
+7. Fixed: `lastMoveAt` set at join so the first move respects cooldown. Test: `first move after join respects cooldown`.
+8. Fixed: Action IDs scoped by member (`memberId:actionId`). Test: `action ids are scoped to the member`.
+9. Fixed: Cached action results marked `fresh: false`; chat and presence broadcast only for fresh accepted actions. Test: `cached action replay is not fresh`.
+10. Explained: Not applicable to the single-process in-memory store; seat claim is synchronous and single-threaded. Transactional unique constraints are deferred to the Durable Object implementation in Phase 1.
+11. Fixed: Table chat broadcast uses cleaned text from the server result. Test: `table chat result carries cleaned text`.
+12. Fixed: Awards and drink status hidden from other members in the snapshot. Test: `awards and drink status are hidden from other members`.
+13. Fixed: Unjoined sockets receive an empty presence snapshot. No test added beyond server behavior; covered by the unjoined-socket path.
+14. Fixed: Local identity picker ignored in production builds (`import.meta.env.PROD`). Test: build passes with the guard.

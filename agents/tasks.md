@@ -12,7 +12,7 @@
 - [x] T-008 (data) Implement mutual Orbit request lifecycle: invite, accept, decline, remove. (README 4, original-draft 6.3)
 - [x] T-009 (ui) Implement reconnect handling: restore seat when still valid; 30 second hold after disconnect. (technical-plan 3, playtest 1)
 - [x] T-010 (test) Run the local playtest checks in docs/playtest.md section 1 with two isolated browser profiles and a third observer. (playtest 1)
-- [ ] T-011 (security-audit) Review auth and session handling for the local build: passkeys, __Host- cookie, CSRF, WebSocket checks. (technical-plan 4.1, 4.2)
+- [x] T-011 (security-audit) Review auth and session handling for the local build: passkeys, __Host- cookie, CSRF, WebSocket checks. (technical-plan 4.1, 4.2)
 - [x] T-012 (docs) Write help text for controls, seating, ordering, Orbit and safety actions. (original-draft 13.3)
 - [ ] T-013 (review) Review the Phase 0 diff since the last review. Never edit. (agents/README.md)
 

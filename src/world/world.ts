@@ -127,10 +127,24 @@ export class World {
   handle(
     memberId: string | null,
     envelope: ClientEnvelope
-  ): { memberId: string | null; result: ServerResult } {
-    const duplicate = this.store.getActionResult(envelope.actionId);
+  ): { memberId: string | null; result: ServerResult; fresh: boolean } {
+    if (
+      !envelope ||
+      typeof envelope !== "object" ||
+      typeof envelope.seq !== "number" ||
+      !Number.isFinite(envelope.seq) ||
+      typeof envelope.actionId !== "string" ||
+      !envelope.intention ||
+      typeof envelope.intention !== "object" ||
+      typeof (envelope.intention as { kind?: unknown }).kind !== "string"
+    ) {
+      return { memberId, result: fail("That request is not allowed."), fresh: false };
+    }
+
+    const actionKey = `${memberId ?? "anonymous"}:${envelope.actionId}`;
+    const duplicate = this.store.getActionResult(actionKey);
     if (duplicate) {
-      return { memberId, result: duplicate };
+      return { memberId, result: duplicate, fresh: false };
     }
 
     if (
@@ -141,8 +155,8 @@ export class World {
       const lastSeq = this.store.getLastSeq(memberId);
       if (lastSeq !== undefined && envelope.seq <= lastSeq) {
         const result = fail("That request is out of order.");
-        this.store.setActionResult(envelope.actionId, result);
-        return { memberId, result };
+        this.store.setActionResult(actionKey, result);
+        return { memberId, result, fresh: true };
       }
     }
 
@@ -320,11 +334,14 @@ export class World {
     if (result.ok && activeMember !== null) {
       this.store.setLastSeq(activeMember, envelope.seq);
     }
-    this.store.setActionResult(envelope.actionId, result);
-    return { memberId: activeMember, result };
+    this.store.setActionResult(actionKey, result);
+    return { memberId: activeMember, result, fresh: true };
   }
 
   join(memberId: string): ServerResult {
+    if (typeof memberId !== "string" || memberId.length === 0) {
+      return fail("That request is not allowed.");
+    }
     const member = this.store.getMember(memberId);
     if (!member) {
       return fail("Unknown member.");
@@ -342,6 +359,7 @@ export class World {
       }
     }
     this.connected.add(memberId);
+    this.lastMoveAt.set(memberId, this.now());
     const map = this.maps.get(this.defaultPlaceId)!;
     return ok({
       memberId,
@@ -375,7 +393,13 @@ export class World {
     if (!position) {
       return fail("Join first.");
     }
-    const delta = directionDelta(direction);
+    const allowedDirections = [
+      "up", "down", "left", "right", "up-left", "up-right", "down-left", "down-right"
+    ];
+    if (!allowedDirections.includes(direction as string)) {
+      return fail("That move is not allowed.");
+    }
+    const delta = directionDelta(direction as Direction);
     const next = { x: position.x + delta.x, y: position.y + delta.y };
 
     const occupied = new Set<string>();
@@ -404,14 +428,12 @@ export class World {
       return fail(validation.message ?? "That move is not allowed.");
     }
 
+    const seatBeforeMove = this.store.getMemberSeat(memberId);
+    if (seatBeforeMove !== undefined) {
+      this.releaseSeat(memberId);
+    }
     const exit = getExit(map, next);
     if (exit) {
-      if (placeId === "cafe-corner") {
-        const seatId = this.store.getMemberSeat(memberId);
-        if (seatId !== undefined) {
-          this.releaseSeat(memberId);
-        }
-      }
       this.memberPlace.set(memberId, exit.to);
       this.store.setPosition(memberId, exit.toTile);
       this.lastMoveAt.set(memberId, now);
@@ -467,6 +489,16 @@ export class World {
     if (!position) {
       return fail("Join first.");
     }
+    if (
+      !destination ||
+      typeof destination !== "object" ||
+      typeof (destination as Point).x !== "number" ||
+      typeof (destination as Point).y !== "number" ||
+      !Number.isFinite((destination as Point).x) ||
+      !Number.isFinite((destination as Point).y)
+    ) {
+      return fail("That move is not allowed.");
+    }
 
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
@@ -493,18 +525,16 @@ export class World {
       return fail("That move is not allowed.");
     }
 
+    const seatBeforeWalk = this.store.getMemberSeat(memberId);
+    if (seatBeforeWalk !== undefined) {
+      this.releaseSeat(memberId);
+    }
     const finalPosition = steps === 0 ? position : path[steps - 1];
     const exit = steps > 0 ? getExit(map, finalPosition) : undefined;
     let finalPlace = placeId;
     let finalMap = map;
     let finalPos = finalPosition;
     if (exit) {
-      if (placeId === "cafe-corner") {
-        const seatId = this.store.getMemberSeat(memberId);
-        if (seatId !== undefined) {
-          this.releaseSeat(memberId);
-        }
-      }
       finalPlace = exit.to;
       finalMap = this.maps.get(exit.to)!;
       finalPos = exit.toTile;
@@ -605,6 +635,9 @@ export class World {
   }
 
   proposePlan(from: string, to: string, slot: string): ServerResult {
+    if (typeof to !== "string" || typeof slot !== "string") {
+      return fail("That request is not allowed.");
+    }
     if (from === to) {
       return fail("You can only plan with an Orbit member you just sat with.");
     }
@@ -637,6 +670,9 @@ export class World {
   }
 
   acceptPlan(accepter: string, proposer: string): ServerResult {
+    if (typeof proposer !== "string") {
+      return fail("That request is not allowed.");
+    }
     const key = this.pairKey(accepter, proposer);
     const request = this.meetingRequests.get(key);
     if (!request || request.from !== proposer || request.to !== accepter) {
@@ -653,6 +689,9 @@ export class World {
   }
 
   declinePlan(decliner: string, proposer: string): ServerResult {
+    if (typeof proposer !== "string") {
+      return fail("That request is not allowed.");
+    }
     const key = this.pairKey(decliner, proposer);
     const request = this.meetingRequests.get(key);
     if (!request || request.from !== proposer || request.to !== decliner) {
@@ -663,6 +702,9 @@ export class World {
   }
 
   cancelPlan(member: string, other: string): ServerResult {
+    if (typeof other !== "string") {
+      return fail("That request is not allowed.");
+    }
     const key = this.pairKey(member, other);
     if (!this.meetingPlans.has(key)) {
       return fail("No plan to cancel.");
@@ -703,6 +745,13 @@ export class World {
     }
 
     if (manhattan(position, seat.position) > 1) {
+      return fail("That seat is no longer available.");
+    }
+
+    const alreadySeatedElsewhere = this.store
+      .listSeats()
+      .some((seat) => seat.occupant === memberId && seat.id !== seatId);
+    if (alreadySeatedElsewhere) {
       return fail("That seat is no longer available.");
     }
 
@@ -842,6 +891,9 @@ export class World {
   }
 
   tableChat(memberId: string, text: string): ServerResult {
+    if (typeof text !== "string") {
+      return fail("That request is not allowed.");
+    }
     if (this.currentPlaceId(memberId) !== "cafe-corner") {
       return fail("That is not available here.");
     }
@@ -866,7 +918,7 @@ export class World {
       audience: `Table ${seat.tableId} participants`,
       createdAt: this.now()
     });
-    return ok({ tableId: seat.tableId });
+    return ok({ tableId: seat.tableId, text: cleanText });
   }
 
   getVisibleChat(memberId: string): ReturnType<WorldStore["getTableMessages"]> {
@@ -882,6 +934,9 @@ export class World {
   }
 
   orbitInvite(from: string, to: string): ServerResult {
+    if (typeof to !== "string") {
+      return fail("That request is not allowed.");
+    }
     if (from === to) {
       return fail("Cannot invite yourself.");
     }
@@ -906,6 +961,9 @@ export class World {
   }
 
   orbitAccept(accepter: string, requester: string): ServerResult {
+    if (typeof requester !== "string") {
+      return fail("That request is not allowed.");
+    }
     const request = this.store
       .getOrbitRequests()
       .find((item) => item.from === requester && item.to === accepter);
@@ -918,6 +976,9 @@ export class World {
   }
 
   orbitDecline(decliner: string, requester: string): ServerResult {
+    if (typeof requester !== "string") {
+      return fail("That request is not allowed.");
+    }
     const request = this.store
       .getOrbitRequests()
       .find((item) => item.from === requester && item.to === decliner);
@@ -929,11 +990,17 @@ export class World {
   }
 
   orbitRemove(member: string, other: string): ServerResult {
+    if (typeof other !== "string") {
+      return fail("That request is not allowed.");
+    }
     this.store.removeOrbitPair(member, other);
     return ok({ status: "removed" });
   }
 
   reconnect(memberId: string): ServerResult {
+    if (typeof memberId !== "string" || memberId.length === 0) {
+      return fail("That request is not allowed.");
+    }
     const member = this.store.getMember(memberId);
     if (!member) {
       return fail("Unknown member.");
@@ -965,7 +1032,7 @@ export class World {
     return this.currentPlaceId(memberId);
   }
 
-  getSnapshot(placeId?: string): {
+  getSnapshot(placeId?: string, forMemberId?: string): {
     place: string;
     revision: string;
     members: Array<{
@@ -1012,14 +1079,17 @@ export class World {
             avatar: this.store.getAvatar(member.id),
             position: this.store.getPosition(member.id),
             seatId: this.store.getMemberSeat(member.id),
-            drink: this.store.getDrink(member.id),
-            awards: this.store.listAwards(member.id),
+            drink: member.id === forMemberId ? this.store.getDrink(member.id) : undefined,
+            awards: member.id === forMemberId ? this.store.listAwards(member.id) : [],
             path,
             pathStartedAt,
             stepMs
           };
         }),
-      orbitPairs: this.store.getOrbitPairs()
+      orbitPairs:
+        forMemberId === undefined
+          ? []
+          : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId))
     };
   }
 

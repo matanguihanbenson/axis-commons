@@ -1,6 +1,8 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { createTestWorld } from "./world/factory.js";
 import type { ClientEnvelope, Intention } from "./protocol.js";
+import { isDirection, isPoint } from "./world/validation.js";
+import { allowMessage } from "./world/rateLimit.js";
 
 const port = Number(process.env.PORT ?? 8080);
 const host = "127.0.0.1";
@@ -11,56 +13,171 @@ const { world } = createTestWorld(
 
 interface ClientState {
   memberId: string | null;
+  messageCount: number;
+  windowStart: number;
+  violations: number;
 }
 
 const clients = new Map<WebSocket, ClientState>();
 
-const wss = new WebSocketServer({ host, port });
+const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
+
+const ALLOWED_INTENTIONS = new Set([
+  "join",
+  "move",
+  "walk",
+  "setAvatar",
+  "planMeeting",
+  "acceptPlan",
+  "declinePlan",
+  "cancelPlan",
+  "stop",
+  "wave",
+  "claimSeat",
+  "releaseSeat",
+  "orderDrink",
+  "chooseCheers",
+  "tableChat",
+  "orbitInvite",
+  "orbitAccept",
+  "orbitDecline",
+  "orbitRemove",
+  "reconnect"
+]);
+
+function isEnvelope(value: unknown): value is ClientEnvelope {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const envelope = value as Record<string, unknown>;
+  if (typeof envelope.seq !== "number" || !Number.isFinite(envelope.seq)) {
+    return false;
+  }
+  if (typeof envelope.actionId !== "string") {
+    return false;
+  }
+  if (!envelope.intention || typeof envelope.intention !== "object") {
+    return false;
+  }
+  const intention = envelope.intention as Record<string, unknown>;
+  if (typeof intention.kind !== "string" || !ALLOWED_INTENTIONS.has(intention.kind)) {
+    return false;
+  }
+  switch (intention.kind) {
+    case "join":
+    case "reconnect":
+    case "orbitInvite":
+    case "orbitAccept":
+    case "orbitDecline":
+    case "orbitRemove":
+    case "planMeeting":
+    case "acceptPlan":
+    case "declinePlan":
+    case "cancelPlan":
+      return typeof intention.memberId === "string";
+    case "move":
+      if (!isDirection(intention.direction)) {
+        return false;
+      }
+      return intention.mapRevision === undefined || typeof intention.mapRevision === "string";
+    case "walk":
+      if (!isPoint(intention.destination)) {
+        return false;
+      }
+      return intention.mapRevision === undefined || typeof intention.mapRevision === "string";
+    case "setAvatar":
+      return typeof intention.avatar === "string";
+    case "tableChat":
+      return typeof intention.text === "string";
+    case "claimSeat":
+      return typeof intention.seatId === "string";
+    default:
+      return true;
+  }
+}
 
 function broadcastPresence(): void {
   for (const [socket, state] of clients.entries()) {
     if (socket.readyState !== WebSocket.OPEN) {
       continue;
     }
-    const placeId = state.memberId ? world.getPlace(state.memberId) : undefined;
-    const snapshot = world.getSnapshot(placeId);
-    const plans = state.memberId ? world.getPlansForMember(state.memberId) : [];
-    const planRequests = state.memberId ? world.getPlanRequestsForMember(state.memberId) : [];
+    if (state.memberId === null) {
+      socket.send(
+        JSON.stringify({
+          type: "presence",
+          place: null,
+          members: [],
+          orbitPairs: [],
+          plans: [],
+          planRequests: []
+        })
+      );
+      continue;
+    }
+    const placeId = world.getPlace(state.memberId);
+    const snapshot = world.getSnapshot(placeId, state.memberId);
+    const plans = world.getPlansForMember(state.memberId);
+    const planRequests = world.getPlanRequestsForMember(state.memberId);
     socket.send(JSON.stringify({ type: "presence", ...snapshot, plans, planRequests }));
   }
 }
 
 wss.on("connection", (socket) => {
-  clients.set(socket, { memberId: null });
+  clients.set(socket, {
+    memberId: null,
+    messageCount: 0,
+    windowStart: Date.now(),
+    violations: 0
+  });
 
   socket.on("message", (raw) => {
-    let envelope: ClientEnvelope;
-    try {
-      envelope = JSON.parse(String(raw)) as ClientEnvelope;
-    } catch {
-      socket.send(JSON.stringify({ ok: false, message: "Invalid JSON." }));
+    const state = clients.get(socket)!;
+    const now = Date.now();
+    const decision = allowMessage(state, now);
+    if (!decision.allowed) {
+      socket.send(JSON.stringify({ ok: false, message: "Too many requests. Try again in a moment." }));
+      if (decision.disconnect) {
+        socket.close();
+      }
       return;
     }
 
-    const state = clients.get(socket)!;
+    const text = String(raw);
+    if (text.length > 16384) {
+      socket.send(JSON.stringify({ ok: false, message: "Too many requests. Try again in a moment." }));
+      socket.close();
+      return;
+    }
+
+    let envelope: ClientEnvelope;
+    try {
+      envelope = JSON.parse(text) as ClientEnvelope;
+    } catch {
+      socket.send(JSON.stringify({ ok: false, message: "That request is not allowed." }));
+      return;
+    }
+
+    if (!isEnvelope(envelope)) {
+      socket.send(JSON.stringify({ ok: false, message: "That request is not allowed." }));
+      return;
+    }
+
     const handled = world.handle(state.memberId, envelope);
     state.memberId = handled.memberId;
     socket.send(JSON.stringify(handled.result));
 
-    if (handled.result.ok) {
+    if (handled.result.ok && handled.fresh) {
       const intention = envelope.intention as Intention;
       if (intention.kind === "tableChat" && typeof handled.result.data === "object" && handled.result.data !== null) {
-        const data = handled.result.data as { tableId?: string };
+        const data = handled.result.data as { tableId?: string; text?: string };
         const tableId = data.tableId;
         if (tableId) {
-          const message = world.getSnapshot().members
-            .find((member) => member.id === state.memberId);
-          const text = intention.kind === "tableChat" ? intention.text : "";
+          const cleanedText = typeof data.text === "string" ? data.text : intention.text;
           const chatPayload = JSON.stringify({
             type: "chat",
             tableId,
             memberId: state.memberId,
-            text,
+            text: cleanedText,
             audience: `Table ${tableId} participants`
           });
           for (const [client, clientState] of clients.entries()) {
