@@ -2,13 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Axis Commons local proof</title>
   </head>
   <body>
     <div id="app">
       <canvas id="world" aria-label="Axis Commons cafe map"></canvas>
-      <aside>
+      <button id="menuButton" class="hud-button hud-menu" type="button" aria-label="Open controls" aria-expanded="false" aria-controls="panel">Menu</button>
+      <button id="fullscreenButton" class="hud-button hud-fullscreen" type="button" aria-label="Toggle full screen">Full screen</button>
+      <div id="joystick" class="joystick" aria-hidden="true">
+        <div class="joystick-base">
+          <div class="joystick-knob"></div>
+        </div>
+      </div>
+      <aside id="panel" class="drawer" hidden>
+        <button id="closePanel" class="drawer-close" type="button" aria-label="Close controls">Close</button>
         <h1>Axis Commons</h1>
         <p id="status">Connecting...</p>
         <p id="identity"></p>

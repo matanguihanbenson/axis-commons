@@ -515,3 +515,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: src/server.ts, src/world/world.ts, src/world/map.ts, src/world/validation.ts, src/world/rateLimit.ts, web/src/main.ts, tests/core.test.ts
+
+### D-042
+- Date: 19 December 2026
+- Area: UI
+- Context: The browser shell put the control panel beside the game and did not fit phones.
+- Decision: Make the Pixi canvas fill the viewport, hide the control panel behind a Menu button that opens it as a drawer, add a Full screen toggle using the real Fullscreen API with a graceful fallback, and show a virtual joystick on coarse-pointer devices in the bottom-left safe area. Keep all controls and information in the drawer, with 44px targets.
+- Alternatives considered: Keeping a side panel on desktop and a separate mobile page.
+- Why: Keeps the game as the whole screen while all actions stay reachable on phones.
+- Evidence: "hide the dev panel behind a button", "make the game view fullscreen", "on mobile add a virtual joystick", "make all actions reachable on phones" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/index.html, web/src/style.css, web/src/main.ts, docs/help-local.md

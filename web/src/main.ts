@@ -741,6 +741,163 @@ document.querySelector("#orbitRemove")?.addEventListener("click", () => {
   send({ kind: "orbitRemove", memberId: orbitTarget.value });
 });
 
+const menuButton = document.querySelector<HTMLButtonElement>("#menuButton");
+const closePanelButton = document.querySelector<HTMLButtonElement>("#closePanel");
+const panel = document.querySelector<HTMLElement>("#panel");
+const fullscreenButton = document.querySelector<HTMLButtonElement>("#fullscreenButton");
+const joystick = document.querySelector<HTMLElement>("#joystick");
+const joystickBase = joystick?.querySelector<HTMLElement>(".joystick-base") ?? null;
+const joystickKnob = joystick?.querySelector<HTMLElement>(".joystick-knob") ?? null;
+
+function openPanel(): void {
+  if (!panel || !menuButton) {
+    return;
+  }
+  panel.hidden = false;
+  menuButton.setAttribute("aria-expanded", "true");
+}
+
+function closePanel(): void {
+  if (!panel || !menuButton) {
+    return;
+  }
+  panel.hidden = true;
+  menuButton.setAttribute("aria-expanded", "false");
+}
+
+menuButton?.addEventListener("click", openPanel);
+closePanelButton?.addEventListener("click", closePanel);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closePanel();
+  }
+});
+
+if (fullscreenButton) {
+  const canFullscreen = Boolean(document.documentElement.requestFullscreen || (document.documentElement as any).webkitRequestFullscreen);
+  if (!canFullscreen) {
+    fullscreenButton.hidden = true;
+  } else {
+    fullscreenButton.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        } else if ((document.documentElement as any).webkitRequestFullscreen) {
+          (document.documentElement as any).webkitRequestFullscreen();
+        }
+      } catch {
+        // Full screen is optional. Ignore unsupported or blocked requests.
+      }
+    });
+    const updateFullscreenLabel = (): void => {
+      const active = Boolean(document.fullscreenElement);
+      fullscreenButton.textContent = active ? "Exit full screen" : "Full screen";
+      fullscreenButton.setAttribute("aria-pressed", String(active));
+    };
+    document.addEventListener("fullscreenchange", updateFullscreenLabel);
+    updateFullscreenLabel();
+  }
+}
+
+let joystickPointerId: number | null = null;
+let joystickDirection: string | null = null;
+let joystickTimer: number | null = null;
+
+function vectorToDirection(dx: number, dy: number): string | null {
+  if (Math.hypot(dx, dy) < 8) {
+    return null;
+  }
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const horizontalOnly = ax > ay * 2.414;
+  const verticalOnly = ay > ax * 2.414;
+  const horizontal = dx >= 0 ? "right" : "left";
+  const vertical = dy >= 0 ? "down" : "up";
+  if (horizontalOnly) {
+    return horizontal;
+  }
+  if (verticalOnly) {
+    return vertical;
+  }
+  return `${vertical}-${horizontal}`;
+}
+
+function stopJoystick(): void {
+  if (joystickTimer !== null) {
+    window.clearInterval(joystickTimer);
+    joystickTimer = null;
+  }
+  if (joystickKnob) {
+    joystickKnob.style.transform = "translate(0px, 0px)";
+  }
+  if (joystickDirection !== null) {
+    joystickDirection = null;
+    send({ kind: "stop" });
+  }
+  joystickPointerId = null;
+}
+
+function updateJoystick(event: PointerEvent): void {
+  if (!joystickBase || !joystickKnob) {
+    return;
+  }
+  const rect = joystickBase.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  let dx = event.clientX - centerX;
+  let dy = event.clientY - centerY;
+  const radius = rect.width / 2 - joystickKnob.offsetWidth / 2;
+  const distance = Math.hypot(dx, dy);
+  if (distance > radius && distance > 0) {
+    dx = (dx / distance) * radius;
+    dy = (dy / distance) * radius;
+  }
+  joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  const nextDirection = vectorToDirection(dx, dy);
+  if (nextDirection !== joystickDirection) {
+    joystickDirection = nextDirection;
+    if (nextDirection) {
+      move(nextDirection);
+      if (joystickTimer === null) {
+        joystickTimer = window.setInterval(() => {
+          if (joystickDirection) {
+            move(joystickDirection);
+          }
+        }, 150);
+      }
+    } else {
+      send({ kind: "stop" });
+      if (joystickTimer !== null) {
+        window.clearInterval(joystickTimer);
+        joystickTimer = null;
+      }
+    }
+  }
+}
+
+if (joystickBase) {
+  joystickBase.addEventListener("pointerdown", (event) => {
+    joystickPointerId = event.pointerId;
+    joystickBase.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+  });
+  joystickBase.addEventListener("pointermove", (event) => {
+    if (joystickPointerId === event.pointerId) {
+      updateJoystick(event);
+    }
+  });
+  const endPointer = (event: PointerEvent): void => {
+    if (joystickPointerId === event.pointerId) {
+      stopJoystick();
+    }
+  };
+  joystickBase.addEventListener("pointerup", endPointer);
+  joystickBase.addEventListener("pointercancel", endPointer);
+}
+
+
 async function start(): Promise<void> {
   app = new PIXI.Application();
   await app.init({
