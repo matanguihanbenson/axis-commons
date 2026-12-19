@@ -14,4 +14,6 @@ Wave: use the wave control to send a short greeting to nearby people. A person a
 
 Orbit: use the invite control to invite another person. They can accept or decline. Accepting creates one mutual relationship for both. A declined request disappears and sends no rejection notice.
 
+Plans: after two mutual Orbit members share a table, use Same time tomorrow? to propose a morning, afternoon or evening slot. The partner can accept or decline. An accepted plan appears in the Plans area for both and can be cancelled by either side.
+
 Reconnect: if you disconnect and return within 30 seconds, you can reclaim your seat. After that, another person can take it and you cannot displace them. Earned stamps are restored on reconnect.

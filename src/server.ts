@@ -24,7 +24,9 @@ function broadcastPresence(): void {
     }
     const placeId = state.memberId ? world.getPlace(state.memberId) : undefined;
     const snapshot = world.getSnapshot(placeId);
-    socket.send(JSON.stringify({ type: "presence", ...snapshot }));
+    const plans = state.memberId ? world.getPlansForMember(state.memberId) : [];
+    const planRequests = state.memberId ? world.getPlanRequestsForMember(state.memberId) : [];
+    socket.send(JSON.stringify({ type: "presence", ...snapshot, plans, planRequests }));
   }
 }
 

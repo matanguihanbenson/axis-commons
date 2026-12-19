@@ -85,6 +85,10 @@ export function validateMove(
 export class World {
   private readonly lastMoveAt = new Map<string, number>();
   private readonly activePaths = new Map<string, { start: Point; waypoints: Point[]; startedAt: number; stepMs: number }>();
+  private readonly sharedTables = new Set<string>();
+  private readonly proposedThisVisit = new Set<string>();
+  private readonly meetingRequests = new Map<string, { from: string; to: string; slot: string }>();
+  private readonly meetingPlans = new Map<string, { id: string; members: [string, string]; slot: string }>();
   private readonly cheers = new Map<string, Set<string>>();
   private readonly connected = new Set<string>();
   private messageCounter = 0;
@@ -180,6 +184,38 @@ export class World {
           result = fail("Join first.");
         } else {
           result = this.stop(activeMember);
+        }
+        break;
+      }
+      case "planMeeting": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.proposePlan(activeMember, envelope.intention.memberId, envelope.intention.slot);
+        }
+        break;
+      }
+      case "acceptPlan": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.acceptPlan(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "declinePlan": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.declinePlan(activeMember, envelope.intention.memberId);
+        }
+        break;
+      }
+      case "cancelPlan": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.cancelPlan(activeMember, envelope.intention.memberId);
         }
         break;
       }
@@ -295,6 +331,16 @@ export class World {
     }
     this.memberPlace.set(memberId, this.defaultPlaceId);
     this.store.setPosition(memberId, { x: 0, y: 0 });
+    for (const key of [...this.proposedThisVisit]) {
+      if (key.includes(memberId)) {
+        this.proposedThisVisit.delete(key);
+      }
+    }
+    for (const key of [...this.sharedTables]) {
+      if (key.includes(memberId)) {
+        this.sharedTables.delete(key);
+      }
+    }
     this.connected.add(memberId);
     const map = this.maps.get(this.defaultPlaceId)!;
     return ok({
@@ -529,6 +575,102 @@ export class World {
     return ok({ avatar });
   }
 
+  private pairKey(a: string, b: string): string {
+    return [a, b].sort().join(" ");
+  }
+
+  private orbitMutual(a: string, b: string): boolean {
+    return this.store.hasOrbitPair(a, b);
+  }
+
+  getPlansForMember(memberId: string): Array<{ id: string; with: string; slot: string }> {
+    const result: Array<{ id: string; with: string; slot: string }> = [];
+    for (const [key, plan] of this.meetingPlans.entries()) {
+      if (plan.members.includes(memberId)) {
+        const other = plan.members[0] === memberId ? plan.members[1] : plan.members[0];
+        result.push({ id: plan.id, with: other, slot: plan.slot });
+      }
+    }
+    return result;
+  }
+
+  getPlanRequestsForMember(memberId: string): Array<{ from: string; to: string; slot: string }> {
+    const result: Array<{ from: string; to: string; slot: string }> = [];
+    for (const request of this.meetingRequests.values()) {
+      if (request.to === memberId || request.from === memberId) {
+        result.push({ ...request });
+      }
+    }
+    return result;
+  }
+
+  proposePlan(from: string, to: string, slot: string): ServerResult {
+    if (from === to) {
+      return fail("You can only plan with an Orbit member you just sat with.");
+    }
+    if (!this.store.getMember(to)) {
+      return fail("Unknown member.");
+    }
+    if (!this.orbitMutual(from, to)) {
+      return fail("You can only plan with an Orbit member you just sat with.");
+    }
+    const key = this.pairKey(from, to);
+    if (!this.sharedTables.has(key)) {
+      return fail("You can only plan with an Orbit member you just sat with.");
+    }
+    if (this.proposedThisVisit.has(key)) {
+      return fail("You already proposed a plan this visit.");
+    }
+    if (this.meetingRequests.has(key)) {
+      return fail("A plan request is already pending.");
+    }
+    if (this.meetingPlans.has(key)) {
+      return fail("You already have a plan with this member.");
+    }
+    const allowedSlots = ["morning", "afternoon", "evening"];
+    if (!allowedSlots.includes(slot)) {
+      return fail("That time slot is not available.");
+    }
+    this.meetingRequests.set(key, { from, to, slot });
+    this.proposedThisVisit.add(key);
+    return ok({ status: "proposed", slot });
+  }
+
+  acceptPlan(accepter: string, proposer: string): ServerResult {
+    const key = this.pairKey(accepter, proposer);
+    const request = this.meetingRequests.get(key);
+    if (!request || request.from !== proposer || request.to !== accepter) {
+      return fail("No pending plan request.");
+    }
+    this.meetingPlans.set(key, {
+      id: `plan-${this.messageCounter + 1}`,
+      members: [request.from, request.to],
+      slot: request.slot
+    });
+    this.messageCounter += 1;
+    this.meetingRequests.delete(key);
+    return ok({ status: "planned", slot: request.slot });
+  }
+
+  declinePlan(decliner: string, proposer: string): ServerResult {
+    const key = this.pairKey(decliner, proposer);
+    const request = this.meetingRequests.get(key);
+    if (!request || request.from !== proposer || request.to !== decliner) {
+      return fail("No pending plan request.");
+    }
+    this.meetingRequests.delete(key);
+    return ok({ status: "declined" });
+  }
+
+  cancelPlan(member: string, other: string): ServerResult {
+    const key = this.pairKey(member, other);
+    if (!this.meetingPlans.has(key)) {
+      return fail("No plan to cancel.");
+    }
+    this.meetingPlans.delete(key);
+    return ok({ status: "cancelled" });
+  }
+
   wave(memberId: string): ServerResult {
     if (!this.store.getPosition(memberId)) {
       return fail("Join first.");
@@ -581,6 +723,12 @@ export class World {
     seat.heldUntil = null;
     this.store.saveSeat(seat);
     this.store.setMemberSeat(memberId, seatId);
+
+    for (const otherSeat of this.store.listSeats()) {
+      if (otherSeat.tableId === seat.tableId && otherSeat.occupant && otherSeat.occupant !== memberId) {
+        this.sharedTables.add(this.pairKey(memberId, otherSeat.occupant));
+      }
+    }
 
     return ok({ seatId, tableId: seat.tableId });
   }

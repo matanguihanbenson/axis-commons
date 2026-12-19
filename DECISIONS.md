@@ -479,3 +479,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: src/world/world.ts, src/server.ts
+
+### D-039
+- Date: 19 December 2026
+- Area: Meeting plan
+- Context: D-013 requires a "Same time tomorrow?" flow between mutual Orbit members who just shared a table.
+- Decision: Add propose, accept, decline and cancel messages. Require a mutual Orbit pair and a shared table in the current visit. Allow one pending request and one proposal per pair per visit. Store one plan per pair with a fixed morning, afternoon or evening slot. Refuse fakes with plain lines.
+- Alternatives considered: Free-text planning or notifications outside the app.
+- Why: Keeps planning simple, consensual and local to the app.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/world.ts, src/protocol.ts
+
+### D-040
+- Date: 19 December 2026
+- Area: UI
+- Context: Testers need to propose and manage meeting plans.
+- Decision: Show a Same time tomorrow? control in the Plans area after two mutual Orbit members share a table. Show accept and decline for incoming requests and a cancel action for accepted plans. Keep buttons labeled, at least 44 px, keyboard reachable, and show server refusals in plain words.
+- Alternatives considered: Automatic planning without a request.
+- Why: Explicit consent and clear controls.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/index.html, web/src/main.ts

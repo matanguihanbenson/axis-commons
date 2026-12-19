@@ -51,6 +51,22 @@
           <button id="orbitRemove" type="button">Remove</button>
         </section>
 
+
+        <section>
+          <h2>Plans</h2>
+          <p id="plansStatus">No plans yet.</p>
+          <label for="planTarget">Plan with</label>
+          <select id="planTarget"></select>
+          <label for="planSlot">Time</label>
+          <select id="planSlot">
+            <option value="morning">Morning</option>
+            <option value="afternoon">Afternoon</option>
+            <option value="evening">Evening</option>
+          </select>
+          <button id="planPropose" type="button">Same time tomorrow?</button>
+          <div id="planRequests"></div>
+          <ul id="plansList"></ul>
+        </section>
         <section>
           <h2>Server messages</h2>
           <p id="refusals" aria-live="polite"></p>

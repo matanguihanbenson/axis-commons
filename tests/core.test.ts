@@ -266,3 +266,80 @@ test("reconnect returns to the same place", () => {
   const result = world.reconnect("ana");
   assert.equal((result.data as { place?: string })?.place, "plaza");
 });
+
+function setupSharedTable(world: ReturnType<typeof createTestWorld>["world"], store: ReturnType<typeof createTestWorld>["store"]): void {
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ana", { x: 0, y: 1 });
+  store.setPosition("ben", { x: 3, y: 1 });
+  world.claimSeat("ana", "t1-s1");
+  world.claimSeat("ben", "t1-s2");
+  world.orbitInvite("ana", "ben");
+  world.orbitAccept("ben", "ana");
+}
+
+test("plan proposal is refused without Orbit or a shared table", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ana", { x: 0, y: 1 });
+  store.setPosition("ben", { x: 3, y: 1 });
+  world.claimSeat("ana", "t1-s1");
+  world.claimSeat("ben", "t1-s2");
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, false);
+});
+
+test("plan proposal is accepted once per pair", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, true);
+  assert.equal(world.proposePlan("ana", "ben", "afternoon").ok, false);
+  assert.equal(world.getPlanRequestsForMember("ben").length, 1);
+});
+
+test("accepting a plan makes a plan for both", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, true);
+  assert.equal(world.acceptPlan("ben", "ana").ok, true);
+  assert.equal(world.getPlansForMember("ana").some((plan) => plan.with === "ben" && plan.slot === "morning"), true);
+  assert.equal(world.getPlansForMember("ben").some((plan) => plan.with === "ana" && plan.slot === "morning"), true);
+});
+
+test("declining a plan leaves no plan", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, true);
+  assert.equal(world.declinePlan("ben", "ana").ok, true);
+  assert.equal(world.getPlansForMember("ana").length, 0);
+  assert.equal(world.getPlansForMember("ben").length, 0);
+  assert.equal(world.getPlanRequestsForMember("ben").length, 0);
+});
+
+test("a plan can be cancelled", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  world.proposePlan("ana", "ben", "morning");
+  world.acceptPlan("ben", "ana");
+  assert.equal(world.cancelPlan("ana", "ben").ok, true);
+  assert.equal(world.getPlansForMember("ana").length, 0);
+  assert.equal(world.getPlansForMember("ben").length, 0);
+});
+
+test("duplicate proposal does not make two requests", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, true);
+  assert.equal(world.proposePlan("ana", "ben", "morning").ok, false);
+  assert.equal(world.getPlanRequestsForMember("ben").length, 1);
+});
+
+test("plan state survives reconnect", () => {
+  const { world, store } = createTestWorld();
+  setupSharedTable(world, store);
+  world.proposePlan("ana", "ben", "evening");
+  world.acceptPlan("ben", "ana");
+  world.disconnect("ana");
+  world.reconnect("ana");
+  assert.equal(world.getPlansForMember("ana").some((plan) => plan.with === "ben" && plan.slot === "evening"), true);
+});

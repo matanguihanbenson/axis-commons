@@ -24,6 +24,10 @@ export type Intention =
   | { kind: "move"; direction: Direction; mapRevision?: string }
   | { kind: "walk"; destination: Point; mapRevision?: string }
   | { kind: "setAvatar"; avatar: string }
+  | { kind: "planMeeting"; memberId: string; slot: string }
+  | { kind: "acceptPlan"; memberId: string }
+  | { kind: "declinePlan"; memberId: string }
+  | { kind: "cancelPlan"; memberId: string }
   | { kind: "stop" }
   | { kind: "wave" }
   | { kind: "claimSeat"; seatId: string }

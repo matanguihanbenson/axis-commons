@@ -62,6 +62,9 @@ let currentMap = cafeMap;
 let currentScene = cafeScene;
 let currentRevision = cafeMap.revision;
 let mySeat: string | null = null;
+let plans: Array<{ id: string; with: string; slot: string }> = [];
+let planRequests: Array<{ from: string; to: string; slot: string }> = [];
+let orbitPairs: Array<[string, string]> = [];
 let desiredSeat: string | null = null;
 let reconnectTimer: number | null = null;
 let reconnecting = false;
@@ -329,6 +332,106 @@ function switchPlace(place: string, revision?: string): void {
   }
 }
 
+
+function isMutualOrbit(otherId: string): boolean {
+  return orbitPairs.some((pair) => pair.includes(memberId) && pair.includes(otherId));
+}
+
+function updatePlanTargets(): void {
+  const targetSelect = document.querySelector<HTMLSelectElement>("#planTarget");
+  if (!targetSelect) {
+    return;
+  }
+  targetSelect.innerHTML = "";
+  if (!mySeat) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Sit at a table first";
+    targetSelect.appendChild(option);
+    targetSelect.disabled = true;
+    return;
+  }
+  const tableId = mySeat.split("-s")[0];
+  const candidates = members.filter((member) => {
+    if (member.id === memberId || !member.seatId) {
+      return false;
+    }
+    const otherTable = member.seatId.split("-s")[0];
+    return otherTable === tableId && isMutualOrbit(member.id);
+  });
+  targetSelect.disabled = candidates.length === 0;
+  for (const member of candidates) {
+    const option = document.createElement("option");
+    option.value = member.id;
+    option.textContent = member.displayName;
+    targetSelect.appendChild(option);
+  }
+  if (candidates.length === 0) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No Orbit member at this table";
+    targetSelect.appendChild(option);
+  }
+}
+
+function updatePlansUI(): void {
+  const requestsEl = document.querySelector<HTMLElement>("#planRequests");
+  const listEl = document.querySelector<HTMLElement>("#plansList");
+  const statusEl = document.querySelector<HTMLElement>("#plansStatus");
+  if (requestsEl) {
+    requestsEl.innerHTML = "";
+    const incoming = planRequests.filter((request) => request.to === memberId);
+    for (const request of incoming) {
+      const proposer = members.find((member) => member.id === request.from)?.displayName ?? request.from;
+      const line = document.createElement("p");
+      line.textContent = `${proposer} proposes ${request.slot}.`;
+      const acceptButton = document.createElement("button");
+      acceptButton.type = "button";
+      acceptButton.textContent = "Accept";
+      acceptButton.addEventListener("click", () => {
+        send({ kind: "acceptPlan", memberId: request.from });
+      });
+      const declineButton = document.createElement("button");
+      declineButton.type = "button";
+      declineButton.textContent = "Decline";
+      declineButton.addEventListener("click", () => {
+        send({ kind: "declinePlan", memberId: request.from });
+      });
+      requestsEl.appendChild(line);
+      requestsEl.appendChild(acceptButton);
+      requestsEl.appendChild(declineButton);
+    }
+    const outgoing = planRequests.filter((request) => request.from === memberId);
+    for (const request of outgoing) {
+      const partner = members.find((member) => member.id === request.to)?.displayName ?? request.to;
+      const line = document.createElement("p");
+      line.textContent = `Pending with ${partner} (${request.slot}).`;
+      requestsEl.appendChild(line);
+    }
+  }
+  if (listEl) {
+    listEl.innerHTML = "";
+    for (const plan of plans) {
+      const partner = members.find((member) => member.id === plan.with)?.displayName ?? plan.with;
+      const item = document.createElement("li");
+      item.textContent = `${partner}: ${plan.slot}`;
+      const cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.textContent = "Cancel";
+      cancelButton.addEventListener("click", () => {
+        send({ kind: "cancelPlan", memberId: plan.with });
+      });
+      item.appendChild(cancelButton);
+      listEl.appendChild(item);
+    }
+  }
+  if (statusEl) {
+    statusEl.textContent = plans.length === 0 && planRequests.length === 0
+      ? "No plans yet."
+      : "Plans update quietly.";
+  }
+}
+
 function handlePresence(payload: any): void {
   if (payload.place) {
     switchPlace(String(payload.place), payload.revision ? String(payload.revision) : undefined);
@@ -344,8 +447,13 @@ function handlePresence(payload: any): void {
   if (me?.avatar) {
     myAvatar = me.avatar;
   }
+  orbitPairs = Array.isArray(payload.orbitPairs) ? payload.orbitPairs : orbitPairs;
+  plans = Array.isArray(payload.plans) ? payload.plans : plans;
+  planRequests = Array.isArray(payload.planRequests) ? payload.planRequests : planRequests;
   updatePresent();
   updateOrbitTargets();
+  updatePlanTargets();
+  updatePlansUI();
   render();
 }
 
@@ -414,6 +522,12 @@ function applyResult(result: any): void {
   if (pendingKind === "claimSeat") {
     mySeat = data.seatId ?? mySeat;
     desiredSeat = null;
+    updatePlanTargets();
+  }
+  if (pendingKind === "releaseSeat") {
+    mySeat = null;
+    updatePlanTargets();
+    updatePlansUI();
   }
   if (pendingKind === "releaseSeat") {
     mySeat = null;
@@ -455,6 +569,15 @@ document.querySelector("#chooseLook")?.addEventListener("click", () => {
 
 document.querySelector("#avatarClose")?.addEventListener("click", () => {
   document.querySelector<HTMLDialogElement>("#avatarDialog")?.close();
+});
+
+document.querySelector("#planPropose")?.addEventListener("click", () => {
+  const target = document.querySelector<HTMLSelectElement>("#planTarget")?.value;
+  const slot = document.querySelector<HTMLSelectElement>("#planSlot")?.value ?? "morning";
+  if (!target) {
+    return;
+  }
+  send({ kind: "planMeeting", memberId: target, slot });
 });
 
 function connect(): void {

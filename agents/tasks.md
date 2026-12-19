@@ -21,7 +21,7 @@
 - [ ] T-014 (spec) Write the private pilot spec from README section 4 and playtest section 2.
 - [ ] T-015 (ui) Build privacy options, safety and moderation UI, quiet table, stamp, mutual plans, small member profile. (README 2)
 - [ ] T-016 (data) Implement quiet focus session with shared timer and late join. (README 3, technical-plan 3)
-- [ ] T-017 (data) Implement "Same time tomorrow?" meeting flow. (README 3)
+- [x] T-017 (data) Implement "Same time tomorrow?" meeting flow. (README 3)
 - [ ] T-018 (test) Test 2, 6 and 12 concurrent clients locally. (playtest 2)
 
 ## Phase 0 — World server and playtest tasks
