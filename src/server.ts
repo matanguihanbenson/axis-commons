@@ -1,15 +1,30 @@
-import { WebSocketServer } from "ws";
+import { WebSocketServer, WebSocket } from "ws";
 import { createTestWorld } from "./world/factory.js";
-import type { ClientEnvelope } from "./protocol.js";
+import type { ClientEnvelope, Intention } from "./protocol.js";
 
 const port = Number(process.env.PORT ?? 8080);
 const host = "127.0.0.1";
 const { world } = createTestWorld();
 
+interface ClientState {
+  memberId: string | null;
+}
+
+const clients = new Map<WebSocket, ClientState>();
+
 const wss = new WebSocketServer({ host, port });
 
+function broadcastPresence(): void {
+  const payload = JSON.stringify({ type: "presence", ...world.getSnapshot() });
+  for (const socket of clients.keys()) {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(payload);
+    }
+  }
+}
+
 wss.on("connection", (socket) => {
-  let memberId: string | null = null;
+  clients.set(socket, { memberId: null });
 
   socket.on("message", (raw) => {
     let envelope: ClientEnvelope;
@@ -20,15 +35,49 @@ wss.on("connection", (socket) => {
       return;
     }
 
-    const handled = world.handle(memberId, envelope);
-    memberId = handled.memberId;
+    const state = clients.get(socket)!;
+    const handled = world.handle(state.memberId, envelope);
+    state.memberId = handled.memberId;
     socket.send(JSON.stringify(handled.result));
+
+    if (handled.result.ok) {
+      const intention = envelope.intention as Intention;
+      if (intention.kind === "tableChat" && typeof handled.result.data === "object" && handled.result.data !== null) {
+        const data = handled.result.data as { tableId?: string };
+        const tableId = data.tableId;
+        if (tableId) {
+          const message = world.getSnapshot().members
+            .find((member) => member.id === state.memberId);
+          const text = intention.kind === "tableChat" ? intention.text : "";
+          const chatPayload = JSON.stringify({
+            type: "chat",
+            tableId,
+            memberId: state.memberId,
+            text,
+            audience: `Table ${tableId} participants`
+          });
+          for (const [client, clientState] of clients.entries()) {
+            if (
+              client.readyState === WebSocket.OPEN &&
+              clientState.memberId !== null &&
+              world.getMembersAtTable(tableId).includes(clientState.memberId)
+            ) {
+              client.send(chatPayload);
+            }
+          }
+        }
+      }
+      broadcastPresence();
+    }
   });
 
   socket.on("close", () => {
-    if (memberId !== null) {
-      world.disconnect(memberId);
+    const state = clients.get(socket);
+    if (state?.memberId) {
+      world.disconnect(state.memberId);
+      broadcastPresence();
     }
+    clients.delete(socket);
   });
 });
 

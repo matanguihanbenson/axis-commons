@@ -358,3 +358,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: src/world/map.ts, src/world/world.ts
+
+### D-029
+- Date: 19 December 2026
+- Area: Rendering
+- Context: The browser map UI needed a renderer.
+- Decision: Use a plain canvas renderer for the local proof instead of adding PixiJS now.
+- Alternatives considered: PixiJS.
+- Why: Keeps the first browser build small and dependency-light while preserving the pixel look.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/src/main.ts
+
+### D-030
+- Date: 19 December 2026
+- Area: Local testing
+- Context: Benny needs two browser profiles side by side.
+- Decision: Use a `member` query parameter for the two fictional local members and keep it out of hosted builds.
+- Alternatives considered: A sign-in screen.
+- Why: Simple local testing without real authentication.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/src/main.ts

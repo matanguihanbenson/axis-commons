@@ -519,4 +519,33 @@ export class World {
   isConnected(memberId: string): boolean {
     return this.connected.has(memberId);
   }
+
+  getSnapshot(): {
+    members: Array<{
+      id: string;
+      displayName: string;
+      position: Point | undefined;
+      seatId: string | undefined;
+      drink: ReturnType<WorldStore["getDrink"]>;
+      awards: string[];
+    }>;
+  } {
+    return {
+      members: this.store.listMembers().map((member) => ({
+        id: member.id,
+        displayName: member.displayName,
+        position: this.store.getPosition(member.id),
+        seatId: this.store.getMemberSeat(member.id),
+        drink: this.store.getDrink(member.id),
+        awards: this.store.listAwards(member.id)
+      }))
+    };
+  }
+
+  getMembersAtTable(tableId: string): string[] {
+    return this.store
+      .listSeats()
+      .filter((seat) => seat.tableId === tableId && seat.occupant !== null)
+      .map((seat) => seat.occupant as string);
+  }
 }

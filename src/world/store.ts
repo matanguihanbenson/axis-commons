@@ -229,8 +229,8 @@ export class InMemoryStore implements WorldStore {
 
 export function createTestMembers(): MemberRecord[] {
   return [
-    { id: "maya", displayName: "Maya" },
-    { id: "noor", displayName: "Noor" }
+    { id: "ana", displayName: "Ana" },
+    { id: "ben", displayName: "Ben" }
   ];
 }
 

@@ -6,7 +6,7 @@
 - review: idle
 - data: idle
 - bug: idle
-- ui: idle
+- ui: completed Phase 0 browser map UI
 - security-audit: idle
 - security-fix: idle
 - world-server: completed Phase 0 core batch (T-019, T-021, T-022); instance lifecycle still open

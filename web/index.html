@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Axis Commons local proof</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="world" aria-label="Axis Commons cafe map"></canvas>
+      <aside>
+        <h1>Axis Commons</h1>
+        <p id="status">Connecting...</p>
+        <p id="identity"></p>
+        <p id="reconnect" hidden>Reconnecting...</p>
+
+        <section>
+          <h2>Present</h2>
+          <ul id="present"></ul>
+        </section>
+
+        <section>
+          <h2>Actions</h2>
+          <label for="seatSelect">Seat</label>
+          <select id="seatSelect"></select>
+          <button id="sit" type="button">Sit at seat</button>
+          <button id="stand" type="button">Stand up</button>
+          <button id="order" type="button">Order drink</button>
+          <button id="cheers" type="button">Cheers</button>
+          <button id="wave" type="button">Wave</button>
+        </section>
+
+        <section>
+          <h2>Table chat</h2>
+          <label for="chatInput">Message (Table only)</label>
+          <input id="chatInput" type="text" maxlength="280" />
+          <button id="chatSend" type="button">Send</button>
+          <ul id="chat"></ul>
+        </section>
+
+        <section>
+          <h2>Orbit</h2>
+          <p>State: <span id="orbitState">none</span></p>
+          <label for="orbitTarget">Member</label>
+          <select id="orbitTarget"></select>
+          <button id="orbitInvite" type="button">Invite to Orbit</button>
+          <button id="orbitAccept" type="button">Accept</button>
+          <button id="orbitDecline" type="button">Decline</button>
+          <button id="orbitRemove" type="button">Remove</button>
+        </section>
+
+        <section>
+          <h2>Server messages</h2>
+          <p id="refusals" aria-live="polite"></p>
+        </section>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
