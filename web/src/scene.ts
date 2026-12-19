@@ -55,10 +55,40 @@ export const cafeScene: SceneSpec = {
   labels: true
 };
 
-export const playableScenes: SceneSpec[] = [cafeScene];
+
+
+export const plazaScene: SceneSpec = {
+  id: "plaza",
+  name: "Plaza",
+  width: 8,
+  height: 8,
+  tileSize: 48,
+  tiles: Array.from({ length: 8 }, (_, y) =>
+    Array.from({ length: 8 }, (_, x) => {
+      if (x === 0 && y === 3) {
+        return "floorA";
+      }
+      if ((x === 2 || x === 5) && (y === 2 || y === 5)) {
+        return "floorB";
+      }
+      if (y === 0 || y === 7) {
+        return "wall";
+      }
+      return x % 2 === 0 ? "floorA" : "floorB";
+    })
+  ),
+  furniture: [
+    { type: "counter", x: 3, y: 3, width: 2, height: 2 },
+    { type: "table", x: 6, y: 1, width: 1, height: 1 }
+  ],
+  seats: [],
+  spawns: [{ x: 7, y: 3 }],
+  labels: false
+};
+
+export const playableScenes: SceneSpec[] = [cafeScene, plazaScene];
 
 export const plannedScenes: string[] = [
-  "Plaza",
   "Park bench",
   "Nook",
   "Cinema screening"

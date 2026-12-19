@@ -18,11 +18,13 @@ const clients = new Map<WebSocket, ClientState>();
 const wss = new WebSocketServer({ host, port });
 
 function broadcastPresence(): void {
-  const payload = JSON.stringify({ type: "presence", ...world.getSnapshot() });
-  for (const socket of clients.keys()) {
-    if (socket.readyState === WebSocket.OPEN) {
-      socket.send(payload);
+  for (const [socket, state] of clients.entries()) {
+    if (socket.readyState !== WebSocket.OPEN) {
+      continue;
     }
+    const placeId = state.memberId ? world.getPlace(state.memberId) : undefined;
+    const snapshot = world.getSnapshot(placeId);
+    socket.send(JSON.stringify({ type: "presence", ...snapshot }));
   }
 }
 

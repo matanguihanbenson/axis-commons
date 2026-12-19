@@ -443,3 +443,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: src/protocol.ts, src/world/world.ts
+
+### D-036
+- Date: 19 December 2026
+- Area: Avatar
+- Context: Testers need to choose how they look before walking in.
+- Decision: Let a member pick one of four pixel avatar looks on first entry and from a Choose look button later. Save the choice with the member so reconnect restores it and other members see it. Keep it local to test members for now.
+- Alternatives considered: Fixed avatar by member name only, or real accounts.
+- Why: Personal identity without authentication work in the local proof.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/src/main.ts, src/world/world.ts
+
+### D-037
+- Date: 19 December 2026
+- Area: Scene
+- Context: D-017 ratified one neighbourhood with a tiny Plaza and adjoining cafe.
+- Decision: Build the Plaza as a second scene in the same scene data format as the cafe: small square, warm paving, grass or planters, a centrepiece, and the cafe as a visible doorway.
+- Alternatives considered: Keep only the cafe until more scenes are built.
+- Why: Gives the neighbourhood a second place while keeping the same pixel style.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: web/src/scene.ts, src/world/map.ts
+
+### D-038
+- Date: 19 December 2026
+- Area: Zones
+- Context: D-003 and D-004 require places to be separate zones with server authority.
+- Decision: Treat the cafe and Plaza as separate zones. The server tracks who is in which place, sends presence only for the same place, and keeps seat, drink and table chat logic cafe-only. Movement validation, collision and click paths work per place and map revision. Walking through a marked doorway changes place and releases any held cafe seat.
+- Alternatives considered: One shared map with all places.
+- Why: Keeps places readable and protects cafe-only actions.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/world.ts, src/server.ts

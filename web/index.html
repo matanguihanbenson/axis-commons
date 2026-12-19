@@ -29,6 +29,7 @@
           <button id="cheers" type="button">Cheers</button>
           <button id="wave" type="button">Wave</button>
           <button id="stop" type="button">Stop</button>
+          <button id="chooseLook" type="button">Choose look</button>
         </section>
 
         <section>
@@ -56,6 +57,11 @@
         </section>
       </aside>
     </div>
+    <dialog id="avatarDialog" aria-labelledby="avatarDialogTitle">
+      <h2 id="avatarDialogTitle">Choose your look</h2>
+      <div id="avatarChoices"></div>
+      <button id="avatarClose" type="button">Close</button>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

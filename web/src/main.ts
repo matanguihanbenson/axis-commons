@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import "./style.css";
 import * as PIXI from "pixi.js";
-import { cafeMap } from "./map.js";
-import { cafeScene } from "./scene.js";
+import { cafeMap, plazaMap, maps } from "./map.js";
+import { cafeScene, plazaScene } from "./scene.js";
 import {
   makePixelTexture,
   floorA,
@@ -21,6 +21,10 @@ import {
 } from "./pixelArt.js";
 
 const TILE = 48;
+const scenes = new Map([
+  ["cafe-corner", cafeScene],
+  ["plaza", plazaScene]
+]);
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 if (!canvas) {
   throw new Error("Missing canvas.");
@@ -52,6 +56,11 @@ let seq = 0;
 let actionCounter = 0;
 let pendingKind: string | null = null;
 let myPosition = { x: 0, y: 0 };
+let myAvatar: string | undefined;
+let currentPlace = "cafe-corner";
+let currentMap = cafeMap;
+let currentScene = cafeScene;
+let currentRevision = cafeMap.revision;
 let mySeat: string | null = null;
 let desiredSeat: string | null = null;
 let reconnectTimer: number | null = null;
@@ -59,6 +68,7 @@ let reconnecting = false;
 let members: Array<{
   id: string;
   displayName: string;
+  avatar?: string;
   position?: { x: number; y: number };
   seatId?: string | null;
   drink?: { status: string } | null;
@@ -157,13 +167,21 @@ function currentPosition(member: (typeof members)[number]): { x: number; y: numb
   return member.path[index];
 }
 
+
+function avatarTextureName(member: (typeof members)[number]): string {
+  if (member.avatar) {
+    return member.avatar;
+  }
+  return `avatar${avatarIndex(member.id)}`;
+}
+
 function render(): void {
   worldLayer.removeChildren();
 
-  const tileSize = cafeScene.tileSize;
-  for (let y = 0; y < cafeScene.height; y += 1) {
-    for (let x = 0; x < cafeScene.width; x += 1) {
-      const kind = cafeScene.tiles[y][x];
+  const tileSize = currentScene.tileSize;
+  for (let y = 0; y < currentScene.height; y += 1) {
+    for (let x = 0; x < currentScene.width; x += 1) {
+      const kind = currentScene.tiles[y][x];
       const sprite = new PIXI.Sprite(tileTexture(kind));
       sprite.x = x * tileSize;
       sprite.y = y * tileSize;
@@ -173,7 +191,7 @@ function render(): void {
     }
   }
 
-  for (const furniture of cafeScene.furniture) {
+  for (const furniture of currentScene.furniture) {
     const textureName = furniture.type === "table" ? "table" : "counter";
     const sprite = new PIXI.Sprite(tileTexture(textureName));
     sprite.x = furniture.x * tileSize;
@@ -183,8 +201,8 @@ function render(): void {
     worldLayer.addChild(sprite);
   }
 
-  if (cafeScene.labels) {
-    for (const seat of cafeScene.seats) {
+  if (currentScene.labels) {
+    for (const seat of currentScene.seats) {
       const chair = new PIXI.Sprite(tileTexture("chair"));
       chair.x = seat.position.x * tileSize;
       chair.y = seat.position.y * tileSize;
@@ -213,7 +231,7 @@ function render(): void {
       continue;
     }
     const index = avatarIndex(member.id);
-    const avatar = new PIXI.Sprite(tileTexture(`avatar${index}`));
+    const avatar = new PIXI.Sprite(tileTexture(avatarTextureName(member)));
     avatar.x = position.x * tileSize;
     avatar.y = position.y * tileSize;
     avatar.width = tileSize;
@@ -297,7 +315,24 @@ function updateOrbitTargets(): void {
   }
 }
 
+function switchPlace(place: string, revision?: string): void {
+  if (place && place !== currentPlace) {
+    currentPlace = place;
+    currentMap = maps.get(place) ?? cafeMap;
+    currentScene = scenes.get(place) ?? currentScene;
+    if (app?.renderer) {
+      app.renderer.resize(currentMap.width * TILE, currentMap.height * TILE);
+    }
+  }
+  if (revision) {
+    currentRevision = revision;
+  }
+}
+
 function handlePresence(payload: any): void {
+  if (payload.place) {
+    switchPlace(String(payload.place), payload.revision ? String(payload.revision) : undefined);
+  }
   members = Array.isArray(payload.members) ? payload.members : [];
   const me = members.find((item) => item.id === memberId);
   if (me?.position) {
@@ -305,6 +340,9 @@ function handlePresence(payload: any): void {
   }
   if (me?.seatId) {
     mySeat = me.seatId;
+  }
+  if (me?.avatar) {
+    myAvatar = me.avatar;
   }
   updatePresent();
   updateOrbitTargets();
@@ -331,8 +369,17 @@ function applyResult(result: any): void {
   clearRefusal();
   const data = result.data ?? {};
   if (pendingKind === "join") {
+    if (data.place) {
+      switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
+    }
     if (data.position) {
       myPosition = data.position;
+    }
+    if (data.avatar) {
+      myAvatar = data.avatar;
+    } else {
+      ensureAvatarChoices();
+      document.querySelector<HTMLDialogElement>("#avatarDialog")?.showModal();
     }
     statusEl.textContent = "Connected";
     if (desiredSeat) {
@@ -340,14 +387,29 @@ function applyResult(result: any): void {
       desiredSeat = null;
     }
   }
-  if (pendingKind === "move" && data.position) {
-    myPosition = data.position;
+  if (pendingKind === "move") {
+    if (data.place) {
+      switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
+    }
+    if (data.position) {
+      myPosition = data.position;
+    }
   }
-  if (pendingKind === "walk" && data.position) {
-    myPosition = data.position;
+  if (pendingKind === "walk") {
+    if (data.place) {
+      switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
+    }
+    if (data.position) {
+      myPosition = data.position;
+    }
   }
   if (pendingKind === "stop" && data.position) {
     myPosition = data.position;
+  }
+  if (pendingKind === "setAvatar" && data.avatar) {
+    myAvatar = data.avatar;
+    const dialog = document.querySelector<HTMLDialogElement>("#avatarDialog");
+    dialog?.close();
   }
   if (pendingKind === "claimSeat") {
     mySeat = data.seatId ?? mySeat;
@@ -368,6 +430,32 @@ function applyResult(result: any): void {
   pendingKind = null;
   render();
 }
+
+function ensureAvatarChoices(): void {
+  const container = document.querySelector<HTMLElement>("#avatarChoices");
+  if (!container || container.childElementCount > 0) {
+    return;
+  }
+  for (let i = 0; i < 4; i += 1) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `Look ${i + 1}`;
+    button.setAttribute("aria-label", `Choose avatar look ${i + 1}`);
+    button.addEventListener("click", () => {
+      send({ kind: "setAvatar", avatar: `avatar${i}` });
+    });
+    container.appendChild(button);
+  }
+}
+
+document.querySelector("#chooseLook")?.addEventListener("click", () => {
+  ensureAvatarChoices();
+  document.querySelector<HTMLDialogElement>("#avatarDialog")?.showModal();
+});
+
+document.querySelector("#avatarClose")?.addEventListener("click", () => {
+  document.querySelector<HTMLDialogElement>("#avatarDialog")?.close();
+});
 
 function connect(): void {
   reconnecting = false;
@@ -414,7 +502,7 @@ function connect(): void {
 }
 
 function move(direction: string): void {
-  send({ kind: "move", direction, mapRevision: cafeMap.revision });
+  send({ kind: "move", direction, mapRevision: currentRevision });
 }
 
 const pressedKeys = new Set<string>();
@@ -550,14 +638,14 @@ async function start(): Promise<void> {
 
   canvas.addEventListener("click", (event) => {
     const rect = canvas.getBoundingClientRect();
-    const tileWidth = rect.width / cafeMap.width;
-    const tileHeight = rect.height / cafeMap.height;
+    const tileWidth = rect.width / currentMap.width;
+    const tileHeight = rect.height / currentMap.height;
     const tileX = Math.floor((event.clientX - rect.left) / tileWidth);
     const tileY = Math.floor((event.clientY - rect.top) / tileHeight);
-    if (tileX < 0 || tileY < 0 || tileX >= cafeMap.width || tileY >= cafeMap.height) {
+    if (tileX < 0 || tileY < 0 || tileX >= currentMap.width || tileY >= currentMap.height) {
       return;
     }
-    send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: cafeMap.revision });
+    send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });
   });
 
   connect();

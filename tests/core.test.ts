@@ -202,3 +202,67 @@ test("a forged position is refused", () => {
   });
   assert.equal(result.result.ok, false);
 });
+
+test("avatar look is saved and shown to others", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  assert.equal(world.setAvatar("ana", "avatar2").ok, true);
+  const snapshot = world.getSnapshot("cafe-corner");
+  assert.equal(snapshot.members.find((member) => member.id === "ana")?.avatar, "avatar2");
+});
+
+test("walking through a doorway changes place", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 8, y: 3 });
+  const result = world.move("ana", "right");
+  assert.equal(result.ok, true);
+  assert.equal((result.data as { place?: string })?.place, "plaza");
+  assert.deepEqual((result.data as { position?: { x: number; y: number } })?.position, { x: 0, y: 3 });
+  assert.equal(world.getPlace("ana"), "plaza");
+});
+
+test("presence is separated by place", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  world.join("ben");
+  store.setPosition("ana", { x: 8, y: 3 });
+  world.move("ana", "right");
+  const cafeSnapshot = world.getSnapshot("cafe-corner");
+  const plazaSnapshot = world.getSnapshot("plaza");
+  assert.equal(cafeSnapshot.members.some((member) => member.id === "ana"), false);
+  assert.equal(plazaSnapshot.members.some((member) => member.id === "ana"), true);
+  assert.equal(plazaSnapshot.members.some((member) => member.id === "ben"), false);
+});
+
+test("cafe actions are refused in the plaza", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 8, y: 3 });
+  world.move("ana", "right");
+  assert.equal(world.claimSeat("ana", "t1-s1").ok, false);
+  assert.equal(world.orderDrink("ana").ok, false);
+  assert.equal(world.tableChat("ana", "hello").ok, false);
+});
+
+test("leaving a seat frees it", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 0, y: 1 });
+  assert.equal(world.claimSeat("ana", "t1-s1").ok, true);
+  store.setPosition("ana", { x: 8, y: 3 });
+  assert.equal(world.move("ana", "right").ok, true);
+  assert.equal(store.getMemberSeat("ana"), undefined);
+  assert.equal(store.getSeat("t1-s1")?.occupant, null);
+});
+
+test("reconnect returns to the same place", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana");
+  store.setPosition("ana", { x: 8, y: 3 });
+  world.move("ana", "right");
+  world.disconnect("ana");
+  const result = world.reconnect("ana");
+  assert.equal((result.data as { place?: string })?.place, "plaza");
+});

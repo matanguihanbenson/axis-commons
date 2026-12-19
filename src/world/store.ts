@@ -3,6 +3,7 @@ import type { Point } from "../protocol.js";
 export interface MemberRecord {
   id: string;
   displayName: string;
+  avatar?: string;
 }
 
 export interface SeatRecord {
@@ -40,6 +41,8 @@ export interface WorldStore {
   getPosition(memberId: string): Point | undefined;
   setPosition(memberId: string, position: Point): void;
   clearPosition(memberId: string): void;
+  getAvatar(memberId: string): string | undefined;
+  setAvatar(memberId: string, avatar: string): void;
   getSeat(seatId: string): SeatRecord | undefined;
   listSeats(): SeatRecord[];
   saveSeat(seat: SeatRecord): void;
@@ -107,6 +110,17 @@ export class InMemoryStore implements WorldStore {
 
   clearPosition(memberId: string): void {
     this.positions.delete(memberId);
+  }
+
+  getAvatar(memberId: string): string | undefined {
+    return this.members.get(memberId)?.avatar;
+  }
+
+  setAvatar(memberId: string, avatar: string): void {
+    const member = this.members.get(memberId);
+    if (member) {
+      member.avatar = avatar;
+    }
   }
 
   getSeat(seatId: string): SeatRecord | undefined {

@@ -19,7 +19,9 @@ export interface TileMap {
   walkable: Set<string>;
   seats: Map<string, SeatSpec>;
   tables: Map<string, TableSpec>;
+  exits: Array<{ from: Point; to: string; toTile: Point }>;
 }
+
 
 function key(point: Point): string {
   return `${point.x},${point.y}`;
@@ -63,7 +65,32 @@ export function createCafeMap(): TileMap {
     height,
     walkable,
     seats: seatMap,
-    tables
+    tables,
+    exits: [{ from: { x: 9, y: 3 }, to: "plaza", toTile: { x: 0, y: 3 } }]
+  };
+}
+
+
+
+export function createPlazaMap(): TileMap {
+  const width = 8;
+  const height = 8;
+  const walkable = new Set<string>();
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      walkable.add(`${x},${y}`);
+    }
+  }
+
+  return {
+    id: "plaza",
+    revision: "plaza-v1",
+    width,
+    height,
+    walkable,
+    seats: new Map(),
+    tables: new Map(),
+    exits: [{ from: { x: 0, y: 3 }, to: "cafe-corner", toTile: { x: 9, y: 3 } }]
   };
 }
 
@@ -174,4 +201,8 @@ export function findPath(
   }
 
   return null;
+}
+
+export function getExit(map: TileMap, point: Point): { to: string; toTile: Point } | undefined {
+  return map.exits.find((exit) => exit.from.x === point.x && exit.from.y === point.y);
 }

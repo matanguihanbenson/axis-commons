@@ -1,6 +1,8 @@
 # Local proof controls
 
-Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people.
+Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people. Walk through the marked doorway tile to move between the cafe and the Plaza.
+
+Avatar: use Choose look to pick one of four pixel looks before walking in. The choice is saved and restored on reconnect.
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
 

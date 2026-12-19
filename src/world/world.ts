@@ -1,5 +1,5 @@
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
-import { isWalkable, manhattan, findPath } from "./map.js";
+import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
 import type { WorldStore } from "./store.js";
 
@@ -89,12 +89,36 @@ export class World {
   private readonly connected = new Set<string>();
   private messageCounter = 0;
 
+  private readonly maps: Map<string, TileMap>;
+  private readonly defaultPlaceId: string;
+  private readonly memberPlace = new Map<string, string>();
+
   constructor(
     private readonly store: WorldStore,
-    private readonly map: TileMap,
+    mapsOrMap: Map<string, TileMap> | TileMap,
     private readonly now: () => number = () => Date.now(),
     private readonly seatHoldMs: number = 30_000
-  ) {}
+  ) {
+    if (mapsOrMap instanceof Map) {
+      this.maps = mapsOrMap;
+    } else {
+      this.maps = new Map([[mapsOrMap.id, mapsOrMap]]);
+    }
+    this.defaultPlaceId = this.maps.keys().next().value as string;
+  }
+
+  private get map(): TileMap {
+    return this.maps.get(this.defaultPlaceId)!;
+  }
+
+  private currentMap(memberId: string): TileMap {
+    const placeId = this.memberPlace.get(memberId) ?? this.defaultPlaceId;
+    return this.maps.get(placeId) ?? this.maps.get(this.defaultPlaceId)!;
+  }
+
+  private currentPlaceId(memberId: string): string {
+    return this.memberPlace.get(memberId) ?? this.defaultPlaceId;
+  }
 
   handle(
     memberId: string | null,
@@ -156,6 +180,14 @@ export class World {
           result = fail("Join first.");
         } else {
           result = this.stop(activeMember);
+        }
+        break;
+      }
+      case "setAvatar": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.setAvatar(activeMember, envelope.intention.avatar);
         }
         break;
       }
@@ -261,13 +293,17 @@ export class World {
     if (!member) {
       return fail("Unknown member.");
     }
+    this.memberPlace.set(memberId, this.defaultPlaceId);
     this.store.setPosition(memberId, { x: 0, y: 0 });
     this.connected.add(memberId);
+    const map = this.maps.get(this.defaultPlaceId)!;
     return ok({
       memberId,
+      place: this.defaultPlaceId,
       position: this.store.getPosition(memberId),
-      map: this.map.id,
-      revision: this.map.revision
+      map: this.defaultPlaceId,
+      revision: map.revision,
+      avatar: this.store.getAvatar(memberId)
     });
   }
 
@@ -284,7 +320,9 @@ export class World {
     mapRevision?: string,
     now = this.now()
   ): ServerResult {
-    if (!this.validateMapRevision(mapRevision)) {
+    const placeId = this.currentPlaceId(memberId);
+    const map = this.currentMap(memberId);
+    if (mapRevision !== undefined && mapRevision !== map.revision) {
       return fail("That move is not allowed.");
     }
     const position = this.store.getPosition(memberId);
@@ -299,6 +337,9 @@ export class World {
       if (member.id === memberId) {
         continue;
       }
+      if (this.currentPlaceId(member.id) !== placeId) {
+        continue;
+      }
       const otherPosition = this.store.getPosition(member.id);
       if (otherPosition) {
         occupied.add(`${otherPosition.x},${otherPosition.y}`);
@@ -306,7 +347,7 @@ export class World {
     }
 
     const validation = validateMove(
-      this.map,
+      map,
       position,
       next,
       this.lastMoveAt.get(memberId),
@@ -317,6 +358,35 @@ export class World {
       return fail(validation.message ?? "That move is not allowed.");
     }
 
+    const exit = getExit(map, next);
+    if (exit) {
+      if (placeId === "cafe-corner") {
+        const seatId = this.store.getMemberSeat(memberId);
+        if (seatId !== undefined) {
+          this.releaseSeat(memberId);
+        }
+      }
+      this.memberPlace.set(memberId, exit.to);
+      this.store.setPosition(memberId, exit.toTile);
+      this.lastMoveAt.set(memberId, now);
+      this.activePaths.set(memberId, {
+        start: position,
+        waypoints: [next],
+        startedAt: now,
+        stepMs: MOVE_COOLDOWN_MS
+      });
+      const nextMap = this.maps.get(exit.to)!;
+      return ok({
+        place: exit.to,
+        position: exit.toTile,
+        map: exit.to,
+        revision: nextMap.revision,
+        path: [next],
+        startedAt: now,
+        stepMs: MOVE_COOLDOWN_MS
+      });
+    }
+
     this.store.setPosition(memberId, next);
     this.lastMoveAt.set(memberId, now);
     this.activePaths.set(memberId, {
@@ -325,7 +395,15 @@ export class World {
       startedAt: now,
       stepMs: MOVE_COOLDOWN_MS
     });
-    return ok({ position: next, path: [next], startedAt: now, stepMs: MOVE_COOLDOWN_MS });
+    return ok({
+      place: placeId,
+      position: next,
+      map: placeId,
+      revision: map.revision,
+      path: [next],
+      startedAt: now,
+      stepMs: MOVE_COOLDOWN_MS
+    });
   }
 
   walk(
@@ -334,7 +412,9 @@ export class World {
     mapRevision?: string,
     now = this.now()
   ): ServerResult {
-    if (!this.validateMapRevision(mapRevision)) {
+    const placeId = this.currentPlaceId(memberId);
+    const map = this.currentMap(memberId);
+    if (mapRevision !== undefined && mapRevision !== map.revision) {
       return fail("That move is not allowed.");
     }
     const position = this.store.getPosition(memberId);
@@ -347,13 +427,16 @@ export class World {
       if (member.id === memberId) {
         continue;
       }
+      if (this.currentPlaceId(member.id) !== placeId) {
+        continue;
+      }
       const otherPosition = this.store.getPosition(member.id);
       if (otherPosition) {
         occupied.add(`${otherPosition.x},${otherPosition.y}`);
       }
     }
 
-    const path = findPath(this.map, position, destination, occupied);
+    const path = findPath(map, position, destination, occupied);
     if (path === null) {
       return fail("That move is not allowed.");
     }
@@ -365,7 +448,23 @@ export class World {
     }
 
     const finalPosition = steps === 0 ? position : path[steps - 1];
-    this.store.setPosition(memberId, finalPosition);
+    const exit = steps > 0 ? getExit(map, finalPosition) : undefined;
+    let finalPlace = placeId;
+    let finalMap = map;
+    let finalPos = finalPosition;
+    if (exit) {
+      if (placeId === "cafe-corner") {
+        const seatId = this.store.getMemberSeat(memberId);
+        if (seatId !== undefined) {
+          this.releaseSeat(memberId);
+        }
+      }
+      finalPlace = exit.to;
+      finalMap = this.maps.get(exit.to)!;
+      finalPos = exit.toTile;
+    }
+
+    this.store.setPosition(memberId, finalPos);
     this.lastMoveAt.set(memberId, now);
     if (steps > 0) {
       this.activePaths.set(memberId, {
@@ -379,8 +478,11 @@ export class World {
     }
 
     return ok({
-      position: finalPosition,
-      destination: finalPosition,
+      place: finalPlace,
+      position: finalPos,
+      map: finalPlace,
+      revision: finalMap.revision,
+      destination: finalPos,
       path,
       startedAt: now,
       stepMs: MOVE_COOLDOWN_MS
@@ -414,6 +516,19 @@ export class World {
     return ok({ position });
   }
 
+  setAvatar(memberId: string, avatar: string): ServerResult {
+    const member = this.store.getMember(memberId);
+    if (!member) {
+      return fail("Join first.");
+    }
+    const allowed = ["avatar0", "avatar1", "avatar2", "avatar3"];
+    if (!allowed.includes(avatar)) {
+      return fail("That avatar is not available.");
+    }
+    this.store.setAvatar(memberId, avatar);
+    return ok({ avatar });
+  }
+
   wave(memberId: string): ServerResult {
     if (!this.store.getPosition(memberId)) {
       return fail("Join first.");
@@ -422,6 +537,9 @@ export class World {
   }
 
   claimSeat(memberId: string, seatId: string, now = this.now()): ServerResult {
+    if (this.currentPlaceId(memberId) !== "cafe-corner") {
+      return fail("That is not available here.");
+    }
     const member = this.store.getMember(memberId);
     const position = this.store.getPosition(memberId);
     const seat = this.store.getSeat(seatId);
@@ -500,6 +618,9 @@ export class World {
   }
 
   orderDrink(memberId: string): ServerResult {
+    if (this.currentPlaceId(memberId) !== "cafe-corner") {
+      return fail("That is not available here.");
+    }
     const seatId = this.store.getMemberSeat(memberId);
     if (seatId === undefined) {
       return fail("Sit at a table first.");
@@ -517,6 +638,9 @@ export class World {
   }
 
   chooseCheers(memberId: string): ServerResult {
+    if (this.currentPlaceId(memberId) !== "cafe-corner") {
+      return fail("That is not available here.");
+    }
     const seatId = this.store.getMemberSeat(memberId);
     if (seatId === undefined) {
       return fail("Sit at a table first.");
@@ -570,6 +694,9 @@ export class World {
   }
 
   tableChat(memberId: string, text: string): ServerResult {
+    if (this.currentPlaceId(memberId) !== "cafe-corner") {
+      return fail("That is not available here.");
+    }
     const seatId = this.store.getMemberSeat(memberId);
     if (seatId === undefined) {
       return fail("Sit at a table to chat.");
@@ -663,10 +790,20 @@ export class World {
     if (!member) {
       return fail("Unknown member.");
     }
+    const placeId = this.memberPlace.get(memberId) ?? this.defaultPlaceId;
+    this.memberPlace.set(memberId, placeId);
+    if (!this.store.getPosition(memberId)) {
+      this.store.setPosition(memberId, { x: 0, y: 0 });
+    }
     this.connected.add(memberId);
+    const map = this.maps.get(placeId)!;
     return ok({
       memberId,
+      place: placeId,
       position: this.store.getPosition(memberId),
+      map: placeId,
+      revision: map.revision,
+      avatar: this.store.getAvatar(memberId),
       seatId: this.store.getMemberSeat(memberId),
       awards: this.store.listAwards(memberId)
     });
@@ -676,10 +813,17 @@ export class World {
     return this.connected.has(memberId);
   }
 
-  getSnapshot(): {
+  getPlace(memberId: string): string {
+    return this.currentPlaceId(memberId);
+  }
+
+  getSnapshot(placeId?: string): {
+    place: string;
+    revision: string;
     members: Array<{
       id: string;
       displayName: string;
+      avatar?: string;
       position: Point | undefined;
       seatId: string | undefined;
       drink: ReturnType<WorldStore["getDrink"]>;
@@ -690,35 +834,43 @@ export class World {
     }>;
     orbitPairs: Array<[string, string]>;
   } {
+    const targetPlace = placeId ?? this.defaultPlaceId;
+    const targetMap = this.maps.get(targetPlace)!;
     return {
-      members: this.store.listMembers().map((member) => {
-        const activePath = this.activePaths.get(member.id);
-        let path: Point[] | undefined;
-        let pathStartedAt: number | undefined;
-        let stepMs: number | undefined;
-        if (activePath) {
-          const elapsed = this.now() - activePath.startedAt;
-          const completed = Math.floor(elapsed / activePath.stepMs);
-          if (completed >= activePath.waypoints.length) {
-            this.activePaths.delete(member.id);
-          } else {
-            path = activePath.waypoints;
-            pathStartedAt = activePath.startedAt;
-            stepMs = activePath.stepMs;
+      place: targetPlace,
+      revision: targetMap.revision,
+      members: this.store
+        .listMembers()
+        .filter((member) => this.currentPlaceId(member.id) === targetPlace)
+        .map((member) => {
+          const activePath = this.activePaths.get(member.id);
+          let path: Point[] | undefined;
+          let pathStartedAt: number | undefined;
+          let stepMs: number | undefined;
+          if (activePath) {
+            const elapsed = this.now() - activePath.startedAt;
+            const completed = Math.floor(elapsed / activePath.stepMs);
+            if (completed >= activePath.waypoints.length) {
+              this.activePaths.delete(member.id);
+            } else {
+              path = activePath.waypoints;
+              pathStartedAt = activePath.startedAt;
+              stepMs = activePath.stepMs;
+            }
           }
-        }
-        return {
-          id: member.id,
-          displayName: member.displayName,
-          position: this.store.getPosition(member.id),
-          seatId: this.store.getMemberSeat(member.id),
-          drink: this.store.getDrink(member.id),
-          awards: this.store.listAwards(member.id),
-          path,
-          pathStartedAt,
-          stepMs
-        };
-      }),
+          return {
+            id: member.id,
+            displayName: member.displayName,
+            avatar: this.store.getAvatar(member.id),
+            position: this.store.getPosition(member.id),
+            seatId: this.store.getMemberSeat(member.id),
+            drink: this.store.getDrink(member.id),
+            awards: this.store.listAwards(member.id),
+            path,
+            pathStartedAt,
+            stepMs
+          };
+        }),
       orbitPairs: this.store.getOrbitPairs()
     };
   }
