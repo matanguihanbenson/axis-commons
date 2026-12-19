@@ -539,3 +539,51 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: src/world/map.ts, src/world/factory.ts, src/world/townSquareLayout.ts, web/src/scene.ts, web/src/main.ts, docs/help-local.md
+
+### D-044
+- Date: 19 December 2026
+- Area: Homes
+- Context: The pilot is ₱0 with no payments, and original-draft 5.6 lists virtual land ownership and economy simulation as out of scope.
+- Decision: Houses cost nothing in the pilot. A lot and its house are free to claim and build.
+- Alternatives considered: Free; or in-world coins with no real money value, which needs a coin balance and earning rules.
+- Why: Keeps the pilot inside its ₱0 scope and avoids economy simulation.
+- Evidence: "virtual land ownership" and "complex combat, levelling, or economy simulation" (docs/original-draft.txt 5.6)
+- Status: agent's call, pending owner (benny's yes)
+- Outcome: Pending benny's yes.
+- Source: agents/specs/homes-and-npcs.md section 7
+
+### D-045
+- Date: 19 December 2026
+- Area: Homes
+- Context: How many houses can exist at once in the pilot town square.
+- Decision: Only the empty lots already drawn in the town square. One house per lot, one lot per player. No new lots are created during the pilot.
+- Alternatives considered: Unlimited lots; or an expandable grid of lots.
+- Why: Keeps the world small and inside the one-neighbourhood pilot scope.
+- Evidence: "One neighbourhood with a tiny Plaza and adjoining café, up to 12 people total" (README.md 2)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: agents/specs/homes-and-npcs.md section 7
+
+### D-046
+- Date: 19 December 2026
+- Area: Homes
+- Context: Two players want the last free lot at the same time.
+- Decision: The first valid claim wins. The server transaction checks availability and duplicate action ID. The loser sees "That lot is no longer available." and can pick another lot.
+- Alternatives considered: A queue; or a random pick.
+- Why: Server authority and fairness, matching the seat claim pattern in D-011.
+- Evidence: "In one transaction check distance, availability, restrictions and duplicate action ID, then claim the seat." (docs/technical-plan.md 3)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: agents/specs/homes-and-npcs.md section 7
+
+### D-047
+- Date: 19 December 2026
+- Area: Homes
+- Context: Whether a built house is private, shared, or public space.
+- Decision: A built house is shared public space during the pilot. Any player in the town square can see it and enter its doorway. There is no owner-only control in the pilot.
+- Alternatives considered: Private owner-only space; or shared with the owner's permission.
+- Why: The pilot has no ownership or economy, so shared space keeps the house social.
+- Evidence: agent's call, pending owner
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: agents/specs/homes-and-npcs.md section 7
