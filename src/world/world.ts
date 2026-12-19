@@ -1,7 +1,17 @@
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
 import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
-import type { WorldStore } from "./store.js";
+import type { HouseRecord, LotRecord, WorldStore } from "./store.js";
+import {
+  BUILD_STAGES,
+  BUILD_STAGE_MS,
+  LOT_RELEASE_MS,
+  LOT_SPECS,
+  findBlueprint,
+  findLot,
+  isNextToLot,
+  stageRemainingMs
+} from "./homes.js";
 
 const MOVE_COOLDOWN_MS = 100;
 const SEAT_HOLD_MS = 30_000;
@@ -101,7 +111,8 @@ export class World {
     private readonly store: WorldStore,
     mapsOrMap: Map<string, TileMap> | TileMap,
     private readonly now: () => number = () => Date.now(),
-    private readonly seatHoldMs: number = 30_000
+    private readonly seatHoldMs: number = 30_000,
+    private readonly buildStageMs: number = BUILD_STAGE_MS
   ) {
     if (mapsOrMap instanceof Map) {
       this.maps = mapsOrMap;
@@ -257,6 +268,26 @@ export class World {
         }
         break;
       }
+      case "claimLot": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.claimLot(activeMember, envelope.intention.lotId);
+        }
+        break;
+      }
+      case "chooseBlueprint": {
+        if (activeMember === null) {
+          result = fail("Join first.");
+        } else {
+          result = this.chooseBlueprint(
+            activeMember,
+            envelope.intention.lotId,
+            envelope.intention.blueprintId
+          );
+        }
+        break;
+      }
       case "releaseSeat": {
         if (activeMember === null) {
           result = fail("Join first.");
@@ -331,6 +362,9 @@ export class World {
       }
     }
 
+    if (activeMember !== null) {
+      this.store.setMemberLastVisit(activeMember, this.now());
+    }
     if (result.ok && activeMember !== null) {
       this.store.setLastSeq(activeMember, envelope.seq);
     }
@@ -347,8 +381,11 @@ export class World {
       return fail("Unknown member.");
     }
     const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;
+    const map = this.maps.get(spawnPlaceId)!;
+    this.releaseExpiredLots(this.now());
+    this.store.setMemberLastVisit(memberId, this.now());
     this.memberPlace.set(memberId, spawnPlaceId);
-    this.store.setPosition(memberId, { x: 0, y: 0 });
+    this.store.setPosition(memberId, { ...map.spawn });
     for (const key of [...this.proposedThisVisit]) {
       if (key.includes(memberId)) {
         this.proposedThisVisit.delete(key);
@@ -361,7 +398,6 @@ export class World {
     }
     this.connected.add(memberId);
     this.lastMoveAt.set(memberId, this.now());
-    const map = this.maps.get(spawnPlaceId)!;
     return ok({
       memberId,
       place: spawnPlaceId,
@@ -598,7 +634,7 @@ export class World {
     if (!member) {
       return fail("Join first.");
     }
-    const allowed = ["avatar0", "avatar1", "avatar2", "avatar3"];
+    const allowed = ["avatar0", "avatar1", "avatar2", "avatar3", "male-base"];
     if (!allowed.includes(avatar)) {
       return fail("That avatar is not available.");
     }
@@ -1007,12 +1043,14 @@ export class World {
       return fail("Unknown member.");
     }
     const placeId = this.memberPlace.get(memberId) ?? this.defaultPlaceId;
+    const map = this.maps.get(placeId)!;
+    this.releaseExpiredLots(this.now());
+    this.store.setMemberLastVisit(memberId, this.now());
     this.memberPlace.set(memberId, placeId);
     if (!this.store.getPosition(memberId)) {
-      this.store.setPosition(memberId, { x: 0, y: 0 });
+      this.store.setPosition(memberId, { ...map.spawn });
     }
     this.connected.add(memberId);
-    const map = this.maps.get(placeId)!;
     return ok({
       memberId,
       place: placeId,
@@ -1022,6 +1060,223 @@ export class World {
       avatar: this.store.getAvatar(memberId),
       seatId: this.store.getMemberSeat(memberId),
       awards: this.store.listAwards(memberId)
+    });
+  }
+
+  claimLot(memberId: string, lotId: string, now = this.now()): ServerResult {
+    if (this.currentPlaceId(memberId) !== "town-square") {
+      return fail("That is not available here.");
+    }
+    const member = this.store.getMember(memberId);
+    const position = this.store.getPosition(memberId);
+    if (!member || !position) {
+      return fail("Join first.");
+    }
+    this.releaseExpiredLots(now);
+    const spec = findLot(lotId);
+    if (!spec) {
+      return fail("That lot is no longer available.");
+    }
+    if (this.store.listLots().some((lot) => lot.owner === memberId)) {
+      return fail("You already have a lot.");
+    }
+    const existing = this.store.getLot(spec.id);
+    if (existing?.owner) {
+      return fail("That lot is no longer available.");
+    }
+    if (!isNextToLot(spec, position)) {
+      return fail("Stand next to the lot to claim it.");
+    }
+
+    const houseId = `house-${spec.id}`;
+    const lot: LotRecord = existing ?? {
+      id: spec.id,
+      owner: null,
+      houseId: null,
+      claimedAt: null
+    };
+    lot.owner = memberId;
+    lot.houseId = houseId;
+    lot.claimedAt = now;
+    const house: HouseRecord = {
+      id: houseId,
+      lotId: spec.id,
+      ownerId: memberId,
+      styleId: null,
+      state: "awaiting-blueprint",
+      stage: 0,
+      stageStartedAt: null,
+      startedAt: null,
+      finishedAt: null
+    };
+    this.store.saveLot(lot);
+    this.store.saveHouse(house);
+    return ok({ lotId: lot.id, houseId, owner: memberId, state: house.state });
+  }
+
+  chooseBlueprint(
+    memberId: string,
+    lotId: string,
+    blueprintId: string,
+    now = this.now()
+  ): ServerResult {
+    if (this.currentPlaceId(memberId) !== "town-square") {
+      return fail("That is not available here.");
+    }
+    const lot = this.store.getLot(lotId);
+    if (!lot || lot.owner !== memberId || !lot.houseId) {
+      return fail("That lot is no longer available.");
+    }
+    const house = this.store.getHouse(lot.houseId);
+    if (!house || house.ownerId !== memberId) {
+      return fail("That lot is no longer available.");
+    }
+    const blueprint = findBlueprint(blueprintId);
+    if (!blueprint) {
+      return fail("That blueprint is not available.");
+    }
+    if (house.state !== "awaiting-blueprint") {
+      return fail("That build has already started.");
+    }
+    house.styleId = blueprint.id;
+    house.state = "building";
+    house.stage = 0;
+    house.stageStartedAt = now;
+    house.startedAt = now;
+    house.finishedAt = null;
+    this.store.saveHouse(house);
+    return ok({
+      lotId: lot.id,
+      blueprintId: blueprint.id,
+      stage: BUILD_STAGES[0],
+      stageIndex: 0,
+      stageStartedAt: now,
+      stageEndsAt: now + this.buildStageMs,
+      serverNow: now
+    });
+  }
+
+  private releaseLot(lotId: string): boolean {
+    const lot = this.store.getLot(lotId);
+    if (!lot || lot.owner === null) {
+      return false;
+    }
+    if (lot.houseId) {
+      this.store.deleteHouse(lot.houseId);
+    }
+    lot.owner = null;
+    lot.houseId = null;
+    lot.claimedAt = null;
+    this.store.saveLot(lot);
+    return true;
+  }
+
+  releaseExpiredLots(now = this.now()): boolean {
+    let changed = false;
+    for (const lot of this.store.listLots()) {
+      if (!lot.owner) {
+        continue;
+      }
+      const lastVisit = this.store.getMemberLastVisit(lot.owner);
+      if (lastVisit === undefined || now - lastVisit >= LOT_RELEASE_MS) {
+        changed = this.releaseLot(lot.id) || changed;
+      }
+    }
+    return changed;
+  }
+
+  releaseAllLots(): ServerResult {
+    let released = 0;
+    for (const lot of this.store.listLots()) {
+      if (this.releaseLot(lot.id)) {
+        released += 1;
+      }
+    }
+    this.store.clearLotsAndHouses();
+    return ok({ released });
+  }
+
+  nextAlarmAt(now = this.now()): number | null {
+    const deadlines: number[] = [];
+    for (const house of this.store.listHouses()) {
+      if (house.state === "building" && house.stage < BUILD_STAGES.length && house.stageStartedAt !== null) {
+        deadlines.push(house.stageStartedAt + this.buildStageMs);
+      }
+    }
+    for (const lot of this.store.listLots()) {
+      if (!lot.owner) {
+        continue;
+      }
+      const lastVisit = this.store.getMemberLastVisit(lot.owner);
+      deadlines.push((lastVisit ?? now) + LOT_RELEASE_MS);
+    }
+    if (deadlines.length === 0) {
+      return null;
+    }
+    return Math.min(...deadlines);
+  }
+
+  runAlarm(now = this.now()): boolean {
+    let changed = this.releaseExpiredLots(now);
+    for (const house of this.store.listHouses()) {
+      if (house.state !== "building" || house.stageStartedAt === null) {
+        continue;
+      }
+      let stage = house.stage;
+      let stageStartedAt = house.stageStartedAt;
+      while (stage < BUILD_STAGES.length && now >= stageStartedAt + this.buildStageMs) {
+        stage += 1;
+        stageStartedAt += this.buildStageMs;
+      }
+      if (stage !== house.stage) {
+        house.stage = stage;
+        house.stageStartedAt = stageStartedAt;
+        if (stage >= BUILD_STAGES.length) {
+          house.state = "finished";
+          house.finishedAt = stageStartedAt;
+        }
+        this.store.saveHouse(house);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private snapshotHouse(house: HouseRecord, now: number): Record<string, unknown> {
+    const finished = house.state === "finished" || house.stage >= BUILD_STAGES.length;
+    const stageName = finished ? "finished" : BUILD_STAGES[house.stage];
+    const stageEndsAt =
+      house.state === "building" && house.stageStartedAt !== null
+        ? house.stageStartedAt + this.buildStageMs
+        : null;
+    return {
+      id: house.id,
+      lotId: house.lotId,
+      ownerId: house.ownerId,
+      styleId: house.styleId,
+      state: finished ? "finished" : house.state,
+      stage: finished ? BUILD_STAGES.length : house.stage,
+      stageName,
+      stageStartedAt: house.stageStartedAt,
+      stageEndsAt,
+      remainingMs: stageEndsAt === null ? 0 : stageRemainingMs(house.stageStartedAt!, house.stage, now, this.buildStageMs),
+      startedAt: house.startedAt,
+      finishedAt: house.finishedAt
+    };
+  }
+
+  private snapshotLots(now: number): Array<Record<string, unknown>> {
+    return LOT_SPECS.map((spec) => {
+      const lot = this.store.getLot(spec.id);
+      const house = lot?.houseId ? this.store.getHouse(lot.houseId) : undefined;
+      return {
+        id: spec.id,
+        name: spec.name,
+        owner: lot?.owner ?? null,
+        ownerName: lot?.owner ? this.store.getMember(lot.owner)?.displayName ?? lot.owner : null,
+        houseId: lot?.houseId ?? null,
+        house: house ? this.snapshotHouse(house, now) : null
+      };
     });
   }
 
@@ -1045,13 +1300,18 @@ export class World {
       drink: ReturnType<WorldStore["getDrink"]>;
       awards: string[];
       path?: Point[];
+      pathStart?: Point;
       pathStartedAt?: number;
       stepMs?: number;
     }>;
     orbitPairs: Array<[string, string]>;
+    lots: Array<Record<string, unknown>>;
+    serverNow: number;
   } {
     const targetPlace = placeId ?? this.defaultPlaceId;
     const targetMap = this.maps.get(targetPlace)!;
+    const now = this.now();
+    this.runAlarm(now);
     return {
       place: targetPlace,
       revision: targetMap.revision,
@@ -1061,6 +1321,7 @@ export class World {
         .map((member) => {
           const activePath = this.activePaths.get(member.id);
           let path: Point[] | undefined;
+          let pathStart: Point | undefined;
           let pathStartedAt: number | undefined;
           let stepMs: number | undefined;
           if (activePath) {
@@ -1070,6 +1331,7 @@ export class World {
               this.activePaths.delete(member.id);
             } else {
               path = activePath.waypoints;
+              pathStart = { ...activePath.start };
               pathStartedAt = activePath.startedAt;
               stepMs = activePath.stepMs;
             }
@@ -1083,6 +1345,7 @@ export class World {
             drink: member.id === forMemberId ? this.store.getDrink(member.id) : undefined,
             awards: member.id === forMemberId ? this.store.listAwards(member.id) : [],
             path,
+            pathStart,
             pathStartedAt,
             stepMs
           };
@@ -1090,7 +1353,9 @@ export class World {
       orbitPairs:
         forMemberId === undefined
           ? []
-          : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId))
+          : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
+      lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
+      serverNow: now
     };
   }
 

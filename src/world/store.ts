@@ -35,6 +35,49 @@ export interface OrbitRequest {
   to: string;
 }
 
+export interface LotRecord {
+  id: string;
+  owner: string | null;
+  houseId: string | null;
+  claimedAt: number | null;
+}
+
+export interface HouseRecord {
+  id: string;
+  lotId: string;
+  ownerId: string;
+  styleId: string | null;
+  state: "awaiting-blueprint" | "building" | "finished";
+  stage: number;
+  stageStartedAt: number | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+}
+
+export const LOT_HOUSE_SQLITE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS lots (
+  id TEXT PRIMARY KEY,
+  ownerId TEXT,
+  houseId TEXT,
+  claimedAt INTEGER
+);
+CREATE TABLE IF NOT EXISTS houses (
+  id TEXT PRIMARY KEY,
+  lotId TEXT NOT NULL UNIQUE,
+  ownerId TEXT NOT NULL,
+  styleId TEXT,
+  state TEXT NOT NULL,
+  stage INTEGER NOT NULL,
+  stageStartedAt INTEGER,
+  startedAt INTEGER,
+  finishedAt INTEGER
+);
+CREATE TABLE IF NOT EXISTS member_visits (
+  memberId TEXT PRIMARY KEY,
+  lastVisitAt INTEGER NOT NULL
+);
+`;
+
 export interface WorldStore {
   getMember(id: string): MemberRecord | undefined;
   listMembers(): MemberRecord[];
@@ -63,6 +106,16 @@ export interface WorldStore {
   removeOrbitPair(a: string, b: string): void;
   getTableMessages(tableId: string): TableMessage[];
   addTableMessage(message: TableMessage): void;
+  getLot(lotId: string): LotRecord | undefined;
+  listLots(): LotRecord[];
+  saveLot(lot: LotRecord): void;
+  getHouse(houseId: string): HouseRecord | undefined;
+  listHouses(): HouseRecord[];
+  saveHouse(house: HouseRecord): void;
+  deleteHouse(houseId: string): void;
+  clearLotsAndHouses(): void;
+  getMemberLastVisit(memberId: string): number | undefined;
+  setMemberLastVisit(memberId: string, at: number): void;
   getActionResult(actionId: string): import("../protocol.js").ServerResult | undefined;
   setActionResult(actionId: string, result: import("../protocol.js").ServerResult): void;
   getLastSeq(memberId: string): number | undefined;
@@ -81,6 +134,9 @@ export class InMemoryStore implements WorldStore {
   private tableMessages = new Map<string, TableMessage[]>();
   private actionResults = new Map<string, import("../protocol.js").ServerResult>();
   private lastSeq = new Map<string, number>();
+  private lots = new Map<string, LotRecord>();
+  private houses = new Map<string, HouseRecord>();
+  private memberVisits = new Map<string, number>();
 
   constructor(members: MemberRecord[], seats: SeatRecord[]) {
     for (const member of members) {
@@ -246,6 +302,49 @@ export class InMemoryStore implements WorldStore {
 
   setLastSeq(memberId: string, seq: number): void {
     this.lastSeq.set(memberId, seq);
+  }
+
+  getLot(lotId: string): LotRecord | undefined {
+    const lot = this.lots.get(lotId);
+    return lot ? { ...lot } : undefined;
+  }
+
+  listLots(): LotRecord[] {
+    return [...this.lots.values()].map((lot) => ({ ...lot }));
+  }
+
+  saveLot(lot: LotRecord): void {
+    this.lots.set(lot.id, { ...lot });
+  }
+
+  getHouse(houseId: string): HouseRecord | undefined {
+    const house = this.houses.get(houseId);
+    return house ? { ...house } : undefined;
+  }
+
+  listHouses(): HouseRecord[] {
+    return [...this.houses.values()].map((house) => ({ ...house }));
+  }
+
+  saveHouse(house: HouseRecord): void {
+    this.houses.set(house.id, { ...house });
+  }
+
+  deleteHouse(houseId: string): void {
+    this.houses.delete(houseId);
+  }
+
+  clearLotsAndHouses(): void {
+    this.lots.clear();
+    this.houses.clear();
+  }
+
+  getMemberLastVisit(memberId: string): number | undefined {
+    return this.memberVisits.get(memberId);
+  }
+
+  setMemberLastVisit(memberId: string, at: number): void {
+    this.memberVisits.set(memberId, at);
   }
 }
 

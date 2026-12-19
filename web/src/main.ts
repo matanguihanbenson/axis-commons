@@ -3,6 +3,8 @@ import "./style.css";
 import * as PIXI from "pixi.js";
 import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
+import { easeCameraPosition, positionAlongWalk } from "./motion.js";
+import { BUILD_STAGES, HOUSE_BLUEPRINTS, LOT_SPECS, lotBounds } from "../../src/world/homes.js";
 import {
   makePixelTexture,
   floorA,
@@ -13,26 +15,79 @@ import {
   chairTile,
   cupTile,
   stampTile,
-  townPaving,
-  townGrass,
-  townPath,
-  townFountain,
-  townBuilding,
-  townDoorCafe,
-  townDoorLocked,
-  townTree,
-  townBench,
-  townLamp,
-  townFlower,
-  townPlanter,
-  avatarA,
-  avatarB,
-  avatarC,
-  avatarD,
+  blueprintArt,
+  paintPixelGrid,
   palettes
 } from "./pixelArt.js";
 
 const TILE = 48;
+const CITY_ART_SCALE = TILE / 16;
+const CAMERA_FOLLOW_SPEED = 20;
+const BASE_DIRECTIONS = [
+  "south",
+  "south-west",
+  "west",
+  "north-west",
+  "north",
+  "north-east",
+  "east",
+  "south-east"
+] as const;
+type BaseDirection = (typeof BASE_DIRECTIONS)[number];
+const BASE_DIRECTION_BY_DELTA: Record<string, BaseDirection> = {
+  "0,1": "south",
+  "-1,1": "south-west",
+  "-1,0": "west",
+  "-1,-1": "north-west",
+  "0,-1": "north",
+  "1,-1": "north-east",
+  "1,0": "east",
+  "1,1": "south-east"
+};
+const BASE_FRAME_MS = 125;
+const CITY_TILE_ALIASES: Record<string, string> = {
+  grassAlt: "grass",
+  paving: "city-plaza-paving",
+  path: "city-concrete-sidewalk",
+  road: "city-asphalt-road",
+  roadMark: "road-lane-dash-horizontal",
+  crosswalk: "road-crosswalk-horizontal"
+};
+const CITY_ATLAS_FRAMES: Record<string, [number, number, number, number]> = {
+  fountain: [112, 0, 16, 16],
+  building: [128, 0, 16, 16],
+  doorCafe: [144, 0, 16, 16],
+  doorLocked: [160, 0, 16, 16],
+  tree: [176, 0, 16, 16],
+  bench: [192, 0, 16, 16],
+  lamp: [208, 0, 16, 16],
+  flower: [224, 0, 16, 16],
+  planter: [240, 0, 16, 16],
+  lotDirt: [0, 16, 16, 16],
+  lotMarker: [16, 16, 16, 16],
+  "car-red": [0, 32, 32, 16],
+  "car-blue": [40, 32, 32, 16],
+  "car-yellow": [80, 32, 32, 16],
+  "car-green": [120, 32, 32, 16],
+  "car-copper": [160, 32, 32, 16],
+  "car-rose": [200, 32, 32, 16],
+  "house-cottage": [0, 96, 32, 32],
+  "house-townhouse": [32, 96, 32, 32],
+  "house-shop-house": [64, 96, 32, 32],
+  "stage-0": [0, 128, 32, 32],
+  "stage-1": [32, 128, 32, 32],
+  "stage-2": [64, 128, 32, 32],
+  "stage-3": [96, 128, 32, 32],
+  "stage-4": [128, 128, 32, 32],
+  "building-upper-a": [0, 48, 16, 16],
+  "building-lower-a": [16, 48, 16, 16],
+  "building-upper-b": [32, 48, 16, 16],
+  "building-lower-b": [48, 48, 16, 16],
+  "bench-long": [64, 48, 32, 16],
+  "fountain-large": [96, 96, 32, 32],
+  "tree-large": [128, 64, 24, 32],
+  "lamp-large": [152, 64, 16, 32]
+};
 const scenes = new Map([
   ["town-square", townSquareScene],
   ["cafe-corner", cafeScene]
@@ -56,8 +111,14 @@ const orbitStateEl = document.querySelector<HTMLElement>("#orbitState")!;
 const chatInput = document.querySelector<HTMLInputElement>("#chatInput")!;
 const seatSelect = document.querySelector<HTMLSelectElement>("#seatSelect")!;
 const orbitTarget = document.querySelector<HTMLSelectElement>("#orbitTarget")!;
+const lotSelect = document.querySelector<HTMLSelectElement>("#lotSelect")!;
+const claimLotButton = document.querySelector<HTMLButtonElement>("#claimLot")!;
+const homesStatusEl = document.querySelector<HTMLElement>("#homesStatus")!;
+const blueprintPicker = document.querySelector<HTMLElement>("#blueprintPicker")!;
+const blueprintChoices = document.querySelector<HTMLElement>("#blueprintChoices")!;
+const locationNameEl = document.querySelector<HTMLElement>("#locationName")!;
 
-if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconnectEl || !orbitStateEl || !chatInput || !seatSelect || !orbitTarget) {
+if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconnectEl || !orbitStateEl || !chatInput || !seatSelect || !orbitTarget || !lotSelect || !claimLotButton || !homesStatusEl || !blueprintPicker || !blueprintChoices || !locationNameEl) {
   throw new Error("Missing UI elements.");
 }
 
@@ -68,7 +129,6 @@ let seq = 0;
 let actionCounter = 0;
 let pendingKind: string | null = null;
 let myPosition = { x: 0, y: 0 };
-let myAvatar: string | undefined;
 let currentPlace = "cafe-corner";
 let currentMap = townSquareMap;
 let currentScene = townSquareScene;
@@ -83,22 +143,71 @@ let reconnecting = false;
 let members: Array<{
   id: string;
   displayName: string;
-  avatar?: string;
   position?: { x: number; y: number };
   seatId?: string | null;
   drink?: { status: string } | null;
   awards?: string[];
   path?: { x: number; y: number }[];
+  pathStart?: { x: number; y: number };
   pathStartedAt?: number;
   stepMs?: number;
 }> = [];
 let chatMessages: Array<{ memberId: string; text: string; audience: string }> = [];
 let orbitState: "none" | "pending" | "mutual" = "none";
+interface HouseView {
+  id: string;
+  lotId: string;
+  ownerId: string;
+  styleId: string | null;
+  state: "awaiting-blueprint" | "building" | "finished";
+  stage: number;
+  stageName: string;
+  stageStartedAt: number | null;
+  stageEndsAt: number | null;
+  remainingMs: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+}
+interface LotView {
+  id: string;
+  name: string;
+  owner: string | null;
+  ownerName: string | null;
+  houseId: string | null;
+  house: HouseView | null;
+}
+let lots: LotView[] = [];
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let app: PIXI.Application;
 let worldLayer: PIXI.Container;
+let sceneLayer: PIXI.Container;
+let trafficLayer: PIXI.Container;
+let markerLayer: PIXI.Container;
+let actorLayer: PIXI.Container;
+let destinationMarker: PIXI.Graphics;
 const textures = new Map<string, PIXI.Texture>();
+const trafficSprites: Array<{
+  sprite: PIXI.Sprite;
+  laneY: number;
+  direction: number;
+  speed: number;
+  offset: number;
+}> = [];
+const actorSprites: Array<{
+  member: (typeof members)[number];
+  root: PIXI.Container;
+  shadow: PIXI.Graphics;
+  avatar: PIXI.Sprite;
+  nameplate: PIXI.Graphics;
+  name: PIXI.Text;
+  facing: BaseDirection;
+}> = [];
+const baseTextures = new Map<string, PIXI.Texture>();
+const lastBaseFacing = new Map<string, BaseDirection>();
+let lastRendererSize = { width: 0, height: 0 };
+let cameraInitialized = false;
+let lastCameraUpdateAt = 0;
 
 function wsUrl(): string {
   return import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8080";
@@ -127,23 +236,36 @@ function clearRefusal(): void {
   refusalsEl.textContent = "";
 }
 
-function avatarIndex(id: string): number {
-  if (id === "ana") {
-    return 0;
+async function ensureTextures(): Promise<void> {
+  const atlas = await PIXI.Assets.load<PIXI.Texture>("/assets/city-atlas.svg");
+  atlas.source.scaleMode = "nearest";
+  for (const [name, [x, y, width, height]] of Object.entries(CITY_ATLAS_FRAMES)) {
+    textures.set(name, new PIXI.Texture({
+      source: atlas.source,
+      frame: new PIXI.Rectangle(x, y, width, height)
+    }));
   }
-  if (id === "ben") {
-    return 1;
+  const cityTiles = await PIXI.Assets.load<PIXI.Spritesheet>(
+    "/assets/tiles/city/axis-commons-tiles.json"
+  );
+  cityTiles.textureSource.scaleMode = "linear";
+  for (const [name, texture] of Object.entries(cityTiles.textures)) {
+    textures.set(name, texture);
   }
-  if (id === "observer") {
-    return 2;
+  for (const [name, sourceName] of Object.entries(CITY_TILE_ALIASES)) {
+    const texture = cityTiles.textures[sourceName];
+    if (!texture) {
+      throw new Error(`Missing city tile texture ${sourceName}.`);
+    }
+    textures.set(name, texture);
   }
-  return 3;
-}
-
-const avatarGrids = [avatarA, avatarB, avatarC, avatarD];
-const avatarPalettes = [palettes.avatarA, palettes.avatarB, palettes.avatarC, palettes.avatarD];
-
-function ensureTextures(): void {
+  const baseSheet = await PIXI.Assets.load<PIXI.Spritesheet>(
+    "/assets/characters/female/base/walk/axis-commons-female-base-walk.json"
+  );
+  baseSheet.textureSource.scaleMode = "nearest";
+  for (const [name, texture] of Object.entries(baseSheet.textures)) {
+    baseTextures.set(name, texture);
+  }
   textures.set("floorA", makePixelTexture(floorA, palettes.floor, "floorA"));
   textures.set("floorB", makePixelTexture(floorB, palettes.floorB, "floorB"));
   textures.set("wall", makePixelTexture(wallTile, palettes.wall, "wall"));
@@ -152,21 +274,6 @@ function ensureTextures(): void {
   textures.set("chair", makePixelTexture(chairTile, palettes.chair, "chair"));
   textures.set("cup", makePixelTexture(cupTile, palettes.cup, "cup"));
   textures.set("stamp", makePixelTexture(stampTile, palettes.stamp, "stamp"));
-  textures.set("paving", makePixelTexture(townPaving, palettes.townPaving, "paving"));
-  textures.set("grass", makePixelTexture(townGrass, palettes.townGrass, "grass"));
-  textures.set("path", makePixelTexture(townPath, palettes.townPath, "path"));
-  textures.set("fountain", makePixelTexture(townFountain, palettes.townFountain, "fountain"));
-  textures.set("building", makePixelTexture(townBuilding, palettes.townBuilding, "building"));
-  textures.set("doorCafe", makePixelTexture(townDoorCafe, palettes.townDoorCafe, "doorCafe"));
-  textures.set("doorLocked", makePixelTexture(townDoorLocked, palettes.townDoorLocked, "doorLocked"));
-  textures.set("tree", makePixelTexture(townTree, palettes.townTree, "tree"));
-  textures.set("bench", makePixelTexture(townBench, palettes.townBench, "bench"));
-  textures.set("lamp", makePixelTexture(townLamp, palettes.townLamp, "lamp"));
-  textures.set("flower", makePixelTexture(townFlower, palettes.townFlower, "flower"));
-  textures.set("planter", makePixelTexture(townPlanter, palettes.townPlanter, "planter"));
-  for (let i = 0; i < avatarGrids.length; i += 1) {
-    textures.set(`avatar${i}`, makePixelTexture(avatarGrids[i], avatarPalettes[i], `avatar${i}`));
-  }
 }
 
 function tileTexture(kind: string): PIXI.Texture {
@@ -177,45 +284,258 @@ function tileTexture(kind: string): PIXI.Texture {
   return texture;
 }
 
+function buildingTextureName(x: number, y: number): string {
+  if (currentPlace !== "town-square" || y > 1 || x < 4 || x > 11) {
+    return "building";
+  }
+  const side = x < 8 ? "a" : "b";
+  return `building-${y === 0 ? "upper" : "lower"}-${side}`;
+}
+
+function addTile(textureName: string, x: number, y: number, tileSize: number): void {
+  const sprite = new PIXI.Sprite(tileTexture(textureName));
+  sprite.x = x * tileSize;
+  sprite.y = y * tileSize;
+  sprite.width = tileSize;
+  sprite.height = tileSize;
+  sceneLayer.addChild(sprite);
+}
 
 function currentPosition(member: (typeof members)[number]): { x: number; y: number } | undefined {
-  if (!member.position) {
-    return undefined;
-  }
-  if (reducedMotion || !member.path || !member.pathStartedAt || !member.stepMs || member.path.length === 0) {
-    return member.position;
-  }
-  const elapsed = Date.now() - member.pathStartedAt;
-  const total = member.path.length * member.stepMs;
-  if (elapsed >= total) {
-    return member.position;
-  }
-  const index = Math.min(member.path.length - 1, Math.floor(elapsed / member.stepMs));
-  return member.path[index];
+  return positionAlongWalk(member, Date.now(), reducedMotion);
 }
 
 
-function avatarTextureName(member: (typeof members)[number]): string {
-  if (member.avatar) {
-    return member.avatar;
+function baseTexture(direction: BaseDirection, frame: number): PIXI.Texture {
+  const texture = baseTextures.get(`female-base-${direction}-${frame}`);
+  if (!texture) {
+    throw new Error(`Missing female base sprite ${direction}-${frame}.`);
   }
-  return `avatar${avatarIndex(member.id)}`;
+  return texture;
 }
 
-function render(): void {
-  worldLayer.removeChildren();
+function baseAnimation(
+  member: (typeof members)[number],
+  now: number,
+  fallback: BaseDirection
+): { direction: BaseDirection; frame: number } {
+  if (
+    !member.path ||
+    !member.pathStart ||
+    !member.pathStartedAt ||
+    !member.stepMs ||
+    member.path.length === 0
+  ) {
+    return { direction: fallback, frame: 0 };
+  }
 
-  const tileSize = currentScene.tileSize;
-  for (let y = 0; y < currentScene.height; y += 1) {
-    for (let x = 0; x < currentScene.width; x += 1) {
-      const kind = currentScene.tiles[y][x];
-      const sprite = new PIXI.Sprite(tileTexture(kind));
-      sprite.x = x * tileSize;
-      sprite.y = y * tileSize;
+  const elapsed = Math.max(0, now - member.pathStartedAt);
+  if (elapsed >= member.path.length * member.stepMs) {
+    return { direction: fallback, frame: 0 };
+  }
+
+  const step = Math.min(member.path.length - 1, Math.floor(elapsed / member.stepMs));
+  const previous = step === 0 ? member.pathStart : member.path[step - 1];
+  const next = member.path[step];
+  const delta = `${Math.sign(next.x - previous.x)},${Math.sign(next.y - previous.y)}`;
+  const direction = BASE_DIRECTION_BY_DELTA[delta] ?? fallback;
+  return {
+    direction,
+    frame: reducedMotion ? 0 : Math.floor(elapsed / BASE_FRAME_MS) % 6
+  };
+}
+
+function formatRemaining(ms: number): string {
+  const left = Math.max(0, ms);
+  if (left >= 60_000) {
+    return `${Math.ceil(left / 60_000)} min`;
+  }
+  return `${Math.ceil(left / 1000)} s`;
+}
+
+function drawLots(tileSize: number): void {
+  for (const spec of LOT_SPECS) {
+    const view = lots.find((lot) => lot.id === spec.id);
+    const bounds = lotBounds(spec);
+    const lotX = bounds.minX * tileSize;
+    const lotY = bounds.minY * tileSize;
+    const lotWidth = bounds.width * tileSize;
+    const lotHeight = bounds.height * tileSize;
+
+    for (const tile of spec.tiles) {
+      const sprite = new PIXI.Sprite(tileTexture("lotDirt"));
+      sprite.x = tile.x * tileSize;
+      sprite.y = tile.y * tileSize;
       sprite.width = tileSize;
       sprite.height = tileSize;
-      worldLayer.addChild(sprite);
+      sceneLayer.addChild(sprite);
     }
+
+    const outline = new PIXI.Graphics();
+    outline.rect(lotX + 2, lotY + 2, lotWidth - 4, lotHeight - 4);
+    outline.stroke({ width: 3, color: 0x6b5a3a, alpha: 0.5 });
+    sceneLayer.addChild(outline);
+
+    const owner = view?.owner ?? null;
+    if (!owner) {
+      const prompt = new PIXI.Text({
+        text: "Claim lot",
+        style: {
+          fontFamily: "system-ui, sans-serif",
+          fontSize: 11,
+          fill: 0x3b2a1a
+        }
+      });
+      prompt.anchor.set(0.5, 0.5);
+      prompt.x = lotX + lotWidth / 2;
+      prompt.y = lotY + lotHeight / 2;
+      sceneLayer.addChild(prompt);
+      continue;
+    }
+
+    const ownerLabel = new PIXI.Text({
+      text: view?.ownerName ?? owner,
+      style: {
+        fontFamily: "system-ui, sans-serif",
+        fontSize: 11,
+        fill: 0x2b1f14
+      }
+    });
+    ownerLabel.anchor.set(0.5, 1);
+    ownerLabel.x = lotX + lotWidth / 2;
+    ownerLabel.y = lotY + lotHeight - 4;
+    sceneLayer.addChild(ownerLabel);
+
+    const marker = new PIXI.Sprite(tileTexture("lotMarker"));
+    marker.x = lotX + lotWidth - 28;
+    marker.y = lotY + 4;
+    marker.width = 24;
+    marker.height = 24;
+    sceneLayer.addChild(marker);
+
+    const house = view?.house;
+    if (!house) {
+      continue;
+    }
+    if (house.state === "building" && house.stage >= 0 && house.stage < BUILD_STAGES.length) {
+      const stageTexture = textures.get(`stage-${house.stage}`);
+      if (stageTexture) {
+        const stageSprite = new PIXI.Sprite(stageTexture);
+        stageSprite.x = lotX;
+        stageSprite.y = lotY;
+        stageSprite.width = lotWidth;
+        stageSprite.height = lotHeight;
+        sceneLayer.addChild(stageSprite);
+      }
+      const remaining = house.stageEndsAt !== null
+        ? Math.max(0, house.stageEndsAt - Date.now())
+        : house.remainingMs;
+      const stageName = house.stageName || BUILD_STAGES[house.stage] || "Building";
+      const progress = new PIXI.Text({
+        text: `${stageName} - ${formatRemaining(remaining)} left`,
+        style: {
+          fontFamily: "system-ui, sans-serif",
+          fontSize: 10,
+          fill: 0x2b1f14
+        }
+      });
+      progress.anchor.set(0.5, 1);
+      progress.x = lotX + lotWidth / 2;
+      progress.y = lotY + lotHeight - 18;
+      sceneLayer.addChild(progress);
+    } else if (house.state === "finished" && house.styleId) {
+      const houseTexture = textures.get(`house-${house.styleId}`);
+      if (houseTexture) {
+        const houseSprite = new PIXI.Sprite(houseTexture);
+        houseSprite.x = lotX;
+        houseSprite.y = lotY;
+        houseSprite.width = lotWidth;
+        houseSprite.height = lotHeight;
+        sceneLayer.addChild(houseSprite);
+      }
+    }
+  }
+}
+
+function renderScene(): void {
+  sceneLayer.removeChildren();
+  const tileSize = currentScene.tileSize;
+  const props: PIXI.Sprite[] = [];
+  for (let y = 0; y < currentScene.height; y += 1) {
+    for (let x = 0; x < currentScene.width; x += 1) {
+      let kind = currentScene.tiles[y][x];
+      const grass = (x * 7 + y * 13) % 4 === 0 ? "grassAlt" : "grass";
+      if (kind === "grass" && (x * 7 + y * 13) % 4 === 0) {
+        kind = "grassAlt";
+      }
+      if (kind === "roadMark") {
+        addTile("road", x, y, tileSize);
+        addTile("roadMark", x, y, tileSize);
+        continue;
+      }
+      if (kind === "tree") {
+        addTile(grass, x, y, tileSize);
+        const tree = new PIXI.Sprite(tileTexture("tree-large"));
+        tree.anchor.set(0.5, 1);
+        tree.width = 24 * CITY_ART_SCALE;
+        tree.height = 32 * CITY_ART_SCALE;
+        tree.position.set(x * tileSize + tileSize / 2, (y + 1) * tileSize);
+        props.push(tree);
+        continue;
+      }
+      if (kind === "lamp") {
+        addTile("paving", x, y, tileSize);
+        const lamp = new PIXI.Sprite(tileTexture("lamp-large"));
+        lamp.anchor.set(0.5, 1);
+        lamp.width = 16 * CITY_ART_SCALE;
+        lamp.height = 32 * CITY_ART_SCALE;
+        lamp.position.set(x * tileSize + tileSize / 2, (y + 1) * tileSize);
+        props.push(lamp);
+        continue;
+      }
+      if (kind === "bench") {
+        if (currentScene.tiles[y][x - 1] === "bench") {
+          continue;
+        }
+        const longBench = currentScene.tiles[y][x + 1] === "bench";
+        addTile(grass, x, y, tileSize);
+        if (longBench) {
+          addTile(grass, x + 1, y, tileSize);
+        }
+        const bench = new PIXI.Sprite(tileTexture(longBench ? "bench-long" : "bench"));
+        bench.width = (longBench ? 24 : 16) * CITY_ART_SCALE;
+        bench.height = 10 * CITY_ART_SCALE;
+        const benchSpan = longBench ? tileSize * 2 : tileSize;
+        bench.position.set(
+          x * tileSize + (benchSpan - bench.width) / 2,
+          y * tileSize + (tileSize - bench.height) / 2
+        );
+        props.push(bench);
+        continue;
+      }
+      if (kind === "fountain") {
+        addTile("paving", x, y, tileSize);
+        if (
+          currentScene.tiles[y][x + 1] === "fountain" &&
+          currentScene.tiles[y + 1]?.[x] === "fountain" &&
+          currentScene.tiles[y + 1]?.[x + 1] === "fountain"
+        ) {
+          const fountain = new PIXI.Sprite(tileTexture("fountain-large"));
+          fountain.x = x * tileSize;
+          fountain.y = y * tileSize;
+          fountain.width = 32 * CITY_ART_SCALE;
+          fountain.height = 32 * CITY_ART_SCALE;
+          props.push(fountain);
+        }
+        continue;
+      }
+      const textureName = kind === "building" ? buildingTextureName(x, y) : kind;
+      addTile(textureName, x, y, tileSize);
+    }
+  }
+
+  if (currentPlace === "town-square") {
+    drawLots(tileSize);
   }
 
   for (const furniture of currentScene.furniture) {
@@ -225,7 +545,7 @@ function render(): void {
     sprite.y = furniture.y * tileSize;
     sprite.width = furniture.width * tileSize;
     sprite.height = furniture.height * tileSize;
-    worldLayer.addChild(sprite);
+    sceneLayer.addChild(sprite);
   }
 
   if (currentScene.labels) {
@@ -235,7 +555,7 @@ function render(): void {
       chair.y = seat.position.y * tileSize;
       chair.width = tileSize;
       chair.height = tileSize;
-      worldLayer.addChild(chair);
+      sceneLayer.addChild(chair);
 
       const label = new PIXI.Text({
         text: seat.id,
@@ -248,54 +568,125 @@ function render(): void {
       label.x = seat.position.x * tileSize + tileSize / 2;
       label.y = seat.position.y * tileSize + 2;
       label.anchor.set(0.5, 0);
-      worldLayer.addChild(label);
+      sceneLayer.addChild(label);
     }
   }
+  sceneLayer.addChild(...props);
+  trafficLayer.visible = currentPlace === "town-square";
+}
 
+function renderActors(): void {
+  actorLayer.removeChildren();
+  actorSprites.length = 0;
   for (const member of members) {
     const position = currentPosition(member);
     if (!position) {
       continue;
     }
-    const index = avatarIndex(member.id);
-    const avatar = new PIXI.Sprite(tileTexture(avatarTextureName(member)));
-    avatar.x = position.x * tileSize;
-    avatar.y = position.y * tileSize;
-    avatar.width = tileSize;
-    avatar.height = tileSize;
-    worldLayer.addChild(avatar);
-
+    const root = new PIXI.Container();
+    const shadow = new PIXI.Graphics();
+    shadow.ellipse(0, 0, 13, 4).fill({ color: 0x21342e, alpha: 0.3 });
+    const facing = lastBaseFacing.get(member.id) ?? "south";
+    const avatar = new PIXI.Sprite(baseTexture(facing, 0));
+    avatar.anchor.set(0.5, 0.92);
+    avatar.width = 64;
+    avatar.height = 64;
     const name = new PIXI.Text({
       text: member.displayName,
       style: {
         fontFamily: "system-ui, sans-serif",
-        fontSize: 11,
-        fill: 0x111111
+        fontSize: 10,
+        fill: 0xfff4df,
+        fontWeight: "600"
       }
     });
-    name.x = position.x * tileSize + tileSize / 2;
-    name.y = position.y * tileSize - 2;
     name.anchor.set(0.5, 1);
-    worldLayer.addChild(name);
+    const nameplate = new PIXI.Graphics();
+    nameplate.roundRect(-name.width / 2 - 5, -63, name.width + 10, 15, 5);
+    nameplate.fill({ color: 0x20312d, alpha: 0.9 });
+    name.position.set(0, -64);
+    root.addChild(shadow, avatar);
 
     if (member.awards && member.awards.length > 0) {
       const badge = new PIXI.Sprite(tileTexture("stamp"));
-      badge.x = position.x * tileSize + 2;
-      badge.y = position.y * tileSize + tileSize - 18;
       badge.width = 16;
       badge.height = 16;
-      worldLayer.addChild(badge);
+      badge.position.set(4, -18);
+      root.addChild(badge);
     }
 
     if (member.drink?.status === "delivered") {
       const cup = new PIXI.Sprite(tileTexture("cup"));
-      cup.x = position.x * tileSize + tileSize - 18;
-      cup.y = position.y * tileSize + tileSize - 20;
       cup.width = 16;
       cup.height = 16;
-      worldLayer.addChild(cup);
+      cup.position.set(-20, -18);
+      root.addChild(cup);
+    }
+    root.addChild(nameplate, name);
+    actorLayer.addChild(root);
+    actorSprites.push({ member, root, shadow, avatar, nameplate, name, facing });
+  }
+  updateActorPositions();
+}
+
+function updateActorPositions(): void {
+  const tileSize = currentScene.tileSize;
+  for (const actor of actorSprites) {
+    const position = currentPosition(actor.member);
+    if (!position) {
+      actor.root.visible = false;
+      continue;
+    }
+    actor.root.visible = true;
+    actor.root.position.set(position.x * tileSize + tileSize / 2, position.y * tileSize + tileSize - 4);
+    const animation = baseAnimation(actor.member, Date.now(), actor.facing);
+    actor.facing = animation.direction;
+    lastBaseFacing.set(actor.member.id, animation.direction);
+    const texture = baseTexture(animation.direction, animation.frame);
+    if (actor.avatar.texture !== texture) {
+      actor.avatar.texture = texture;
     }
   }
+}
+
+function createTraffic(): void {
+  const cars = ["car-red", "car-blue", "car-yellow", "car-green", "car-copper", "car-rose"];
+  for (let index = 0; index < cars.length; index += 1) {
+    const direction = index < 3 ? -1 : 1;
+    const sprite = new PIXI.Sprite(tileTexture(cars[index]));
+    sprite.anchor.set(0.5);
+    sprite.width = 32 * CITY_ART_SCALE;
+    sprite.height = 16 * CITY_ART_SCALE;
+    if (direction < 0) {
+      sprite.scale.x *= -1;
+    }
+    trafficLayer.addChild(sprite);
+    trafficSprites.push({
+      sprite,
+      laneY: index < 3 ? 2 : 9,
+      direction,
+      speed: 48,
+      offset: index % 3 * TILE * 6
+    });
+  }
+}
+
+function updateTraffic(now: number): void {
+  const roadLength = currentScene.width * TILE + TILE * 2;
+  for (const car of trafficSprites) {
+    const progress = reducedMotion ? car.offset : now / 1000 * car.speed * car.direction + car.offset;
+    const x = ((progress % roadLength) + roadLength) % roadLength - TILE;
+    car.sprite.position.set(x, car.laneY * TILE + TILE / 2);
+  }
+}
+
+function updateLocationLabel(): void {
+  locationNameEl.textContent = currentScene.name;
+}
+
+function render(): void {
+  renderScene();
+  renderActors();
   layoutView();
 }
 
@@ -330,6 +721,84 @@ function updateSeats(): void {
   }
 }
 
+function buildBlueprintPreview(blueprintId: string): HTMLCanvasElement {
+  const preview = document.createElement("canvas");
+  const art = blueprintArt[blueprintId];
+  if (art) {
+    paintPixelGrid(preview, art.grid, art.palette);
+  }
+  preview.setAttribute("aria-hidden", "true");
+  return preview;
+}
+
+function updateHomesUI(): void {
+  const previous = lotSelect.value;
+  lotSelect.innerHTML = "";
+  for (const lot of lots) {
+    const option = document.createElement("option");
+    option.value = lot.id;
+    option.textContent = `${lot.name} (${lot.owner ? "claimed" : "empty"})`;
+    lotSelect.appendChild(option);
+  }
+  const myLot = lots.find((lot) => lot.owner === memberId) ?? null;
+  if (previous && lots.some((lot) => lot.id === previous)) {
+    lotSelect.value = previous;
+  } else if (myLot) {
+    lotSelect.value = myLot.id;
+  }
+  const selected = lots.find((lot) => lot.id === lotSelect.value) ?? null;
+  const canClaim = Boolean(selected && !selected.owner && !myLot && currentPlace === "town-square");
+  claimLotButton.hidden = !canClaim;
+  claimLotButton.disabled = !canClaim;
+
+  let status = "Go to the town square to claim a lot.";
+  if (currentPlace === "town-square") {
+    if (lots.length === 0) {
+      status = "No lots loaded yet.";
+    } else if (myLot) {
+      const house = myLot.house;
+      if (!house || house.state === "awaiting-blueprint") {
+        status = `${myLot.name}: claimed. Pick a blueprint.`;
+      } else if (house.state === "building") {
+        const remaining = house.stageEndsAt !== null
+          ? Math.max(0, house.stageEndsAt - Date.now())
+          : house.remainingMs;
+        status = `${myLot.name}: ${house.stageName} - ${formatRemaining(remaining)} left.`;
+      } else {
+        status = `${myLot.name}: house finished.`;
+      }
+    } else if (selected?.owner) {
+      status = `${selected.name} is claimed by ${selected.ownerName ?? selected.owner}.`;
+    } else {
+      status = "Stand next to an empty lot and claim it.";
+    }
+  }
+  homesStatusEl.textContent = status;
+
+  const pickerFor = myLot && myLot.house?.state === "awaiting-blueprint" ? myLot : null;
+  blueprintPicker.hidden = !pickerFor;
+  if (pickerFor) {
+    blueprintChoices.innerHTML = "";
+    for (const blueprint of HOUSE_BLUEPRINTS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "blueprint-choice";
+      button.setAttribute("aria-label", `Choose ${blueprint.name} blueprint`);
+      const preview = buildBlueprintPreview(blueprint.id);
+      const label = document.createElement("span");
+      label.textContent = blueprint.name;
+      const meta = document.createElement("span");
+      meta.className = "blueprint-meta";
+      meta.textContent = `${blueprint.width} x ${blueprint.height} tiles, free`;
+      button.append(preview, label, meta);
+      button.addEventListener("click", () => {
+        send({ kind: "chooseBlueprint", lotId: pickerFor.id, blueprintId: blueprint.id });
+      });
+      blueprintChoices.appendChild(button);
+    }
+  }
+}
+
 function updateOrbitTargets(): void {
   orbitTarget.innerHTML = "";
   for (const member of members) {
@@ -343,16 +812,19 @@ function updateOrbitTargets(): void {
   }
 }
 
-function layoutView(): void {
+function layoutView(now = performance.now()): void {
   if (!app?.renderer) {
     return;
   }
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  app.renderer.resize(viewportWidth, viewportHeight, window.devicePixelRatio || 1);
+  const viewportWidth = Math.max(1, Math.round(window.visualViewport?.width ?? window.innerWidth));
+  const viewportHeight = Math.max(1, Math.round(window.visualViewport?.height ?? window.innerHeight));
+  if (viewportWidth !== lastRendererSize.width || viewportHeight !== lastRendererSize.height) {
+    app.renderer.resize(viewportWidth, viewportHeight, window.devicePixelRatio || 1);
+    lastRendererSize = { width: viewportWidth, height: viewportHeight };
+  }
   const mapWidth = currentMap.width * TILE;
   const mapHeight = currentMap.height * TILE;
-  const scale = Math.min(viewportWidth / mapWidth, viewportHeight / mapHeight);
+  const scale = Math.max(viewportWidth / mapWidth, viewportHeight / mapHeight);
   worldLayer.scale.set(scale);
   const me = members.find((member) => member.id === memberId);
   const pos = me ? currentPosition(me) : undefined;
@@ -372,7 +844,17 @@ function layoutView(): void {
   } else {
     y = Math.min(0, Math.max(viewportHeight - scaledMapHeight, y));
   }
-  worldLayer.position.set(x, y);
+  if (!cameraInitialized) {
+    worldLayer.position.set(x, y);
+    cameraInitialized = true;
+  } else {
+    const elapsed = Math.max(0, now - lastCameraUpdateAt);
+    worldLayer.position.set(
+      easeCameraPosition(worldLayer.x, x, elapsed, CAMERA_FOLLOW_SPEED, reducedMotion),
+      easeCameraPosition(worldLayer.y, y, elapsed, CAMERA_FOLLOW_SPEED, reducedMotion)
+    );
+  }
+  lastCameraUpdateAt = now;
 }
 
 function switchPlace(place: string, revision?: string): void {
@@ -380,11 +862,12 @@ function switchPlace(place: string, revision?: string): void {
     currentPlace = place;
     currentMap = maps.get(place) ?? cafeMap;
     currentScene = scenes.get(place) ?? currentScene;
-    layoutView();
+    cameraInitialized = false;
   }
   if (revision) {
     currentRevision = revision;
   }
+  updateLocationLabel();
 }
 
 
@@ -499,13 +982,12 @@ function handlePresence(payload: any): void {
   if (me?.seatId) {
     mySeat = me.seatId;
   }
-  if (me?.avatar) {
-    myAvatar = me.avatar;
-  }
   orbitPairs = Array.isArray(payload.orbitPairs) ? payload.orbitPairs : orbitPairs;
+  lots = Array.isArray(payload.lots) ? payload.lots : [];
   plans = Array.isArray(payload.plans) ? payload.plans : plans;
   planRequests = Array.isArray(payload.planRequests) ? payload.planRequests : planRequests;
   updatePresent();
+  updateHomesUI();
   updateOrbitTargets();
   updatePlanTargets();
   updatePlansUI();
@@ -538,12 +1020,6 @@ function applyResult(result: any): void {
     if (data.position) {
       myPosition = data.position;
     }
-    if (data.avatar) {
-      myAvatar = data.avatar;
-    } else {
-      ensureAvatarChoices();
-      document.querySelector<HTMLDialogElement>("#avatarDialog")?.showModal();
-    }
     statusEl.textContent = "Connected";
     if (desiredSeat) {
       send({ kind: "claimSeat", seatId: desiredSeat });
@@ -568,11 +1044,6 @@ function applyResult(result: any): void {
   }
   if (pendingKind === "stop" && data.position) {
     myPosition = data.position;
-  }
-  if (pendingKind === "setAvatar" && data.avatar) {
-    myAvatar = data.avatar;
-    const dialog = document.querySelector<HTMLDialogElement>("#avatarDialog");
-    dialog?.close();
   }
   if (pendingKind === "claimSeat") {
     mySeat = data.seatId ?? mySeat;
@@ -599,32 +1070,6 @@ function applyResult(result: any): void {
   pendingKind = null;
   render();
 }
-
-function ensureAvatarChoices(): void {
-  const container = document.querySelector<HTMLElement>("#avatarChoices");
-  if (!container || container.childElementCount > 0) {
-    return;
-  }
-  for (let i = 0; i < 4; i += 1) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `Look ${i + 1}`;
-    button.setAttribute("aria-label", `Choose avatar look ${i + 1}`);
-    button.addEventListener("click", () => {
-      send({ kind: "setAvatar", avatar: `avatar${i}` });
-    });
-    container.appendChild(button);
-  }
-}
-
-document.querySelector("#chooseLook")?.addEventListener("click", () => {
-  ensureAvatarChoices();
-  document.querySelector<HTMLDialogElement>("#avatarDialog")?.showModal();
-});
-
-document.querySelector("#avatarClose")?.addEventListener("click", () => {
-  document.querySelector<HTMLDialogElement>("#avatarDialog")?.close();
-});
 
 document.querySelector("#planPropose")?.addEventListener("click", () => {
   const target = document.querySelector<HTMLSelectElement>("#planTarget")?.value;
@@ -759,6 +1204,11 @@ document.addEventListener("keyup", (event) => {
 
 document.querySelector("#sit")?.addEventListener("click", () => {
   send({ kind: "claimSeat", seatId: seatSelect.value });
+});
+claimLotButton.addEventListener("click", () => {
+  if (lotSelect.value) {
+    send({ kind: "claimLot", lotId: lotSelect.value });
+  }
 });
 document.querySelector("#stand")?.addEventListener("click", () => {
   send({ kind: "releaseSeat" });
@@ -967,8 +1417,17 @@ async function start(): Promise<void> {
   });
 
   worldLayer = new PIXI.Container();
+  sceneLayer = new PIXI.Container();
+  trafficLayer = new PIXI.Container();
+  markerLayer = new PIXI.Container();
+  actorLayer = new PIXI.Container();
+  destinationMarker = new PIXI.Graphics();
+  destinationMarker.visible = false;
+  markerLayer.addChild(destinationMarker);
+  worldLayer.addChild(sceneLayer, trafficLayer, markerLayer, actorLayer);
   app.stage.addChild(worldLayer);
-  ensureTextures();
+  await ensureTextures();
+  createTraffic();
   updateSeats();
 
   canvas.addEventListener("click", (event) => {
@@ -982,16 +1441,24 @@ async function start(): Promise<void> {
       setRefusal("Closed for now.");
       return;
     }
+    destinationMarker.clear();
+    destinationMarker.rect(5, 5, TILE - 10, TILE - 10);
+    destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
+    destinationMarker.visible = true;
+    destinationMarker.position.set(tileX * TILE, tileY * TILE);
     send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });
   });
 
-  window.addEventListener("resize", layoutView);
-  window.visualViewport?.addEventListener("resize", layoutView);
-  document.addEventListener("fullscreenchange", layoutView);
+  window.addEventListener("resize", () => layoutView());
+  window.visualViewport?.addEventListener("resize", () => layoutView());
+  document.addEventListener("fullscreenchange", () => layoutView());
   connect();
+  updateLocationLabel();
   render();
-  const animate = () => {
-    render();
+  const animate = (now: number) => {
+    updateTraffic(Date.now());
+    updateActorPositions();
+    layoutView(now);
     window.requestAnimationFrame(animate);
   };
   window.requestAnimationFrame(animate);

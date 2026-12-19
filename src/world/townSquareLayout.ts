@@ -3,14 +3,14 @@ export const TOWN_SQUARE_ID = "town-square";
 const LAYOUT: string[] = [
   "GGGGBBBBBBBBGGGG",
   "GGGGBBBBBBBBGGGG",
-  "GGGGBBLBBLBBGGGG",
+  "AAAXA-AAA-AAA-AA",
   "GGGHPPPPPPPPBBBG",
   "TGGHPPPFFPPPBBBT",
   "GGWHPPPFFPPPBBBG",
   "EEGHPPPPPPPPGDGG",
   "GGGHPMPPPPMPGGEE",
   "TGGHPPPPPPPPGGGT",
-  "GGGGBBLBBLBBGGGG",
+  "AAAXA-AAA-AAA-AA",
   "GRGGBBBBBBBBGWGG",
   "GGGGBBBBBBBBGGGG"
 ];
@@ -27,7 +27,10 @@ const TILE_NAMES: Record<string, string> = {
   E: "bench",
   M: "lamp",
   W: "flower",
-  R: "planter"
+  R: "planter",
+  A: "road",
+  "-": "roadMark",
+  X: "crosswalk"
 };
 
 const BLOCKED_KINDS = new Set(["fountain", "building", "tree", "bench", "lamp", "planter"]);

@@ -1,5 +1,11 @@
 import type { Point } from "../protocol.js";
-import { TOWN_SQUARE_ID, TOWN_SQUARE_WIDTH, TOWN_SQUARE_HEIGHT, townSquareBlocked } from "./townSquareLayout.js";
+import {
+  TOWN_SQUARE_ID,
+  TOWN_SQUARE_WIDTH,
+  TOWN_SQUARE_HEIGHT,
+  TOWN_SQUARE_SPAWN,
+  townSquareBlocked
+} from "./townSquareLayout.js";
 
 export interface SeatSpec {
   id: string;
@@ -17,6 +23,7 @@ export interface TileMap {
   revision: string;
   width: number;
   height: number;
+  spawn: Point;
   walkable: Set<string>;
   seats: Map<string, SeatSpec>;
   tables: Map<string, TableSpec>;
@@ -65,6 +72,7 @@ export function createCafeMap(): TileMap {
     revision: "cafe-v1",
     width,
     height,
+    spawn: { x: 0, y: 0 },
     walkable,
     seats: seatMap,
     tables,
@@ -92,6 +100,7 @@ export function createTownSquareMap(): TileMap {
     revision: "town-square-v1",
     width,
     height,
+    spawn: { ...TOWN_SQUARE_SPAWN },
     walkable,
     seats: new Map(),
     tables: new Map(),

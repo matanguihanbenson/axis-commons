@@ -2,9 +2,11 @@
 
 Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people. You start in the town square. Walk through the cafe building door to enter the cafe interior, and walk through the cafe exit door to return to the town square. Other shop doors are closed for now.
 
-Avatar: use Choose look to pick one of four pixel looks before walking in. The choice is saved and restored on reconnect.
+Avatar: everyone currently uses the same animated female base walk-cycle sprite. Character selection and customization are deferred; the male base is kept in the organized assets for later.
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
+
+Homes: in the town square, stand next to an empty corner lot and open Menu. Pick the lot and use Claim lot. Each player can claim one lot. After claiming, pick Cottage, Townhouse or Shop-house from the blueprint picker. The server builds the house for one hour in five 12-minute stages: foundation, frame, walls, roof and finishing. The lot shows the current stage and time left, and a finished house stays on the lot. If a player does not visit for 14 days, their lot becomes empty again. All lots become empty when the pilot ends.
 
 Ordering and Cheers: while seated, use the order drink control. After both people at a table have ordered and chosen Cheers, each earns one first-round stamp. Choosing Cheers again does not add a second stamp.
 

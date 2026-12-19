@@ -2,7 +2,11 @@ import { createCafeMap, createTownSquareMap } from "./map.js";
 import { createTestMembers, InMemoryStore } from "./store.js";
 import { World } from "./world.js";
 
-export function createTestWorld(now: () => number = () => Date.now(), seatHoldMs = 30_000): {
+export function createTestWorld(
+  now: () => number = () => Date.now(),
+  seatHoldMs = 30_000,
+  buildStageMs?: number
+): {
   world: World;
   store: InMemoryStore;
   map: ReturnType<typeof createCafeMap>;
@@ -22,6 +26,6 @@ export function createTestWorld(now: () => number = () => Date.now(), seatHoldMs
     heldUntil: null
   }));
   const store = new InMemoryStore(createTestMembers(), seats);
-  const world = new World(store, maps, now, seatHoldMs);
+  const world = new World(store, maps, now, seatHoldMs, buildStageMs);
   return { world, store, map: cafeMap };
 }

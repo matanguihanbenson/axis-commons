@@ -8,8 +8,10 @@ const port = Number(process.env.PORT ?? 8080);
 const host = "127.0.0.1";
 const { world } = createTestWorld(
   () => Date.now(),
-  Number(process.env.SEAT_HOLD_MS ?? 30_000)
+  Number(process.env.SEAT_HOLD_MS ?? 30_000),
+  Number(process.env.BUILD_STAGE_MS ?? 12 * 60 * 1000)
 );
+let alarmTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface ClientState {
   memberId: string | null;
@@ -34,6 +36,8 @@ const ALLOWED_INTENTIONS = new Set([
   "stop",
   "wave",
   "claimSeat",
+  "claimLot",
+  "chooseBlueprint",
   "releaseSeat",
   "orderDrink",
   "chooseCheers",
@@ -91,6 +95,10 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
       return typeof intention.text === "string";
     case "claimSeat":
       return typeof intention.seatId === "string";
+    case "claimLot":
+      return typeof intention.lotId === "string";
+    case "chooseBlueprint":
+      return typeof intention.lotId === "string" && typeof intention.blueprintId === "string";
     default:
       return true;
   }
@@ -120,6 +128,25 @@ function broadcastPresence(): void {
     const planRequests = world.getPlanRequestsForMember(state.memberId);
     socket.send(JSON.stringify({ type: "presence", ...snapshot, plans, planRequests }));
   }
+}
+
+function scheduleBuildAlarm(): void {
+  if (alarmTimer !== null) {
+    clearTimeout(alarmTimer);
+    alarmTimer = null;
+  }
+  const next = world.nextAlarmAt();
+  if (next === null) {
+    return;
+  }
+  const delay = Math.max(0, next - Date.now());
+  alarmTimer = setTimeout(() => {
+    alarmTimer = null;
+    if (world.runAlarm(Date.now())) {
+      broadcastPresence();
+    }
+    scheduleBuildAlarm();
+  }, delay);
 }
 
 wss.on("connection", (socket) => {
@@ -192,6 +219,7 @@ wss.on("connection", (socket) => {
         }
       }
       broadcastPresence();
+      scheduleBuildAlarm();
     }
   });
 
@@ -200,9 +228,11 @@ wss.on("connection", (socket) => {
     if (state?.memberId) {
       world.disconnect(state.memberId);
       broadcastPresence();
+      scheduleBuildAlarm();
     }
     clients.delete(socket);
   });
 });
 
+scheduleBuildAlarm();
 console.log(`Axis Commons local server listening on ws://${host}:${port}`);

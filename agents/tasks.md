@@ -35,12 +35,12 @@
 ## Homes and town NPCs (planned, not started)
 
 - [x] T-025 (spec) Write the homes and town NPCs spec and acceptance checks. See agents/specs/homes-and-npcs.md.
-- [ ] T-026 (data) Implement lot data, claim, one per player, release on leave or pilot end. (agents/specs/homes-and-npcs.md 1)
-- [ ] T-027 (ui) Render empty and claimed lots in the town square. (agents/specs/homes-and-npcs.md 1)
-- [ ] T-028 (data) Implement three house blueprints: Cottage, Townhouse, Shop-house, with footprint and cost. (agents/specs/homes-and-npcs.md 2)
-- [ ] T-029 (ui) Blueprint picker for a claimed lot. (agents/specs/homes-and-npcs.md 2)
-- [ ] T-030 (world-server) Server-owned build timer and five stages with a single alarm. (agents/specs/homes-and-npcs.md 3)
-- [ ] T-031 (ui) Render build stages and late-joiner state. (agents/specs/homes-and-npcs.md 3)
+- [x] T-026 (data) Implement lot data, claim, one per player, release on leave or pilot end. (agents/specs/homes-and-npcs.md 1)
+- [x] T-027 (ui) Render empty and claimed lots in the town square. (agents/specs/homes-and-npcs.md 1)
+- [x] T-028 (data) Implement three house blueprints: Cottage, Townhouse, Shop-house, with footprint and cost. (agents/specs/homes-and-npcs.md 2)
+- [x] T-029 (ui) Blueprint picker for a claimed lot. (agents/specs/homes-and-npcs.md 2)
+- [x] T-030 (world-server) Server-owned build timer and five stages with a single alarm. (agents/specs/homes-and-npcs.md 3)
+- [x] T-031 (ui) Render build stages and late-joiner state. (agents/specs/homes-and-npcs.md 3)
 - [ ] T-032 (data) Implement the NPC job data system. (agents/specs/homes-and-npcs.md 4)
 - [ ] T-033 (ui) Render and animate NPCs from job data. (agents/specs/homes-and-npcs.md 4)
 - [ ] T-034 (world-server) Gate NPC simulation to places with a player present. (agents/specs/homes-and-npcs.md 4)

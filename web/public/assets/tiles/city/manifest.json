@@ -1,0 +1,287 @@
+{
+  "tileSize": 128,
+  "columns": 7,
+  "rows": 4,
+  "tiles": [
+    {
+      "index": 0,
+      "name": "grass",
+      "category": "ground",
+      "overlay": false,
+      "x": 0,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 1,
+      "name": "road-cobblestone",
+      "category": "ground",
+      "overlay": false,
+      "x": 128,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 2,
+      "name": "city-asphalt-road",
+      "category": "city",
+      "overlay": false,
+      "x": 256,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 3,
+      "name": "city-concrete-sidewalk",
+      "category": "city",
+      "overlay": false,
+      "x": 384,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 4,
+      "name": "city-plaza-paving",
+      "category": "city",
+      "overlay": false,
+      "x": 512,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 5,
+      "name": "city-brick-pavers",
+      "category": "city",
+      "overlay": false,
+      "x": 640,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 6,
+      "name": "roadside-sidewalk-north",
+      "category": "roadside",
+      "overlay": false,
+      "x": 768,
+      "y": 0,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 7,
+      "name": "roadside-sidewalk-east",
+      "category": "roadside",
+      "overlay": false,
+      "x": 0,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 8,
+      "name": "roadside-sidewalk-south",
+      "category": "roadside",
+      "overlay": false,
+      "x": 128,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 9,
+      "name": "roadside-sidewalk-west",
+      "category": "roadside",
+      "overlay": false,
+      "x": 256,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 10,
+      "name": "roadside-corner-north-west",
+      "category": "roadside",
+      "overlay": false,
+      "x": 384,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 11,
+      "name": "roadside-corner-north-east",
+      "category": "roadside",
+      "overlay": false,
+      "x": 512,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 12,
+      "name": "roadside-corner-south-west",
+      "category": "roadside",
+      "overlay": false,
+      "x": 640,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 13,
+      "name": "roadside-corner-south-east",
+      "category": "roadside",
+      "overlay": false,
+      "x": 768,
+      "y": 128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 14,
+      "name": "roadside-grass-verge-north",
+      "category": "roadside",
+      "overlay": false,
+      "x": 0,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 15,
+      "name": "roadside-grass-verge-east",
+      "category": "roadside",
+      "overlay": false,
+      "x": 128,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 16,
+      "name": "roadside-grass-verge-south",
+      "category": "roadside",
+      "overlay": false,
+      "x": 256,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 17,
+      "name": "roadside-grass-verge-west",
+      "category": "roadside",
+      "overlay": false,
+      "x": 384,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 18,
+      "name": "roadside-village-grass-cobblestone-north",
+      "category": "village",
+      "overlay": false,
+      "x": 512,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 19,
+      "name": "roadside-village-grass-cobblestone-east",
+      "category": "village",
+      "overlay": false,
+      "x": 640,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 20,
+      "name": "roadside-village-grass-cobblestone-south",
+      "category": "village",
+      "overlay": false,
+      "x": 768,
+      "y": 256,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 21,
+      "name": "roadside-village-grass-cobblestone-west",
+      "category": "village",
+      "overlay": false,
+      "x": 0,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 22,
+      "name": "road-crosswalk-horizontal",
+      "category": "road",
+      "overlay": false,
+      "x": 128,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 23,
+      "name": "road-crosswalk-vertical",
+      "category": "road",
+      "overlay": false,
+      "x": 256,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 24,
+      "name": "road-lane-dash-horizontal",
+      "category": "overlay",
+      "overlay": true,
+      "x": 384,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 25,
+      "name": "road-lane-dash-vertical",
+      "category": "overlay",
+      "overlay": true,
+      "x": 512,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 26,
+      "name": "road-lane-solid-horizontal",
+      "category": "overlay",
+      "overlay": true,
+      "x": 640,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "index": 27,
+      "name": "road-lane-solid-vertical",
+      "category": "overlay",
+      "overlay": true,
+      "x": 768,
+      "y": 384,
+      "width": 128,
+      "height": 128
+    }
+  ]
+}

@@ -1,15 +1,68 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import net from "node:net";
 import WebSocket from "ws";
 
-const PORT = 8123;
+async function reservePort() {
+  const listener = net.createServer();
+  await new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(0, "127.0.0.1", resolve);
+  });
+  const address = listener.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Could not reserve a local test port.");
+  }
+  await new Promise((resolve, reject) => {
+    listener.close((error) => error ? reject(error) : resolve());
+  });
+  return address.port;
+}
+
+async function waitForServer(port) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const listening = await new Promise((resolve) => {
+      const probe = net.createConnection({ host: "127.0.0.1", port });
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(true);
+      });
+      probe.once("error", () => {
+        probe.destroy();
+        resolve(false);
+      });
+    });
+    if (listening) {
+      return;
+    }
+    await sleep(50);
+  }
+  throw new Error("Local test server did not start.");
+}
+
+const PORT = await reservePort();
 const HOLD_MS = 100;
-const server = spawn("npm", ["run", "dev:server"], {
+const BUILD_STAGE_MS = 1000;
+const build = spawnSync(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], {
+  stdio: "inherit"
+});
+if (build.status !== 0) {
+  throw new Error("Could not build the local test server.");
+}
+const server = spawn(process.execPath, ["dist/src/server.js"], {
   stdio: "ignore",
-  shell: true,
-  env: { ...process.env, PORT: String(PORT), SEAT_HOLD_MS: String(HOLD_MS) }
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    SEAT_HOLD_MS: String(HOLD_MS),
+    BUILD_STAGE_MS: String(BUILD_STAGE_MS)
+  }
 });
 
-await new Promise((resolve) => setTimeout(resolve, 8000));
+await waitForServer(PORT).catch((error) => {
+  server.kill();
+  throw error;
+});
 
 const results = [];
 function record(name, passed, note) {
@@ -87,11 +140,30 @@ async function moveTo(client, target) {
 }
 
 async function enterCafe(client) {
-  await moveTo(client, { x: 0, y: 3 });
-  await moveTo(client, { x: 2, y: 5 });
-  await moveTo(client, { x: 2, y: 6 });
-  await moveTo(client, { x: 12, y: 6 });
-  await client.request({ kind: "move", direction: "right" });
+  if (client.presence?.place === "cafe-corner") {
+    return;
+  }
+  let position = client.presence?.members?.find((member) => member.id === client.member)?.position ?? { x: 2, y: 6 };
+  while (position.y > 6) {
+    const result = await client.request({ kind: "move", direction: "up" });
+    if (!result.ok || !result.data?.position) throw new Error("Could not reach the cafe street.");
+    position = result.data.position;
+    await sleep(400);
+  }
+  while (position.y < 6) {
+    const result = await client.request({ kind: "move", direction: "down" });
+    if (!result.ok || !result.data?.position) throw new Error("Could not reach the cafe street.");
+    position = result.data.position;
+    await sleep(400);
+  }
+  while (position.x < 12) {
+    const result = await client.request({ kind: "move", direction: "right" });
+    if (!result.ok || !result.data?.position) throw new Error("Could not reach the cafe door.");
+    position = result.data.position;
+    await sleep(400);
+  }
+  const door = await client.request({ kind: "move", direction: "right" });
+  if (!door.ok || door.data?.place !== "cafe-corner") throw new Error("Could not enter the cafe.");
   await sleep(200);
 }
 
@@ -285,6 +357,45 @@ try {
     "Disconnect during coffee",
     reclaim.ok === true && benClaim.ok === true && anaDisplace.ok === false,
     "Seat was reclaimed inside the hold, taken after expiry, and the previous occupant could not displace."
+  );
+
+  // 7. Claim a lot, pick a blueprint, and watch a full build.
+  await moveTo(observer, { x: 2, y: 9 });
+  const claimLot = await observer.request({ kind: "claimLot", lotId: "lot-sw" });
+  const pickBlueprint = await observer.request({
+    kind: "chooseBlueprint",
+    lotId: "lot-sw",
+    blueprintId: "cottage"
+  });
+  let finished = false;
+  const finishDeadline = Date.now() + 6000;
+  while (Date.now() < finishDeadline && !finished) {
+    await sleep(50);
+    const lot = observer.presence?.lots?.find((item) => item.id === "lot-sw");
+    finished = lot?.house?.state === "finished";
+  }
+  const observedStages = [];
+  for (const message of observer.messages) {
+    if (message.type !== "presence") {
+      continue;
+    }
+    const house = message.lots?.find((item) => item.id === "lot-sw")?.house;
+    if (!house || (house.state !== "building" && house.state !== "finished")) {
+      continue;
+    }
+    const name = house.state === "finished" ? "finished" : house.stageName;
+    if (observedStages[observedStages.length - 1] !== name) {
+      observedStages.push(name);
+    }
+  }
+  const expectedStages = ["foundation", "frame", "walls", "roof", "finishing", "finished"];
+  record(
+    "Claim a lot and finish a build",
+    claimLot.ok === true &&
+      pickBlueprint.ok === true &&
+      finished &&
+      observedStages.join(",") === expectedStages.join(","),
+    `Lot claimed, blueprint picked, stages seen: ${observedStages.join(" -> ") || "none"}.`
   );
 
   ana4.close();

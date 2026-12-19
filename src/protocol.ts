@@ -31,6 +31,8 @@ export type Intention =
   | { kind: "stop" }
   | { kind: "wave" }
   | { kind: "claimSeat"; seatId: string }
+  | { kind: "claimLot"; lotId: string }
+  | { kind: "chooseBlueprint"; lotId: string; blueprintId: string }
   | { kind: "releaseSeat" }
   | { kind: "orderDrink" }
   | { kind: "chooseCheers" }

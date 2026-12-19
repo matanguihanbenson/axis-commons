@@ -8,26 +8,20 @@ export interface PixelPalette {
 
 const textureCache = new Map<string, PIXI.Texture>();
 
-export function makePixelTexture(
+export function paintPixelGrid(
+  canvas: HTMLCanvasElement,
   grid: PixelGrid,
-  palette: PixelPalette,
-  cacheKey: string
-): PIXI.Texture {
-  const cached = textureCache.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
-
+  palette: PixelPalette
+): void {
   const height = grid.length;
   const width = grid[0]?.length ?? 0;
-  const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) {
     throw new Error("Missing canvas context.");
   }
-
+  context.clearRect(0, 0, width, height);
   for (let y = 0; y < height; y += 1) {
     const row = grid[y] ?? "";
     for (let x = 0; x < width; x += 1) {
@@ -39,6 +33,20 @@ export function makePixelTexture(
       context.fillRect(x, y, 1, 1);
     }
   }
+}
+
+export function makePixelTexture(
+  grid: PixelGrid,
+  palette: PixelPalette,
+  cacheKey: string
+): PIXI.Texture {
+  const cached = textureCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const canvas = document.createElement("canvas");
+  paintPixelGrid(canvas, grid, palette);
 
   const source = new PIXI.CanvasSource({ resource: canvas, scaleMode: "nearest" });
   const texture = PIXI.Texture.from(source);
@@ -484,6 +492,196 @@ export const avatarD: PixelGrid = [
   "....x....x...."
 ];
 
+export const lotDirt: PixelGrid = [
+  "abababababababab",
+  "babababababababa",
+  "ababcbababababab",
+  "babababababcbaba",
+  "abababababababab",
+  "bababcbababababa",
+  "ababababababcbab",
+  "babababababababa",
+  "abababcbabababab",
+  "babababababababa",
+  "abababababcbabab",
+  "babababababababa",
+  "ababcbababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa"
+];
+
+export const lotMarker: PixelGrid = [
+  "................",
+  "....kkkkkkkk....",
+  "....kffffffk....",
+  "....kfFffFfk....",
+  "....kffffffk....",
+  "....kffffffk....",
+  "....kkkkkkkk....",
+  ".......pp.......",
+  ".......pp.......",
+  ".......pp.......",
+  ".......pp.......",
+  ".......pp.......",
+  ".......pp.......",
+  "......pppp......",
+  ".....pppppp.....",
+  "................"
+];
+
+export const houseCottage: PixelGrid = [
+  "................",
+  ".......cc.......",
+  "......cccc......",
+  ".....rrrrrr.....",
+  "....rRRrrRRr....",
+  "...rRRrrrrRRr...",
+  "..rRRrrrrrrRRr..",
+  ".rRRrrrrrrrrRRr.",
+  "rrrrrrrrrrrrrrrr",
+  ".kwwwwwwwwwwwwk.",
+  ".kwwgGwwwgGwwwk.",
+  ".kwwggwwwggwwwk.",
+  ".kwwwwwwwwwwwwk.",
+  ".kwwwddddwwwwwk.",
+  ".kwwwddddwwwwwk.",
+  ".kkkkkkkkkkkkkk."
+];
+
+export const houseTownhouse: PixelGrid = [
+  "................",
+  "....rrrrrrrr....",
+  "...rRRRRRRRRr...",
+  "...rRrrrrrrRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBBBBBRr...",
+  "...rRBBggBBRr...",
+  "...rRBBggBBRr...",
+  "...rRBBBBBBRr...",
+  "...rrBBddBBrr...",
+  "...kkkkkkkkkk...",
+  "................"
+];
+
+export const houseShopHouse: PixelGrid = [
+  "................",
+  "..aaaaaaaaaaaa..",
+  "..aAaAaAaAaAaA..",
+  "..aaaaaaaaaaaa..",
+  "..kwwwwwwwwwwk..",
+  "..kwbbbbbbbbwk..",
+  "..kwbggggggbwk..",
+  "..kwbggggggbwk..",
+  "..kwbggggggbwk..",
+  "..kwbbbbbbbbwk..",
+  "..kwwwwwwwwwwk..",
+  "..kwwddwwddwwk..",
+  "..kwwddwwddwwk..",
+  "..kwwwwwwwwwwk..",
+  "..kkkkkkkkkkkk..",
+  "................"
+];
+
+export const buildFoundation: PixelGrid = [
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "..ssssssssssss..",
+  "..sSSSSSSSSSSs..",
+  "..ssssssssssss..",
+  "..sSSSSSSSSSSs.."
+];
+
+export const buildFrame: PixelGrid = [
+  "................",
+  "................",
+  "................",
+  "..wwwwwwwwwwww..",
+  "..wWWwWWWWWWwW..",
+  "..wwwwwwwwwwww..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wWWw......wW..",
+  "..wwwwwwwwwwww..",
+  "................"
+];
+
+export const buildWalls: PixelGrid = [
+  "................",
+  "................",
+  "................",
+  "..kkkkkkkkkkkk..",
+  "..kPPPPPPPPPPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kkkkkkkkkkkk..",
+  "................"
+];
+
+export const buildRoof: PixelGrid = [
+  "................",
+  ".....rrrrrr.....",
+  "....rRRrrRRr....",
+  "...rRRrrrrRRr...",
+  "..rRRrrrrrrRRr..",
+  ".rRRrrrrrrrrRRr.",
+  "rrrrrrrrrrrrrrrr",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kPppppppppPk..",
+  "..kkkkkkkkkkkk..",
+  "................"
+];
+
+export const buildFinishing: PixelGrid = [
+  "................",
+  ".....rrrrrr.....",
+  "....rRRrrRRr....",
+  "...rRRrrrrRRr...",
+  "..rRRrrrrrrRRr..",
+  ".rRRrrrrrrrrRRr.",
+  "rrrrrrrrrrrrrrrr",
+  "..kPPPPPPPPPPk..",
+  "..kPppppppppPk..",
+  "..kPpggppggpPk..",
+  "..kPpggppggpPk..",
+  "..kPppppppppPk..",
+  "..kPppddddppPk..",
+  "..kPppddddppPk..",
+  "..kkkkkkkkkkkk..",
+  "................"
+];
+
 export const palettes = {
   floor: {
     a: 0xc9b79c,
@@ -601,5 +799,72 @@ export const palettes = {
     s: 0xc99675,
     e: 0x1f2937,
     x: 0x7a6f4f
+  },
+  lotDirt: {
+    a: 0xb89a6f,
+    b: 0xa88a5f,
+    c: 0x8f7750
+  },
+  lotMarker: {
+    p: 0x6b4f34,
+    q: 0x8a6847,
+    k: 0x4a3422,
+    f: 0xd85a5a,
+    F: 0xf2c06b
+  },
+  houseCottage: {
+    r: 0x9c4a3c,
+    R: 0xb85c4a,
+    w: 0xe8dcc0,
+    W: 0xd4c4a4,
+    d: 0x6b4f34,
+    g: 0x8fc7e8,
+    G: 0x5fa8d3,
+    c: 0x7a5a3d,
+    k: 0x4a3422
+  },
+  houseTownhouse: {
+    r: 0x4f6fa8,
+    R: 0x6f8fc8,
+    B: 0xb86b4a,
+    d: 0x4a3422,
+    g: 0x8fc7e8,
+    k: 0x3b2a1a
+  },
+  houseShopHouse: {
+    a: 0xd85a5a,
+    A: 0xf2eee5,
+    w: 0xe8dcc0,
+    b: 0x6b4f34,
+    g: 0x8fc7e8,
+    d: 0x4a3422,
+    k: 0x3b2a1a
+  },
+  buildStage: {
+    s: 0x8a8a8a,
+    S: 0xb0b0b0,
+    w: 0x8a6847,
+    W: 0xb08a5a,
+    p: 0xe8dcc0,
+    P: 0xd4c4a4,
+    r: 0x9c4a3c,
+    R: 0xb85c4a,
+    d: 0x6b4f34,
+    g: 0x8fc7e8,
+    k: 0x4a3422
   }
 };
+
+export const blueprintArt: Record<string, { grid: PixelGrid; palette: PixelPalette }> = {
+  cottage: { grid: houseCottage, palette: palettes.houseCottage },
+  townhouse: { grid: houseTownhouse, palette: palettes.houseTownhouse },
+  "shop-house": { grid: houseShopHouse, palette: palettes.houseShopHouse }
+};
+
+export const buildStageArt: Array<{ grid: PixelGrid; palette: PixelPalette }> = [
+  { grid: buildFoundation, palette: palettes.buildStage },
+  { grid: buildFrame, palette: palettes.buildStage },
+  { grid: buildWalls, palette: palettes.buildStage },
+  { grid: buildRoof, palette: palettes.buildStage },
+  { grid: buildFinishing, palette: palettes.buildStage }
+];

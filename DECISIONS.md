@@ -587,3 +587,111 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: agents/specs/homes-and-npcs.md section 7
+
+### D-048
+- Date: 19 December 2026
+- Area: Homes
+- Context: The town square needed fixed build sites on the empty corner plots.
+- Decision: Use four 2x2 walkable corner lots: `lot-nw` at (0,0)-(1,1), `lot-ne` at (14,0)-(15,1), `lot-sw` at (2,10)-(3,11), and `lot-se` at (14,10)-(15,11). A player must stand on an adjacent tile, not inside the lot. One lot per player. A claimed lot and its house are released after 14 days without a player visit, and `releaseAllLots()` clears all lots when the pilot ends.
+- Alternatives considered: Using blocked building tiles; adding new lots during the pilot.
+- Why: Marks the existing corner plots as data, keeps them walkable, and keeps the pilot lot count fixed.
+- Evidence: "The town square already has empty lots drawn. Turn them into build sites in the map/place data: a fixed set of walkable tiles per lot, with a lot id." (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: src/world/homes.ts, src/world/world.ts, src/world/store.ts
+
+### D-049
+- Date: 19 December 2026
+- Area: Homes
+- Context: Players need a small set of house styles after claiming a lot.
+- Decision: Define three named blueprints as data: Cottage, Townhouse, and Shop-house. Each has a 2x2 tile footprint and cost 0 in the pilot. The picked blueprint id is stored as `house.styleId`; the lot keeps `houseId` and `owner`.
+- Alternatives considered: One generic house style; charging in-world coins.
+- Why: Gives a clear phone picker with distinct finished art and keeps the pilot free.
+- Evidence: "Three named blueprints: Cottage, Townhouse, Shop-house. Each has a footprint in tiles and a cost. Cost is 0 in the pilot." (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: src/world/homes.ts, src/world/store.ts, web/src/main.ts
+
+### D-050
+- Date: 19 December 2026
+- Area: Homes
+- Context: The server must own the one-hour build and resume safely after restart.
+- Decision: Store house state, current stage, and `stageStartedAt` in the store. Each of the five stages (foundation, frame, walls, roof, finishing) lasts 12 minutes, then the house enters a finished state and stays. A single alarm uses `nextAlarmAt()` for the nearest stage end or 14-day lot release, and `runAlarm(now)` advances stages in order from the stored stage and start time without skipping or repeating. Local uses `InMemoryStore` behind `WorldStore`; the Durable Object path uses the exported SQLite schema (`lots`, `houses`, `member_visits`). `BUILD_STAGE_MS` is an optional local test override and defaults to 12 minutes.
+- Alternatives considered: Client-side timers; separate timers per house; skipping overdue stages after restart.
+- Why: Keeps the stage server-authoritative, gives late joiners the current stage and time left, and resumes cleanly after restart.
+- Evidence: "The build is one hour in five stages of 12 minutes... Advance on a single alarm... After a restart, the build resumes from the stored stage and start time, with no stage skipped or repeated." (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: src/world/homes.ts, src/world/store.ts, src/world/world.ts, src/server.ts
+
+### D-051
+- Date: 19 December 2026
+- Area: City visuals
+- Context: The town view needed a full-width city scene with clearer terrain, buildings, streets and traffic.
+- Decision: Bundle original terrain, building, avatar, house, build-stage and vehicle artwork in one SVG sprite atlas. Add walkable streets and marked crossings around the town square, with lightweight client-only car motion that has no effect on authoritative movement or collision. Spawn members at each map's declared entry tile, including the town square plaza entrance. Cover the viewport with a player-following camera and render static scenery separately from animated actors and traffic.
+- Alternatives considered: Continue generating every city texture from individual pixel grids; keep the map contained with side gaps; simulate cars as server gameplay.
+- Why: A shared atlas gives the city a consistent pixel style, the cover camera uses the whole display, and decorative traffic adds life without changing server rules or adding server load.
+- Evidence: "please improve the gameplay and graphhics of the game, currently it looks awful, and the game view is not fullwidth, and the game does not use real spritesheets, even the terrain, buildings, also, i want it to look like a city, with roads, and cars" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: web/public/assets/city-atlas.svg, src/world/townSquareLayout.ts, src/world/map.ts, src/world/world.ts, web/src/main.ts
+
+### D-052
+- Date: 19 December 2026
+- Area: Local playtest
+- Context: The local playtest depended on a fixed port, an npm wrapper process, the former cafe spawn, and build stages too short to observe reliably.
+- Decision: Build the local server before testing, launch its Node process directly on a dynamically reserved loopback port, wait for the listener, enter the cafe from the declared town-square spawn, and use one-second stages in the test environment.
+- Alternatives considered: Keep the fixed port and old movement path; use longer arbitrary startup delays.
+- Why: Prevents stale servers from contaminating results and makes movement and build-stage checks deterministic enough to verify.
+- Evidence: "Repair `playtest-local.mjs` for the declared plaza spawn; make the test server process lifecycle reliable and avoid stale fixed-port state; increase the test-only `BUILD_STAGE_MS` from 250ms (for example to 1000ms) so all construction stages can be observed within the test deadline." (session handoff)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: scripts/playtest-local.mjs
+
+### D-053
+- Date: 19 December 2026
+- Area: Male avatar sprites
+- Context: The supplied male base walk cycle needed to be integrated without removing the four existing avatar looks.
+- Decision: Supersede D-036 only as to the avatar choice count. Keep the four existing looks and add an optional `male-base` choice. Store the complete 6x8 atlas, metadata, frames and previews under `web/public/assets/characters/male/base/walk/`. Use the atlas for eight-direction, six-frame client walk animation, with facing derived from the server-provided path and path start. Do not assign avatars based on member names or infer a member's gender.
+- Alternatives considered: Replace every avatar with the male base; add the atlas without playback; flatten the files into the shared assets folder.
+- Why: Preserves existing identity choices, uses the imported animation correctly, and keeps character assets organized by type and animation.
+- Evidence: "this is the base spritesheet for the male characters, please use this and ensure that it is organized and structured cleanly on folder and subfolders" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: web/public/assets/characters/male/base/walk/, src/world/world.ts, web/src/main.ts
+
+### D-054
+- Date: 19 December 2026
+- Area: World scale and motion
+- Context: City props and traffic were sized with inconsistent multipliers, while movement and camera tracking stepped between tiles.
+- Decision: Use a 48px world tile with a consistent 3x scale for the 16px city atlas. Size trees, lamps, benches and cars according to their real proportions; render the central 2x2 fountain as one structure and use separate upper and lower facade tiles for the main building row. Interpolate avatars continuously along accepted server paths and ease the camera toward the player with frame-time-based smoothing. Respect reduced-motion settings by disabling interpolation and camera easing.
+- Alternatives considered: Scale all sprites to one tile regardless of source dimensions; use client-only movement; snap the camera to each accepted tile.
+- Why: Preserves relative object dimensions, gives structures and traffic clear scale, and removes abrupt movement without weakening server authority.
+- Evidence: "please improve the design and layout of the structures, roads, cars, and every sprites, ensure that everything is polished and properly scaled, i currently saw that the some sprites are bigger than others when in fact in real life it doesnt appear that way. also, please smoothen the walk animation and the camera panning" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: web/public/assets/city-atlas.svg, web/src/main.ts
+
+### D-055
+- Date: 19 December 2026
+- Area: Avatar display
+- Context: D-053 introduced a selectable male base, but the new pack confirms aligned male and female base atlases and customization is being deferred.
+- Decision: Supersede D-053 only as to the current picker and displayed base. Remove character selection and render the female base walk cycle for every player, independent of member ID or saved avatar. Keep both base packs in organized folders for later customization.
+- Alternatives considered: Keep the current picker; use the male base for everyone; hide all player sprites.
+- Why: Gives the game one consistent character sprite now while preserving the prepared base assets for a later customization feature.
+- Evidence: "dont show a character selection for now, and dont show any characters for now, jsut show one base sprite for now, we will do the rest like customization later" and form response `display_mode=shared_base, base_sprite=female` (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: C:\Users\werk\Downloads\axis-commons-bases-importable\README.md, web/public/assets/characters/female/base/walk/, web/src/main.ts, web/index.html
+
+### D-056
+- Date: 19 December 2026
+- Area: City ground textures
+- Context: D-051's city atlas supplied ground and road textures, and the user provided a dedicated 128px ground, city and roadside tile atlas.
+- Decision: Supersede D-051 only for town-square terrain and road markings. Import the original atlas, JSON, manifest, Tiled metadata, mapping, documentation and preview into `web/public/assets/tiles/city/`. Load it as a PixiJS spritesheet and map grass, plaza paving, concrete paths, asphalt, opaque horizontal crosswalks and a transparent horizontal dashed lane overlay onto the existing 48px grid. Keep buildings, props and vehicles from the existing city atlas because the supplied pack has no replacement sprites for them.
+- Alternatives considered: Keep the old generated ground tiles; replace the entire city atlas; draw lane overlays as opaque ground.
+- Why: The supplied pack provides compatible city ground and road art while retaining the existing object art; lane markings must composite above the asphalt.
+- Evidence: "these are some textures you can use to replace the current texture we have on the game, please import and apply this, also, please ensure that everything is organized by folder." (user request); `axis-commons-tiles-importable/README.md`
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/public/assets/tiles/city/`, `web/src/main.ts`
