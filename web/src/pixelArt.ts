@@ -178,6 +178,236 @@ export const stampTile: PixelGrid = [
   "..qq.."
 ];
 
+
+export const townPaving: PixelGrid = [
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa",
+  "abababababababab",
+  "babababababababa"
+];
+
+export const townGrass: PixelGrid = [
+  "cccccccccccccccc",
+  "cddddddddddddddc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cdccccccccccccdc",
+  "cddddddddddddddc",
+  "cccccccccccccccc"
+];
+
+export const townPath: PixelGrid = [
+  "eeeeeeeeeeeeeeee",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "eeeeeeeeeeeeeeee",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "eeeeeeeeeeeeeeee",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "eeeeeeeeeeeeeeee",
+  "effffffffffffffe",
+  "effffffffffffffe",
+  "eeeeeeeeeeeeeeee"
+];
+
+export const townFountain: PixelGrid = [
+  "................",
+  "....gggggggg....",
+  "...ghhhhhhhhg...",
+  "..ghiiiiiiiihg..",
+  "..ghijjjjjjihg..",
+  "..ghijjjjjjihg..",
+  "..ghijjjjjjihg..",
+  "..ghijjjjjjihg..",
+  "..ghijjjjjjihg..",
+  "..ghijjjjjjihg..",
+  "..ghiiiiiiiihg..",
+  "...ghhhhhhhhg...",
+  "....gggggggg....",
+  "......kkkk......",
+  "......kkkk......",
+  "................"
+];
+
+export const townBuilding: PixelGrid = [
+  "llllllllllllllll",
+  "lmmmmmmmmmmmmmmml",
+  "lmnnnnnnnnnnnnnml",
+  "lmnnnnnnnnnnnnnml",
+  "lmmmmmmmmmmmmmmml",
+  "lmnnnnnnnnnnnnnml",
+  "lmnnnnnnnnnnnnnml",
+  "lmmmmmmmmmmmmmmml",
+  "lmnnnnnnnnnnnnnml",
+  "lmnnnnnnnnnnnnnml",
+  "lmmmmmmmmmmmmmmml",
+  "lmnnnnnnnnnnnnnml",
+  "lmnnnnnnnnnnnnnml",
+  "lmmmmmmmmmmmmmmml",
+  "loooooooooooooool",
+  "llllllllllllllll"
+];
+
+export const townDoorCafe: PixelGrid = [
+  "................",
+  "....pppppppp....",
+  "...pqqqqqqqqp...",
+  "...pqqqqqqqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqrrrrqqp...",
+  "...pqqqqqqqqp...",
+  "...pppppppppp...",
+  "................",
+  "................"
+];
+
+export const townDoorLocked: PixelGrid = [
+  "................",
+  "....ssssssss....",
+  "...stttttttts...",
+  "...stttttttts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...sttuuut tts...",
+  "...stttttttts...",
+  "...ssssssssss...",
+  "................",
+  "................"
+];
+
+export const townTree: PixelGrid = [
+  "......uuuu......",
+  ".....uuuuuu.....",
+  "....uuuuuuuu....",
+  "...uuuuuuuuuu...",
+  "..uuuuuuuuuuuu..",
+  "..uuuuuuuuuuuu..",
+  "...uuuuuuuuuu...",
+  "....uuuuuuuu....",
+  ".....uuuuuu.....",
+  "......vvvv......",
+  "......vvvv......",
+  "......vvvv......",
+  "......vvvv......",
+  "......vvvv......",
+  ".....vvvvvv.....",
+  "................"
+];
+
+export const townBench: PixelGrid = [
+  "................",
+  "................",
+  "..wwwwwwwwww....",
+  "..wxxxxxxxxw....",
+  "..wxxxxxxxxw....",
+  "..wwwwwwwwww....",
+  "....w....w......",
+  "....w....w......",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+];
+
+export const townLamp: PixelGrid = [
+  "......yyyy......",
+  ".....yyyyyy.....",
+  "......yyyy......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  ".......zz.......",
+  "......zzzz......",
+  ".....zzzzzz.....",
+  "................",
+  "................",
+  "................"
+];
+
+export const townFlower: PixelGrid = [
+  "................",
+  ".....AAAA.......",
+  "....ABABA.......",
+  ".....AAA........",
+  "......C.........",
+  "......C.........",
+  "......C.........",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+];
+
+export const townPlanter: PixelGrid = [
+  "................",
+  "....BBBBBB......",
+  "...BCCCCCCB.....",
+  "...BCCCCCCB.....",
+  "...BCCCCCCB.....",
+  "....BBBBBB......",
+  "......DDDD......",
+  "......DDDD......",
+  "......DDDD......",
+  "......DDDD......",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................",
+  "................"
+];
+
+
 export const avatarA: PixelGrid = [
   ".....hhhh.....",
   "....hhhhhh....",
@@ -307,6 +537,65 @@ export const palettes = {
     e: 0x1f2937,
     v: 0x8a3f6f
   },
+
+  townPaving: {
+    a: 0x9f8f7a,
+    b: 0x8f7f6a
+  },
+  townGrass: {
+    c: 0x6f9f5f,
+    d: 0x5f8f4f
+  },
+  townPath: {
+    e: 0xb7a88f,
+    f: 0xa7987f
+  },
+  townFountain: {
+    g: 0x7a7a7a,
+    h: 0x9a9a9a,
+    i: 0x5fa8d3,
+    j: 0x8fc7e8,
+    k: 0x6a6a6a
+  },
+  townBuilding: {
+    l: 0x6b4f34,
+    m: 0x8a6847,
+    n: 0x5a3f2a,
+    o: 0x4a3422
+  },
+  townDoorCafe: {
+    p: 0x6b4f34,
+    q: 0x8a6847,
+    r: 0x3b2a1a
+  },
+  townDoorLocked: {
+    s: 0x6b4f34,
+    t: 0x8a6847,
+    u: 0x3b2a1a
+  },
+  townTree: {
+    u: 0x2f6f3f,
+    v: 0x4a3422
+  },
+  townBench: {
+    w: 0x6b4f34,
+    x: 0x8a6847
+  },
+  townLamp: {
+    y: 0xf2d06b,
+    z: 0x4a4a4a
+  },
+  townFlower: {
+    A: 0xe85d75,
+    B: 0xffffff,
+    C: 0x2f6f3f
+  },
+  townPlanter: {
+    B: 0x6b4f34,
+    C: 0x2f6f3f,
+    D: 0x4a3422
+  },
+
   avatarD: {
     w: 0x3f2f2f,
     s: 0xc99675,

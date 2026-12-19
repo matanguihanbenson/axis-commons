@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import "./style.css";
 import * as PIXI from "pixi.js";
-import { cafeMap, plazaMap, maps } from "./map.js";
-import { cafeScene, plazaScene } from "./scene.js";
+import { cafeMap, townSquareMap, maps } from "./map.js";
+import { cafeScene, townSquareScene } from "./scene.js";
 import {
   makePixelTexture,
   floorA,
@@ -13,6 +13,18 @@ import {
   chairTile,
   cupTile,
   stampTile,
+  townPaving,
+  townGrass,
+  townPath,
+  townFountain,
+  townBuilding,
+  townDoorCafe,
+  townDoorLocked,
+  townTree,
+  townBench,
+  townLamp,
+  townFlower,
+  townPlanter,
   avatarA,
   avatarB,
   avatarC,
@@ -22,8 +34,8 @@ import {
 
 const TILE = 48;
 const scenes = new Map([
-  ["cafe-corner", cafeScene],
-  ["plaza", plazaScene]
+  ["town-square", townSquareScene],
+  ["cafe-corner", cafeScene]
 ]);
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 if (!canvas) {
@@ -58,9 +70,9 @@ let pendingKind: string | null = null;
 let myPosition = { x: 0, y: 0 };
 let myAvatar: string | undefined;
 let currentPlace = "cafe-corner";
-let currentMap = cafeMap;
-let currentScene = cafeScene;
-let currentRevision = cafeMap.revision;
+let currentMap = townSquareMap;
+let currentScene = townSquareScene;
+let currentRevision = townSquareMap.revision;
 let mySeat: string | null = null;
 let plans: Array<{ id: string; with: string; slot: string }> = [];
 let planRequests: Array<{ from: string; to: string; slot: string }> = [];
@@ -140,6 +152,18 @@ function ensureTextures(): void {
   textures.set("chair", makePixelTexture(chairTile, palettes.chair, "chair"));
   textures.set("cup", makePixelTexture(cupTile, palettes.cup, "cup"));
   textures.set("stamp", makePixelTexture(stampTile, palettes.stamp, "stamp"));
+  textures.set("paving", makePixelTexture(townPaving, palettes.townPaving, "paving"));
+  textures.set("grass", makePixelTexture(townGrass, palettes.townGrass, "grass"));
+  textures.set("path", makePixelTexture(townPath, palettes.townPath, "path"));
+  textures.set("fountain", makePixelTexture(townFountain, palettes.townFountain, "fountain"));
+  textures.set("building", makePixelTexture(townBuilding, palettes.townBuilding, "building"));
+  textures.set("doorCafe", makePixelTexture(townDoorCafe, palettes.townDoorCafe, "doorCafe"));
+  textures.set("doorLocked", makePixelTexture(townDoorLocked, palettes.townDoorLocked, "doorLocked"));
+  textures.set("tree", makePixelTexture(townTree, palettes.townTree, "tree"));
+  textures.set("bench", makePixelTexture(townBench, palettes.townBench, "bench"));
+  textures.set("lamp", makePixelTexture(townLamp, palettes.townLamp, "lamp"));
+  textures.set("flower", makePixelTexture(townFlower, palettes.townFlower, "flower"));
+  textures.set("planter", makePixelTexture(townPlanter, palettes.townPlanter, "planter"));
   for (let i = 0; i < avatarGrids.length; i += 1) {
     textures.set(`avatar${i}`, makePixelTexture(avatarGrids[i], avatarPalettes[i], `avatar${i}`));
   }
@@ -902,8 +926,8 @@ async function start(): Promise<void> {
   app = new PIXI.Application();
   await app.init({
     canvas,
-    width: cafeMap.width * TILE,
-    height: cafeMap.height * TILE,
+    width: townSquareMap.width * TILE,
+    height: townSquareMap.height * TILE,
     background: 0xdfe7d6,
     antialias: false,
     roundPixels: true,
@@ -923,6 +947,10 @@ async function start(): Promise<void> {
     const tileX = Math.floor((event.clientX - rect.left) / tileWidth);
     const tileY = Math.floor((event.clientY - rect.top) / tileHeight);
     if (tileX < 0 || tileY < 0 || tileX >= currentMap.width || tileY >= currentMap.height) {
+      return;
+    }
+    if (currentScene.tiles[tileY]?.[tileX] === "doorLocked") {
+      setRefusal("Closed for now.");
       return;
     }
     send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });

@@ -80,10 +80,19 @@ class Client {
 
 async function moveTo(client, target) {
   let pos = client.presence?.members?.find((m) => m.id === client.member)?.position ?? { x: 0, y: 0 };
-  while (pos.x < target.x) { await client.request({ kind: "move", direction: "right" }); await sleep(120); pos.x += 1; }
-  while (pos.x > target.x) { await client.request({ kind: "move", direction: "left" }); await sleep(120); pos.x -= 1; }
-  while (pos.y < target.y) { await client.request({ kind: "move", direction: "down" }); await sleep(120); pos.y += 1; }
-  while (pos.y > target.y) { await client.request({ kind: "move", direction: "up" }); await sleep(120); pos.y -= 1; }
+  while (pos.x < target.x) { const r = await client.request({ kind: "move", direction: "right" }); if (r.ok && r.data?.position) pos = r.data.position; else { break; } await sleep(150); }
+  while (pos.x > target.x) { const r = await client.request({ kind: "move", direction: "left" }); if (r.ok && r.data?.position) pos = r.data.position; else { break; } await sleep(150); }
+  while (pos.y < target.y) { const r = await client.request({ kind: "move", direction: "down" }); if (r.ok && r.data?.position) pos = r.data.position; else { break; } await sleep(150); }
+  while (pos.y > target.y) { const r = await client.request({ kind: "move", direction: "up" }); if (r.ok && r.data?.position) pos = r.data.position; else { break; } await sleep(150); }
+}
+
+async function enterCafe(client) {
+  await moveTo(client, { x: 0, y: 3 });
+  await moveTo(client, { x: 2, y: 5 });
+  await moveTo(client, { x: 2, y: 6 });
+  await moveTo(client, { x: 12, y: 6 });
+  await client.request({ kind: "move", direction: "right" });
+  await sleep(200);
 }
 
 function sleep(ms) {
@@ -131,9 +140,12 @@ try {
     "Both clients saw each other; observer saw 3 people; wave solo activity returned ok."
   );
 
+  await enterCafe(ana);
+  await enterCafe(ben);
+
   // 2. Click the same chair simultaneously.
-  await moveClient(ana, ["down"]);
-  await moveClient(ben, ["right"]);
+  await moveTo(ana, { x: 0, y: 1 });
+  await moveTo(ben, { x: 0, y: 1 });
   await sleep(100);
   const [firstResult, secondResult] = await Promise.all([
     ana.request({ kind: "claimSeat", seatId: "t1-s1" }),
@@ -156,7 +168,9 @@ try {
   // 3. Sit together, order and exchange a sentence.
   // Ensure ana and ben are seated at the same table.
   // Ana moves to t1-s2; ben takes the freed t1-s1.
-  await moveClient(ana, ["down", "right", "right", "right", "up"]);
+  await moveTo(ana, { x: 0, y: 2 });
+  await moveTo(ana, { x: 3, y: 2 });
+  await moveTo(ana, { x: 3, y: 1 });
   await ana.request({ kind: "claimSeat", seatId: "t1-s2" });
   await sleep(200);
   await ben.request({ kind: "claimSeat", seatId: "t1-s1" });
@@ -226,7 +240,10 @@ try {
 
   // 6. Disconnect during coffee.
   // Ana occupies a seat, disconnects, reclaims within hold, then expires and Ben takes it.
-  await moveClient(ana3, ["down", "down", "right", "right", "right", "up"]);
+  await enterCafe(ana3);
+  await moveTo(ana3, { x: 0, y: 2 });
+  await moveTo(ana3, { x: 3, y: 2 });
+  await moveTo(ana3, { x: 3, y: 1 });
   await ana3.request({ kind: "claimSeat", seatId: "t1-s2" });
   await sleep(100);
   ana3.close();
@@ -235,20 +252,28 @@ try {
   await ana4.open();
   const j4 = await ana4.join();
   await sleep(200);
-  await moveClient(ana4, ["down", "down", "right", "right", "right", "up"]);
+  await enterCafe(ana4);
+  await moveTo(ana4, { x: 0, y: 2 });
+  await moveTo(ana4, { x: 3, y: 2 });
+  await moveTo(ana4, { x: 3, y: 1 });
   const reclaim = await ana4.request({ kind: "claimSeat", seatId: "t1-s2" });
   // Expire the hold.
   await sleep(150);
   ana4.close();
   await sleep(200);
-  await moveClient(ben, ["right", "right", "right"]);
+  await moveTo(ben, { x: 0, y: 2 });
+  await moveTo(ben, { x: 3, y: 2 });
+  await moveTo(ben, { x: 3, y: 1 });
   const benClaim = await ben.request({ kind: "claimSeat", seatId: "t1-s2" });
   await sleep(200);
   const ana5 = new Client("ana");
   await ana5.open();
   await ana5.join();
   await sleep(200);
-  await moveClient(ana5, ["down", "down", "right", "right", "right", "up"]);
+  await enterCafe(ana5);
+  await moveTo(ana5, { x: 0, y: 2 });
+  await moveTo(ana5, { x: 3, y: 2 });
+  await moveTo(ana5, { x: 3, y: 1 });
   const anaDisplace = await ana5.request({ kind: "claimSeat", seatId: "t1-s2" });
   record(
     "Disconnect during coffee",

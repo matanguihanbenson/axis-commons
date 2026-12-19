@@ -338,7 +338,7 @@ export class World {
     return { memberId: activeMember, result, fresh: true };
   }
 
-  join(memberId: string): ServerResult {
+  join(memberId: string, placeId?: string): ServerResult {
     if (typeof memberId !== "string" || memberId.length === 0) {
       return fail("That request is not allowed.");
     }
@@ -346,7 +346,8 @@ export class World {
     if (!member) {
       return fail("Unknown member.");
     }
-    this.memberPlace.set(memberId, this.defaultPlaceId);
+    const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;
+    this.memberPlace.set(memberId, spawnPlaceId);
     this.store.setPosition(memberId, { x: 0, y: 0 });
     for (const key of [...this.proposedThisVisit]) {
       if (key.includes(memberId)) {
@@ -360,12 +361,12 @@ export class World {
     }
     this.connected.add(memberId);
     this.lastMoveAt.set(memberId, this.now());
-    const map = this.maps.get(this.defaultPlaceId)!;
+    const map = this.maps.get(spawnPlaceId)!;
     return ok({
       memberId,
-      place: this.defaultPlaceId,
+      place: spawnPlaceId,
       position: this.store.getPosition(memberId),
-      map: this.defaultPlaceId,
+      map: spawnPlaceId,
       revision: map.revision,
       avatar: this.store.getAvatar(memberId)
     });

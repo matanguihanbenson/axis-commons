@@ -1,4 +1,5 @@
 import { cafeMap } from "./map.js";
+import { TOWN_SQUARE_WIDTH, TOWN_SQUARE_HEIGHT, townSquareTiles, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 
 export interface ScenePoint {
   x: number;
@@ -57,36 +58,20 @@ export const cafeScene: SceneSpec = {
 
 
 
-export const plazaScene: SceneSpec = {
-  id: "plaza",
-  name: "Plaza",
-  width: 8,
-  height: 8,
+export const townSquareScene: SceneSpec = {
+  id: "town-square",
+  name: "Town square",
+  width: TOWN_SQUARE_WIDTH,
+  height: TOWN_SQUARE_HEIGHT,
   tileSize: 48,
-  tiles: Array.from({ length: 8 }, (_, y) =>
-    Array.from({ length: 8 }, (_, x) => {
-      if (x === 0 && y === 3) {
-        return "floorA";
-      }
-      if ((x === 2 || x === 5) && (y === 2 || y === 5)) {
-        return "floorB";
-      }
-      if (y === 0 || y === 7) {
-        return "wall";
-      }
-      return x % 2 === 0 ? "floorA" : "floorB";
-    })
-  ),
-  furniture: [
-    { type: "counter", x: 3, y: 3, width: 2, height: 2 },
-    { type: "table", x: 6, y: 1, width: 1, height: 1 }
-  ],
+  tiles: townSquareTiles,
+  furniture: [],
   seats: [],
-  spawns: [{ x: 7, y: 3 }],
-  labels: false
+  spawns: [TOWN_SQUARE_SPAWN],
+  labels: true
 };
 
-export const playableScenes: SceneSpec[] = [cafeScene, plazaScene];
+export const playableScenes: SceneSpec[] = [townSquareScene, cafeScene];
 
 export const plannedScenes: string[] = [
   "Park bench",

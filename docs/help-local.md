@@ -1,6 +1,6 @@
 # Local proof controls
 
-Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people. Walk through the marked doorway tile to move between the cafe and the Plaza.
+Walking: use the arrow keys or WASD to walk in eight directions, including diagonals. Press two keys together for a diagonal step. Click or tap a walkable tile to walk there along a path. Use Stop to halt at once. Movement is one tile at a time and stops at walls and other people. You start in the town square. Walk through the cafe building door to enter the cafe interior, and walk through the cafe exit door to return to the town square. Other shop doors are closed for now.
 
 Avatar: use Choose look to pick one of four pixel looks before walking in. The choice is saved and restored on reconnect.
 

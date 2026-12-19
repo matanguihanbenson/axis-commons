@@ -1,4 +1,4 @@
-import { createCafeMap, createPlazaMap } from "./map.js";
+import { createCafeMap, createTownSquareMap } from "./map.js";
 import { createTestMembers, InMemoryStore } from "./store.js";
 import { World } from "./world.js";
 
@@ -8,10 +8,10 @@ export function createTestWorld(now: () => number = () => Date.now(), seatHoldMs
   map: ReturnType<typeof createCafeMap>;
 } {
   const cafeMap = createCafeMap();
-  const plazaMap = createPlazaMap();
+  const townSquareMap = createTownSquareMap();
   const maps = new Map([
-    [cafeMap.id, cafeMap],
-    [plazaMap.id, plazaMap]
+    [townSquareMap.id, townSquareMap],
+    [cafeMap.id, cafeMap]
   ]);
   const seats = [...cafeMap.seats.values()].map((seat) => ({
     id: seat.id,

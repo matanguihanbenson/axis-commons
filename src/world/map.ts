@@ -1,4 +1,5 @@
 import type { Point } from "../protocol.js";
+import { TOWN_SQUARE_ID, TOWN_SQUARE_WIDTH, TOWN_SQUARE_HEIGHT, townSquareBlocked } from "./townSquareLayout.js";
 
 export interface SeatSpec {
   id: string;
@@ -67,31 +68,34 @@ export function createCafeMap(): TileMap {
     walkable,
     seats: seatMap,
     tables,
-    exits: [{ from: { x: 9, y: 3 }, to: "plaza", toTile: { x: 0, y: 3 } }]
+    exits: [{ from: { x: 9, y: 3 }, to: "town-square", toTile: { x: 13, y: 7 } }]
   };
 }
 
 
 
-export function createPlazaMap(): TileMap {
-  const width = 8;
-  const height = 8;
+export function createTownSquareMap(): TileMap {
+  const width = TOWN_SQUARE_WIDTH;
+  const height = TOWN_SQUARE_HEIGHT;
   const walkable = new Set<string>();
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       walkable.add(`${x},${y}`);
     }
   }
+  for (const key of townSquareBlocked) {
+    walkable.delete(key);
+  }
 
   return {
-    id: "plaza",
-    revision: "plaza-v1",
+    id: TOWN_SQUARE_ID,
+    revision: "town-square-v1",
     width,
     height,
     walkable,
     seats: new Map(),
     tables: new Map(),
-    exits: [{ from: { x: 0, y: 3 }, to: "cafe-corner", toTile: { x: 9, y: 3 } }]
+    exits: [{ from: { x: 13, y: 6 }, to: "cafe-corner", toTile: { x: 9, y: 3 } }]
   };
 }
 

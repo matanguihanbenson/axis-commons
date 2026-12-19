@@ -527,3 +527,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending
 - Source: web/index.html, web/src/style.css, web/src/main.ts, docs/help-local.md
+
+### D-043
+- Date: 19 December 2026
+- Area: World
+- Context: The game started inside the cafe; benny asked for an outdoor town square as the default starting world, with the cafe as a separate door-accessed zone.
+- Decision: Replace the Plaza zone with a `town-square` zone (16x12) as the default spawn; keep `cafe-corner` (10x8) as a separate zone entered through the cafe door tile at town-square (13,6) to cafe (9,3), with the cafe exit at (9,3) returning to town-square (13,7). Presence, Orbit, seats and drinks remain scoped by zone. Old Plaza is removed.
+- Alternatives considered: Keeping the Plaza as a second outdoor zone; teleporting between zones without door tiles.
+- Why: Gives an outdoor starting area, keeps the cafe interior intact, and preserves server-validated door transitions and zone-scoped presence.
+- Evidence: "start outside in a town square, not inside the cafe" (user request)
+- Status: agent's call, pending owner
+- Outcome: Pending
+- Source: src/world/map.ts, src/world/factory.ts, src/world/townSquareLayout.ts, web/src/scene.ts, web/src/main.ts, docs/help-local.md
