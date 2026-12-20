@@ -79,52 +79,50 @@ async function main() {
     for (let i = 0; i < 60; i++) {
       await sleep(300);
       const ready = await send("Runtime.evaluate", {
-        expression: "Boolean(window.worldLayer && Array.isArray(window.buildingRects) && window.buildingRects.length > 0)",
+        expression: "Boolean(Array.isArray(window.firstFrameBuildingBounds) && window.firstFrameBuildingBounds.length > 0)",
         returnByValue: true
       });
       if (ready.result.value) break;
     }
     await sleep(50);
 
-    const transformResult = await send("Runtime.evaluate", {
-      expression: "(window.startCameraTransform || { x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x })",
+    const boundsResult = await send("Runtime.evaluate", {
+      expression: "window.firstFrameBuildingBounds",
       returnByValue: true
     });
-    const rectsResult = await send("Runtime.evaluate", {
-      expression: "window.buildingRects",
-      returnByValue: true
-    });
-    const transform = transformResult.result.value;
-    const rects = rectsResult.result.value || [];
+    const bounds = boundsResult.result.value || [];
 
-    let fullyVisible = 0;
-    let crossing = 0;
-    let minLeft = Infinity, minRight = Infinity, minTop = Infinity, minBottom = Infinity;
-    for (const rect of rects) {
-      const left = rect.x * transform.scale + transform.x;
-      const top = rect.y * transform.scale + transform.y;
-      const right = left + rect.width * transform.scale;
-      const bottom = top + rect.height * transform.scale;
-      const intersects = !(right < 0 || left > width || bottom < 0 || top > height);
-      const inside = left >= 0 && top >= 0 && right <= width && bottom <= height;
-      if (inside) {
-        fullyVisible += 1;
-        minLeft = Math.min(minLeft, left);
-        minRight = Math.min(minRight, width - right);
-        minTop = Math.min(minTop, top);
-        minBottom = Math.min(minBottom, height - bottom);
-      } else if (intersects) {
-        crossing += 1;
-        console.log(`  CLIPPED ${rect.id}: left=${left.toFixed(1)} top=${top.toFixed(1)} right=${right.toFixed(1)} bottom=${bottom.toFixed(1)} (viewport ${width}x${height})`);
+    const MARGIN = 16;
+    let worst = null;
+    let clipped = 0;
+    for (const b of bounds) {
+      const leftMargin = b.left;
+      const rightMargin = width - b.right;
+      const topMargin = b.top;
+      const bottomMargin = height - b.bottom;
+      const minMargin = Math.min(leftMargin, rightMargin, topMargin, bottomMargin);
+      if (minMargin < MARGIN) clipped += 1;
+      if (!worst || minMargin < worst.minMargin) {
+        worst = { id: b.id, left: leftMargin, right: rightMargin, top: topMargin, bottom: bottomMargin, minMargin };
       }
     }
 
-    const margins = fullyVisible > 0
-      ? `margins left=${minLeft.toFixed(1)} right=${minRight.toFixed(1)} top=${minTop.toFixed(1)} bottom=${minBottom.toFixed(1)}`
-      : "no buildings fully visible";
-    console.log(`${width}x${height}: ${fullyVisible}/${rects.length} buildings fit; ${crossing} clipped; ${margins}`);
-    if (crossing > 0) {
-      throw new Error(`Frame check failed at ${width}x${height}: ${crossing} building(s) clipped.`);
+    const fitCount = bounds.filter((b) => {
+      const lm = b.left; const rm = width - b.right; const tm = b.top; const bm = height - b.bottom;
+      return lm >= MARGIN && rm >= MARGIN && tm >= MARGIN && bm >= MARGIN;
+    }).length;
+
+    if (worst) {
+      console.log(`${width}x${height}: ${fitCount}/${bounds.length} buildings fit; worst=${worst.id} margins left=${worst.left.toFixed(1)} right=${worst.right.toFixed(1)} top=${worst.top.toFixed(1)} bottom=${worst.bottom.toFixed(1)}`);
+    }
+    if (clipped > 0) {
+      for (const b of bounds) {
+        const lm = b.left, rm = width - b.right, tm = b.top, bm = height - b.bottom;
+        if (Math.min(lm, rm, tm, bm) < MARGIN) {
+          console.log(`  CLIPPED ${b.id}: left=${lm.toFixed(1)} top=${tm.toFixed(1)} right=${rm.toFixed(1)} bottom=${bm.toFixed(1)} (viewport ${width}x${height})`);
+        }
+      }
+      throw new Error(`Frame check failed at ${width}x${height}: ${clipped} building(s) clipped.`);
     }
   }
 
