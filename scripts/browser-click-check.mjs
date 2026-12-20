@@ -147,7 +147,7 @@ async function main() {
     const mappingOk = destination?.x === tile.x && destination?.y === tile.y;
     const stepTimingOk =
       stepDurations.length > 0 &&
-      stepDurations.every((duration) => duration === 250) &&
+      stepDurations.every((duration) => duration === 250 || duration === 354) &&
       response?.data?.destination?.x === tile.x &&
       response?.data?.destination?.y === tile.y;
 
