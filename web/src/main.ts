@@ -1066,19 +1066,48 @@ function layoutView(now = performance.now()): void {
     y = Math.min(0, Math.max(viewportHeight - scaledMapHeight, y));
   }
   if (!cameraInitialized) {
-    const startScale = currentScene.projection === "isometric"
-      ? Math.min(scale, viewportWidth >= 640 ? 0.32 : 0.26)
+    let startScale = currentScene.projection === "isometric"
+      ? Math.min(scale, 0.32)
       : scale;
-    worldLayer.scale.set(startScale);
-    const centerPoint = currentScene.projection === "isometric"
-      ? projectWorldPoint(
-          { x: (currentMap.width - 1) / 2, y: (currentMap.height - 1) / 2 - 6 },
-          currentMap.height
-        )
-      : {
-          x: (currentMap.width - 1) * TILE / 2 + TILE / 2,
-          y: (currentMap.height - 1) * TILE / 2 + TILE / 2
+    let centerPoint: { x: number; y: number };
+    if (currentScene.projection === "isometric") {
+      const buildingRects = Array.isArray((window as any).buildingRects)
+        ? ((window as any).buildingRects as Array<{ id: string; x: number; y: number; width: number; height: number }>)
+        : [];
+      if (buildingRects.length > 0) {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const rect of buildingRects) {
+          minX = Math.min(minX, rect.x);
+          minY = Math.min(minY, rect.y);
+          maxX = Math.max(maxX, rect.x + rect.width);
+          maxY = Math.max(maxY, rect.y + rect.height);
+        }
+        const margin = 32;
+        const contentWidth = Math.max(1, maxX - minX);
+        const contentHeight = Math.max(1, maxY - minY);
+        const fitScale = Math.min(
+          (viewportWidth - margin * 2) / contentWidth,
+          (viewportHeight - margin * 2) / contentHeight
+        );
+        startScale = Math.min(startScale, fitScale);
+        centerPoint = {
+          x: (minX + maxX) / 2,
+          y: (minY + maxY) / 2 - ISO_VERTICAL_OFFSET
         };
+        (window as any).startCameraBbox = { minX, minY, maxX, maxY, fitScale, margin };
+      } else {
+        centerPoint = projectWorldPoint({ x: 24, y: 26 }, currentMap.height);
+      }
+    } else {
+      centerPoint = {
+        x: (currentMap.width - 1) * TILE / 2 + TILE / 2,
+        y: (currentMap.height - 1) * TILE / 2 + TILE / 2
+      };
+    }
+    worldLayer.scale.set(startScale);
     const centerPaddedY = centerPoint.y + (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0);
     const scaledWidth = mapWidth * startScale;
     const scaledHeight = mapHeight * startScale;
@@ -1089,6 +1118,7 @@ function layoutView(now = performance.now()): void {
     if (scaledHeight <= viewportHeight) startYPosition = (viewportHeight - scaledHeight) / 2;
     else startYPosition = Math.min(0, Math.max(viewportHeight - scaledHeight, startYPosition));
     worldLayer.position.set(startX, startYPosition);
+    (window as any).startCameraTransform = { x: startX, y: startYPosition, scale: startScale };
     cameraInitialized = true;
   } else {
     const elapsed = Math.max(0, now - lastCameraUpdateAt);

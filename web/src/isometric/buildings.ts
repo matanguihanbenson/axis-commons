@@ -1,5 +1,5 @@
 import * as PIXI from "pixi.js";
-import { depthKey, projectTile, ISO_HALF_WIDTH } from "./projection.js";
+import { depthKey, projectTile, ISO_HALF_WIDTH, ISO_VERTICAL_OFFSET } from "./projection.js";
 
 export interface IsoBuildingSpec {
   id: string;
@@ -188,5 +188,15 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   root.position.set(ground.x + ISO_HALF_WIDTH, ground.y);
   root.zIndex = depthKey({ x: spec.x + spec.width - 1, y: spec.y + spec.depth - 1 }, 1);
   root.sortableChildren = true;
+  const bounds = root.getLocalBounds();
+  (root as any).isBuilding = true;
+  (root as any).buildingId = spec.id;
+  (root as any).buildingRect = {
+    id: spec.id,
+    x: root.x + bounds.x,
+    y: ISO_VERTICAL_OFFSET + root.y + bounds.y,
+    width: bounds.width,
+    height: bounds.height
+  };
   return root;
 }

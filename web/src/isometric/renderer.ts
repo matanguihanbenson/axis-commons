@@ -227,6 +227,7 @@ export function renderIsometricScene(
   const props: PIXI.Container[] = [];
   sceneLayer.removeChildren();
   sceneLayer.sortableChildren = true;
+  (window as any).buildingRects = [];
   for (let y = 0; y < scene.height; y += 1) {
     for (let x = 0; x < scene.width; x += 1) {
       const kind = scene.tiles[y]?.[x] ?? "grass";
@@ -260,9 +261,21 @@ export function renderIsometricScene(
     }
   }
   for (const building of CITY_BUILDINGS) {
-    props.push(createIsoBuilding(building, scene.height));
+    const buildingSprite = createIsoBuilding(building, scene.height);
+    props.push(buildingSprite);
+    if ((buildingSprite as any).buildingRect) {
+      (window as any).buildingRects.push((buildingSprite as any).buildingRect);
+    }
   }
-  props.push(...drawLots(scene, textures, lots));
+  const lotSprites = drawLots(scene, textures, lots);
+  for (const lotSprite of lotSprites) {
+    for (const child of lotSprite.children ?? []) {
+      if ((child as any)?.isBuilding && (child as any).buildingRect) {
+        (window as any).buildingRects.push((child as any).buildingRect);
+      }
+    }
+  }
+  props.push(...lotSprites);
   depthLayer.addChild(...props);
   depthLayer.sortChildren();
   return props;
