@@ -1689,19 +1689,21 @@ async function start(): Promise<void> {
       setRefusal("Closed for now.");
       return;
     }
-    destinationMarker.clear();
-    if (currentScene.projection === "isometric") {
-      destinationMarker.poly([64, 3, 125, 32, 64, 61, 3, 32], true);
-      destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
-    } else {
-      destinationMarker.rect(5, 5, TILE - 10, TILE - 10);
-      destinationMarker.stroke({ width: 3, color: 0xffe39a, alpha: 0.95 });
+    const clickedKind = currentScene.tiles[tileY]?.[tileX] ?? "";
+    const walkableSurface = new Set([
+      "road", "roadMark", "crosswalk", "sidewalk", "grass", "grassAlt", "plaza"
+    ]);
+    destinationMarker.visible = false;
+    if (!walkableSurface.has(clickedKind)) {
+      destinationMarker.clear();
+      destinationMarker.ellipse(0, 0, 9, 5);
+      destinationMarker.stroke({ width: 2, color: 0xffe39a, alpha: 0.9 });
+      destinationMarker.visible = true;
+      const markerPosition = currentScene.projection === "isometric"
+        ? projectWorldPoint({ x: tileX, y: tileY }, currentScene.height)
+        : { x: tileX * TILE + TILE / 2, y: tileY * TILE + TILE / 2 };
+      destinationMarker.position.set(markerPosition.x, markerPosition.y);
     }
-    destinationMarker.visible = true;
-    const markerPosition = currentScene.projection === "isometric"
-      ? projectTile({ x: tileX, y: tileY }, currentScene.height)
-      : { x: tileX * TILE, y: tileY * TILE };
-    destinationMarker.position.set(markerPosition.x, markerPosition.y);
     send({ kind: "walk", destination: { x: tileX, y: tileY }, mapRevision: currentRevision });
   });
 
