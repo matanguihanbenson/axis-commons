@@ -238,6 +238,7 @@ const baseTextures = new Map<string, PIXI.Texture>();
 const lastBaseFacing = new Map<string, BaseDirection>();
 let lastRendererSize = { width: 0, height: 0 };
 let cameraInitialized = false;
+let cameraMaxScale = 0.32;
 let lastCameraUpdateAt = 0;
 let renderedScene: SceneSpec | null = null;
 let renderedLotSignature = "";
@@ -1037,10 +1038,13 @@ function layoutView(now = performance.now()): void {
     : { x: currentMap.width * TILE, y: currentMap.height * TILE };
   const mapWidth = bounds.x;
   const mapHeight = bounds.y;
-  const scale = Math.min(
+    let scale = Math.min(
     0.72,
     Math.max(0.32, Math.min(viewportWidth / 1800, viewportHeight / 1100))
   );
+  if (currentScene.projection === "isometric" && currentPlace === "town-square") {
+    scale = Math.min(scale, cameraMaxScale);
+  }
   worldLayer.scale.set(scale);
   const me = members.find((member) => member.id === memberId);
   const pos = me ? currentPosition(me) : undefined;
@@ -1092,7 +1096,8 @@ function layoutView(now = performance.now()): void {
           (viewportWidth - margin * 2) / contentWidth,
           (viewportHeight - margin * 2) / contentHeight
         );
-        startScale = Math.min(startScale, fitScale);
+                startScale = Math.min(startScale, fitScale);
+        cameraMaxScale = fitScale;
         centerPoint = {
           x: (minX + maxX) / 2,
           y: (minY + maxY) / 2 - ISO_VERTICAL_OFFSET
@@ -1118,7 +1123,21 @@ function layoutView(now = performance.now()): void {
     if (scaledHeight <= viewportHeight) startYPosition = (viewportHeight - scaledHeight) / 2;
     else startYPosition = Math.min(0, Math.max(viewportHeight - scaledHeight, startYPosition));
     worldLayer.position.set(startX, startYPosition);
+    app.renderer.render(app.stage);
     (window as any).startCameraTransform = { x: startX, y: startYPosition, scale: startScale };
+    const buildingContainers = Array.isArray((window as any).buildingContainers)
+      ? (window as any).buildingContainers
+      : [];
+    (window as any).firstFrameBuildingBounds = buildingContainers.map((container: any) => {
+      const bounds = container.getBounds();
+      return {
+        id: container.buildingId ?? container.name ?? "building",
+        left: bounds.x,
+        top: bounds.y,
+        right: bounds.x + bounds.width,
+        bottom: bounds.y + bounds.height
+      };
+    });
     cameraInitialized = true;
   } else {
     const elapsed = Math.max(0, now - lastCameraUpdateAt);
