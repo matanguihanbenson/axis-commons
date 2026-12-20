@@ -68,7 +68,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
     const base = 7 + floor * storeyHeight;
     const windowTop = base + 42;
     const windowWidth = Math.min(0.105, 0.42 / spec.width);
-    const windowsPerFace = floor === 0 ? 2 : 3;
+    const windowsPerFace = floor === 0 ? 2 : (floor === spec.floors - 1 ? 2 : 3);
     for (let index = 0; index < windowsPerFace; index += 1) {
       const center = (index + 0.5) / windowsPerFace;
       const half = windowWidth / 2;
@@ -84,13 +84,23 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
       window.moveTo(mullion.x, mullion.y);
       window.lineTo(mullionTop.x, mullionTop.y);
       window.stroke({ color: 0xf2e2c2, width: 2, pixelLine: true });
+      const sillA = lerp(d, c, center - half, windowTop);
+      const sillB = lerp(d, c, center + half, windowTop);
+      window.moveTo(sillA.x, sillA.y);
+      window.lineTo(sillB.x, sillB.y);
+      window.stroke({ color: 0xf2e2c2, width: 3, pixelLine: true });
       walls.addChild(window);
     }
-    const corniceA = lerp(d, c, 0.03, base + 72);
-    const corniceB = lerp(d, c, 0.97, base + 72);
+    const corniceA = lerp(d, c, 0.02, base + 74);
+    const corniceB = lerp(d, c, 0.98, base + 74);
     walls.moveTo(corniceA.x, corniceA.y);
     walls.lineTo(corniceB.x, corniceB.y);
-    walls.stroke({ color: 0xf0d9b0, width: 3, pixelLine: true });
+    walls.stroke({ color: 0xf0d9b0, width: 6, pixelLine: true });
+    const bandA = lerp(d, c, 0.02, base + 66);
+    const bandB = lerp(d, c, 0.98, base + 66);
+    walls.moveTo(bandA.x, bandA.y);
+    walls.lineTo(bandB.x, bandB.y);
+    walls.stroke({ color: 0x6f5a4c, width: 3, pixelLine: true });
 
     for (let index = 0; index < Math.max(1, Math.floor(spec.depth)); index += 1) {
       const center = (index + 0.5) / Math.max(1, Math.floor(spec.depth));
@@ -164,7 +174,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   roofTrim.lineTo(ct.x, ct.y);
   roofTrim.lineTo(dt.x, dt.y);
   roofTrim.closePath();
-  roofTrim.stroke({ color: spec.trim, width: 5, pixelLine: true });
+  roofTrim.stroke({ color: spec.trim, width: 9, pixelLine: true });
 
   walls.zIndex = 0;
   storefront.zIndex = 2;
