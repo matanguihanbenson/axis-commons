@@ -1066,9 +1066,13 @@ function layoutView(now = performance.now()): void {
     y = Math.min(0, Math.max(viewportHeight - scaledMapHeight, y));
   }
   if (!cameraInitialized) {
+    const startScale = currentScene.projection === "isometric"
+      ? Math.min(scale, viewportWidth >= 640 ? 0.32 : 0.26)
+      : scale;
+    worldLayer.scale.set(startScale);
     const centerPoint = currentScene.projection === "isometric"
       ? projectWorldPoint(
-          { x: (currentMap.width - 1) / 2, y: (currentMap.height - 1) / 2 },
+          { x: (currentMap.width - 1) / 2, y: (currentMap.height - 1) / 2 - 6 },
           currentMap.height
         )
       : {
@@ -1076,12 +1080,14 @@ function layoutView(now = performance.now()): void {
           y: (currentMap.height - 1) * TILE / 2 + TILE / 2
         };
     const centerPaddedY = centerPoint.y + (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0);
-    let startX = viewportWidth / 2 - centerPoint.x * scale;
-    let startYPosition = viewportHeight / 2 - centerPaddedY * scale;
-    if (scaledMapWidth <= viewportWidth) startX = (viewportWidth - scaledMapWidth) / 2;
-    else startX = Math.min(0, Math.max(viewportWidth - scaledMapWidth, startX));
-    if (scaledMapHeight <= viewportHeight) startYPosition = (viewportHeight - scaledMapHeight) / 2;
-    else startYPosition = Math.min(0, Math.max(viewportHeight - scaledMapHeight, startYPosition));
+    const scaledWidth = mapWidth * startScale;
+    const scaledHeight = mapHeight * startScale;
+    let startX = viewportWidth / 2 - centerPoint.x * startScale;
+    let startYPosition = viewportHeight / 2 - centerPaddedY * startScale;
+    if (scaledWidth <= viewportWidth) startX = (viewportWidth - scaledWidth) / 2;
+    else startX = Math.min(0, Math.max(viewportWidth - scaledWidth, startX));
+    if (scaledHeight <= viewportHeight) startYPosition = (viewportHeight - scaledHeight) / 2;
+    else startYPosition = Math.min(0, Math.max(viewportHeight - scaledHeight, startYPosition));
     worldLayer.position.set(startX, startYPosition);
     cameraInitialized = true;
   } else {
