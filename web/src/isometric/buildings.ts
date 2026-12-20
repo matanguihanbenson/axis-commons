@@ -1,5 +1,5 @@
 import * as PIXI from "pixi.js";
-import { depthKey, projectTile } from "./projection.js";
+import { depthKey, projectTile, ISO_HALF_WIDTH } from "./projection.js";
 
 export interface IsoBuildingSpec {
   id: string;
@@ -152,7 +152,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   title.zIndex = 5;
   root.addChild(walls, storefront, door, roofTrim, title);
   const ground = projectTile({ x: spec.x, y: spec.y }, mapHeight);
-  root.position.set(ground.x, ground.y);
+  root.position.set(ground.x + ISO_HALF_WIDTH, ground.y);
   root.zIndex = depthKey({ x: spec.x + spec.width - 1, y: spec.y + spec.depth - 1 }, 1);
   root.sortableChildren = true;
   return root;

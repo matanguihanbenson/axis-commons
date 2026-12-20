@@ -3,7 +3,7 @@ import type { SceneSpec } from "../scene.js";
 import type { IsoBuildingSpec } from "./buildings.js";
 import { createIsoBuilding } from "./buildings.js";
 import { createIsoDecoration, type IsoDecorationKind } from "./decorations.js";
-import { depthKey, projectTile, projectWorldPoint } from "./projection.js";
+import { depthKey, projectTile, projectWorldPoint, ISO_HALF_WIDTH } from "./projection.js";
 import { CITY_BUILDINGS, TRAFFIC_ROADS } from "./cityLayout.js";
 import { createBusTerminal } from "./busTerminal.js";
 import { TOWN_SQUARE_BUS_TERMINAL } from "../../../src/world/townSquareLayout.js";
@@ -83,7 +83,10 @@ function createCrosswalk(
       { x: stripeEndX, y: startY },
       { x: stripeEndX, y: endY + 1 },
       { x: stripeStartX, y: endY + 1 }
-    ].map((point) => projectTile(point, mapHeight));
+    ].map((point) => {
+      const projected = projectTile(point, mapHeight);
+      return { x: projected.x + ISO_HALF_WIDTH, y: projected.y };
+    });
     graphics.poly(corners.flatMap((point) => [point.x, point.y]), true);
     graphics.fill({ color: 0xe8e4d8 });
   }
@@ -158,10 +161,10 @@ function drawLots(
     }
     const marker = new PIXI.Graphics();
     const corners = [
-      projectTile({ x: spec.minX, y: spec.minY }, scene.height),
-      projectTile({ x: spec.minX + spec.width, y: spec.minY }, scene.height),
-      projectTile({ x: spec.minX + spec.width, y: spec.minY + spec.height }, scene.height),
-      projectTile({ x: spec.minX, y: spec.minY + spec.height }, scene.height)
+      { x: projectTile({ x: spec.minX, y: spec.minY }, scene.height).x + ISO_HALF_WIDTH, y: projectTile({ x: spec.minX, y: spec.minY }, scene.height).y },
+      { x: projectTile({ x: spec.minX + spec.width, y: spec.minY }, scene.height).x + ISO_HALF_WIDTH, y: projectTile({ x: spec.minX + spec.width, y: spec.minY }, scene.height).y },
+      { x: projectTile({ x: spec.minX + spec.width, y: spec.minY + spec.height }, scene.height).x + ISO_HALF_WIDTH, y: projectTile({ x: spec.minX + spec.width, y: spec.minY + spec.height }, scene.height).y },
+      { x: projectTile({ x: spec.minX, y: spec.minY + spec.height }, scene.height).x + ISO_HALF_WIDTH, y: projectTile({ x: spec.minX, y: spec.minY + spec.height }, scene.height).y }
     ];
     marker.poly(corners.flatMap((point) => [point.x, point.y]), true);
     marker.stroke({ color: 0x947753, width: 3, pixelLine: true });

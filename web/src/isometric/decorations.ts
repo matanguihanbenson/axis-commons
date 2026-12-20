@@ -61,7 +61,7 @@ export function createIsoDecoration(
   }
   root.addChild(graphic);
   if (kind === "fountain") {
-    const position = projectWorldPoint({ x: x + 1, y: y + 1 }, mapHeight);
+    const position = projectWorldPoint({ x, y }, mapHeight);
     root.position.set(position.x, position.y);
   } else {
     const ground = projectWorldPoint({ x, y }, mapHeight);

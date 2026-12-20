@@ -1,5 +1,5 @@
 import * as PIXI from "pixi.js";
-import { depthKey, projectTile } from "./projection.js";
+import { depthKey, projectTile, ISO_HALF_WIDTH } from "./projection.js";
 import { TOWN_SQUARE_BUS_TERMINAL } from "../../../src/world/townSquareLayout.js";
 
 function worldPolygon(
@@ -9,7 +9,10 @@ function worldPolygon(
   color: number,
   alpha = 1
 ): void {
-  const projected = points.map((point) => projectTile(point, mapHeight));
+  const projected = points.map((point) => {
+    const projected = projectTile(point, mapHeight);
+    return { x: projected.x + ISO_HALF_WIDTH, y: projected.y };
+  });
   graphics.poly(projected.flatMap((point) => [point.x, point.y]), true);
   graphics.fill({ color, alpha });
 }
@@ -28,8 +31,8 @@ export function createBusTerminal(mapHeight: number): PIXI.Container {
       { x: bayX, y: 12.6 }, { x: bayX + 4.2, y: 12.6 },
       { x: bayX + 4.2, y: 15.8 }, { x: bayX, y: 15.8 }
     ], mapHeight, 0x343d3d, 0.72);
-    const curbA = projectTile({ x: bayX, y: 15.8 }, mapHeight);
-    const curbB = projectTile({ x: bayX + 4.2, y: 15.8 }, mapHeight);
+    const curbA = { x: projectTile({ x: bayX, y: 15.8 }, mapHeight).x + ISO_HALF_WIDTH, y: projectTile({ x: bayX, y: 15.8 }, mapHeight).y };
+    const curbB = { x: projectTile({ x: bayX + 4.2, y: 15.8 }, mapHeight).x + ISO_HALF_WIDTH, y: projectTile({ x: bayX + 4.2, y: 15.8 }, mapHeight).y };
     pavement.moveTo(curbA.x, curbA.y);
     pavement.lineTo(curbB.x, curbB.y);
     pavement.stroke({ color: 0xf2d783, width: 4, pixelLine: true });
@@ -44,10 +47,13 @@ export function createBusTerminal(mapHeight: number): PIXI.Container {
   const canopyCorners = [
     { x: 20.7, y: 12.2 }, { x: 23.3, y: 12.2 },
     { x: 23.3, y: 13.7 }, { x: 20.7, y: 13.7 }
-  ].map((point) => projectTile(point, mapHeight));
+  ].map((point) => {
+    const projected = projectTile(point, mapHeight);
+    return { x: projected.x + ISO_HALF_WIDTH, y: projected.y };
+  });
   canopy.poly(canopyCorners.flatMap((point) => [point.x, point.y]), true);
   canopy.stroke({ color: 0xf0cc7c, width: 5, pixelLine: true });
-  const signPoint = projectTile({ x: 22, y: 12.5 }, mapHeight);
+  const signPoint = { x: projectTile({ x: 22, y: 12.5 }, mapHeight).x + ISO_HALF_WIDTH, y: projectTile({ x: 22, y: 12.5 }, mapHeight).y };
   const sign = new PIXI.Text({
     text: "BUS TERMINAL",
     style: { fontFamily: "system-ui, sans-serif", fontSize: 14, fontWeight: "800", fill: 0xfff6dc, letterSpacing: 1 }
@@ -57,7 +63,7 @@ export function createBusTerminal(mapHeight: number): PIXI.Container {
   canopy.addChild(sign);
 
   for (const xBay of [20.5, 25.1]) {
-    const stop = projectTile({ x: xBay + 0.15, y: 12.8 }, mapHeight);
+    const stop = { x: projectTile({ x: xBay + 0.15, y: 12.8 }, mapHeight).x + ISO_HALF_WIDTH, y: projectTile({ x: xBay + 0.15, y: 12.8 }, mapHeight).y };
     const post = new PIXI.Graphics();
     post.rect(stop.x, stop.y - 34, 5, 34).fill({ color: 0x564a3c });
     post.roundRect(stop.x - 10, stop.y - 50, 25, 18, 3).fill({ color: 0xf0d380 });
