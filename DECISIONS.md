@@ -899,3 +899,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/isometric/buildings.ts`, `web/src/isometric/busTerminal.ts`, `web/src/isometric/decorations.ts`, `web/src/isometric/renderer.ts`
+
+### D-074
+- Date: 20 December 2026
+- Area: Vehicle rendering
+- Context: Rotating the flat side-view bus sprite by its travel angle tilted it, lifted its wheels, and pushed it over the crosswalk and sidewalk.
+- Decision: Render the bus without arbitrary rotation. Keep its side-view sprite upright, anchor it at the road like the taxi, and flip it horizontally when it travels left.
+- Alternatives considered: Rotate the bus to the diagonal lane angle; draw separate diagonal bus frames.
+- Why: A flat side-view sprite should stay upright; rotation breaks wheel contact and road alignment.
+- Evidence: Browser check of the start area after the change.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`
+
+### D-075
+- Date: 20 December 2026
+- Area: Sprite alpha edges
+- Context: Character, vehicle, tree, and prop PNGs kept white matte fringes at transparent edges, which showed on grass.
+- Decision: Defringe transparent and near-transparent edge pixels in the affected PNG assets so alpha edges carry neighboring opaque colors instead of white.
+- Alternatives considered: Change texture filtering; add shader defringing; leave the assets untouched.
+- Why: Cleaning the asset alpha removes the white fringe at the source and keeps nearest-neighbor rendering crisp.
+- Evidence: Asset scan before and after the cleanup.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/public/assets`
