@@ -8,13 +8,13 @@ Click or tap the ground. Dots trace the accepted route and a ring marks the dest
 
 Tap an arrow or WASD for one step. Hold to keep walking. Keys follow the screen. Press Space to finish the current step and stop. Close the controls with Escape to focus the world again. Drag the joystick on a touchscreen.
 
-**Walk to** routes you to the park, stalls, Kape, the bus terminal, clinic, waterfront and four corner lots. The map has six two-way roads and a pedestrian waterfront. Enter Kape to visit the café. Click Exit café inside to return. The other shops have exterior art only.
+**Walk to** routes you to the park, stalls, Kape, the bus terminal, clinic, waterfront and four corner lots. Zoom with + or −. Select any storefront, tree, lamp or landmark to walk over. Use the displayed action or press E. You can play at the arcade, change outfits at the mall, light up the stage, make a wish or water flowers. Click a resident to talk or wave back. Kape has an indoor café and an Exit café button. Other businesses offer outdoor interactions.
 
 ## Market and traffic
 
 Choose a stall in **Walk to** or click its canopy. Once you arrive, select **Buy** or press E to spend one free park ticket. Each visit starts with four. Open **Menu → Market bag** to see your items. They stay private for the visit and have no real-world value.
 
-Watch the taxi driver meet a passenger, the officer direct traffic, the medic attend a patient and the bus pull into the station. These street scenes run separately in each browser. Cars yield near marked crossings. They cannot hit your character. System reduced motion pauses traffic, fountain spray and character cycles.
+Choose **Calls** to follow a taxi request, theft, bicycle accident or bus journey. Choose **Next call** to switch, **Report now** during an incident or **Walk there** to visit the curb. Escape or × returns the view to your character. These street scenes run separately in each browser. Cars yield near marked crossings. They cannot hit your character. System reduced motion pauses traffic, fountain spray and character cycles.
 
 The town staff and café workers share a server clock. Jobs pause in empty places. People at the clinic, stalls and station wear distinct outfits. The café has a barista, cashier and waiter.
 

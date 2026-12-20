@@ -4,13 +4,16 @@ import * as PIXI from "pixi.js";
 import type { Direction, Point } from "../../src/protocol.js";
 import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
-import { easeCameraPosition, positionAlongWalk } from "./motion.js";
+import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
 import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
 import { MARKET, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
+import { interactions } from "./isometric/interactions.js";
+import { availableStall, landmarks, stallAt, type Visit } from "./isometric/visits.js";
+import { loadDolls } from "./isometric/dolls.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
 import { drawLots } from "./isometric/lots.js";
@@ -137,8 +140,10 @@ let depthLayer: PIXI.Container;
 
 let town: ReturnType<typeof createTown>;
 let people: ReturnType<typeof actors>;
+let explore: ReturnType<typeof interactions>;
+let requestedStall: string|undefined;
 let textures: Map<string, PIXI.Texture>;
-let cameraInitialized = false;
+let camera:ReturnType<typeof followCamera>|undefined;
 let lastFrame = 0;
 let worldGround: PIXI.Container;
 let cafeGround: PIXI.Container;
@@ -180,6 +185,7 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
   seq += 1;
   const kind = String(intention.kind ?? "");
   pendingActions.push({ kind, ...metadata });
+  if (kind==="walk" || kind==="move") buy.hidden=true;
   const actionId = newActionId();
   socket.send(JSON.stringify({ seq, actionId, intention }));
   return true;
@@ -228,6 +234,8 @@ function nearby(target: Point, radius: number) {
 }
 
 function walkTo(target: Point) {
+  explore.cancel();
+  requestedStall = isTown() ? stallAt(target)?.id : undefined;
   clearKeyboardIntent();
   canvas.focus({ preventScroll:true });
   if (!hasJoined) return toast("Still joining. Try again in a moment.");
@@ -272,6 +280,7 @@ let chordTimer: number | undefined;
 function setHeldMovementDirection(direction: Direction | null) {
   heldMovementDirection = direction;
   if (direction) {
+    explore?.cancel();
     tap = direction;
     clearTimeout(chordTimer);
     chordTimer = window.setTimeout(scheduleHeldMovementStep, 32);
@@ -289,9 +298,9 @@ function formatRemaining(ms: number): string {
 
 function updateLocationLabel() {
   const p = here();
-  const label = !isTown() ? "Kape" : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
-    p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 26 ? "West Gardens" :
-    p.x > 46 ? "East Market" : "Liwasan Park";
+  const label = !isTown() ? "Kape" : p.x>=41 && p.y>10 && p.y<26 ? "Lantern Fair" : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
+    p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
+    p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
   if (locationNameEl.textContent !== label) locationNameEl.textContent = label;
 }
 
@@ -334,21 +343,25 @@ function drawFrame(now:number) {
   const stamp = Date.now();
   const me = self();
   const townView = isTown();
-  const focus = foot(here(),townView);
-  const { width, height } = app.screen;
-  const scale = townView ? Math.max(.51,Math.min(.84,width/1840,height/1080)) : Math.min(1.7,width/564,height/546);
-  const target = townView ? focus : {x:240,y:175};
+  const position = here();
+  const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
+    completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
+  const watching = explore.update(position,moving,townView);
+  const {width,height}=app.screen;
+  camera = followCamera(camera,{
+    ...(townView ? foot(watching ?? position,true) : {x:240,y:175}),
+    anchor:watching ? .43 : townView ? .64 : .5,
+    scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/564,height/546)
+  },now-lastFrame,reducedMotion);
+  const {scale}=camera;
   worldLayer.scale.set(scale);
-  const snap = reducedMotion || !cameraInitialized;
-  worldLayer.x = easeCameraPosition(worldLayer.x, width/2-target.x*scale, now-lastFrame, 11, snap);
-  worldLayer.y = easeCameraPosition(worldLayer.y, height*(townView ? .58 : .5)-target.y*scale, now-lastFrame, 11, snap);
-  cameraInitialized = true;
+  worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
   lastFrame = now;
-  if (townView) town.update(focus,width/(2*scale),height*.62/scale,reducedMotion?0:now);
+  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:now,!!watching);
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
-  people.traffic(now,players,townView,focus,width/scale,height/scale);
+  people.traffic(now,players,townView,camera,width/scale,height/scale);
   for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
   for (const [i,m] of visible.entries()) {
     const p = players[i];
@@ -357,10 +370,10 @@ function drawFrame(now:number) {
     const from = done ? m.path?.[done-1] : m.pathStart;
     const dx = next && from ? next.x-from.x : 0;
     const dy = next && from ? next.y-from.y : 0;
-    const sprite = m.avatar === "male-base" || m.avatar === "avatar1" || m.id === "ben" ? "blue" : "red";
-    people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":"idle",
-      phase:now/1000, facing:townView?dx-dy:dx },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId,
-      next ? (townView ? dx+dy : dy)<0 : undefined);
+    const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
+    const sprite = looks[m.avatar ?? ""] ?? (m.id==="ben"?"blue":"red");
+    people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":m.id===memberId && explore.resting?"rest":"idle",
+      phase:now/1000, facing:townView?dx-dy:dx,dy:townView?dx+dy:dy },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId);
     if (m.id === memberId) {
       destinationMarker.visible = !!next;
       const route = m.pathStartedAt + "/" + done + "/" + m.position?.x + "/" + m.position?.y;
@@ -371,7 +384,7 @@ function drawFrame(now:number) {
     }
   }
   updateLocationLabel();
-  const stall = townView && !destinationMarker.visible && MARKET.find(s => manhattan(s,myPosition) === 1);
+  const stall = townView && !watching && availableStall(position,moving,requestedStall);
   buy.hidden = !stall;
   if (stall && buy.dataset.id !== stall.id) {
     buy.dataset.id = stall.id;
@@ -381,7 +394,7 @@ function drawFrame(now:number) {
 
 function layoutView() {
   app.renderer.resize(window.innerWidth,window.innerHeight);
-  cameraInitialized = false;
+  camera = undefined;
 }
 
 function updatePresent(): void {
@@ -511,10 +524,12 @@ function updateOrbitTargets(): void {
 
 function switchPlace(place: string, revision?: string): void {
   if (place && place !== currentPlace) {
+    explore.cancel();
+    notice.hidden = true;
     currentPlace = place;
     currentMap = maps.get(place) ?? cafeMap;
     currentScene = scenes.get(place) ?? currentScene;
-    cameraInitialized = false;
+    camera = undefined;
     clearKeyboardIntent();
     movementReadyAt = 0;
     guide.disabled = !isTown();
@@ -700,6 +715,13 @@ function updateLocalRenderState(data: any, kind: string | null): void {
     localPreviewMember.stepMs = undefined;
     localPreviewMember.stepDurationsMs = undefined;
   }
+  // The action reply can precede presence by a frame. Applying only the reserved
+  // endpoint would enable buying there while the previous route is still drawn.
+  const member=members.find(m=>m.id===memberId);
+  if (member) {
+    const {position,path,pathStart,pathStartedAt,stepMs,stepDurationsMs}=localPreviewMember;
+    Object.assign(member,{position,path,pathStart,pathStartedAt,stepMs,stepDurationsMs});
+  }
 }
 
 function applyResult(result: any): void {
@@ -873,8 +895,12 @@ function clearKeyboardIntent(): void {
 
 window.addEventListener("keydown", (event) => {
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
-  if (event.key.toLowerCase() === "e" && !buy.hidden && !event.repeat) {
-    buy.click();
+  if (event.key.toLowerCase() === "e" && !event.repeat && explore) {
+    event.preventDefault();
+    if (explore.interact()) return;
+    if (!buy.hidden) buy.click();
+    else if (isTown()) explore.nearby(here());
+    else openPanel();
     return;
   }
   if (event.code === "Space") {
@@ -993,6 +1019,7 @@ menuButton?.addEventListener("click", openPanel);
 closePanelButton?.addEventListener("click", closePanel);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    explore?.cancel();
     closePanel();
   }
 });
@@ -1085,15 +1112,19 @@ if (joystickBase) {
 }
 
 
-const destinations: [string, Point][] = [
+const destinations: [string, Point, Visit?][] = [
   ["Liwasan Park", TOWN_SQUARE_SPAWN], ["Kape · Enter", TOWN_SQUARE_CAFE_DOOR],
   ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],
-  ["Clinic",{x:41,y:34}], ["Waterfront",{x:36,y:71}],
+  ["Waterfront",{x:36,y:71}],
   ...LOT_SPECS.map(l => [l.name,{x:l.tiles[0].x-1,y:l.tiles[0].y}] as [string,Point])
 ];
-destinations.forEach(([name], index) => guide.add(new Option(name,String(index))));
+
 guide.addEventListener("change", () => {
-  if (guide.value) walkTo(destinations[Number(guide.value)][1]);
+  if (guide.value) {
+    const [,tile,target] = destinations[Number(guide.value)];
+    if (target) explore.visit(target);
+    else walkTo(tile);
+  }
   guide.value = "";
 });
 buy.addEventListener("click", () => {
@@ -1107,8 +1138,9 @@ async function start() {
     canvas, width:innerWidth, height:innerHeight, background:0x225653,
     antialias:false, resolution:Math.min(devicePixelRatio || 1, 1.75), autoDensity:true
   });
-  app.ticker.maxFPS = reducedMotion ? 30 : 90;
-  textures = await loadCity();
+  app.ticker.maxFPS = reducedMotion ? 30 : 60;
+  const [city,dolls] = await Promise.all([loadCity(),loadDolls()]);
+  textures = city;
   worldLayer = app.stage.addChild(new PIXI.Container());
   sceneLayer = worldLayer.addChild(new PIXI.Container());
   worldGround = sceneLayer.addChild(new PIXI.Container());
@@ -1120,7 +1152,15 @@ async function start() {
   depthLayer = worldLayer.addChild(new PIXI.Container());
   depthLayer.sortableChildren = true;
   town = createTown(worldGround,depthLayer,textures);
-  people = actors(depthLayer,textures,reducedMotion);
+  people = actors(depthLayer,textures,reducedMotion,dolls);
+  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}));
+  for (const [sprite,[name]] of Object.entries(landmarks)) {
+    if (["train","boat","shelter"].includes(sprite)) continue;
+    const target = town.targets.filter(t=>t.sprite===sprite && t.tile.y>=0 && t.tile.y<townSquareMap.height)
+      .sort((a,b)=>manhattan(a.tile,TOWN_SQUARE_SPAWN)-manhattan(b.tile,TOWN_SQUARE_SPAWN))[0];
+    if (target) destinations.push([name,target.tile,target]);
+  }
+  destinations.forEach(([name], index) => guide.add(new Option(name,String(index))));
   updateSeats();
   render();
   canvas.addEventListener("click", event => {
@@ -1134,9 +1174,27 @@ async function start() {
       send(chair.id === mySeat ? {kind:"releaseSeat"} : {kind:"claimSeat",seatId:chair.id});
       return;
     }
-    const target = isTown() ? town.pick(p) ?? pickTile(p,currentScene.height)
-      : { x: Math.floor(p.x/TILE), y: Math.floor(p.y/TILE) };
-    walkTo(target);
+    const hit = people.pick(p);
+    const target = isTown() ? town.pick(p) : undefined;
+    if (hit && (!target || hit.z>target.art.zIndex)) {
+      const seller = MARKET.find(s=>"vendor-"+s.id===hit.id);
+      if (seller) return walkTo(seller);
+      return explore.examine(hit);
+    }
+    if (target) return explore.visit(target);
+    if (isTown()) {
+      const tile = pickTile(p,currentScene.height);
+      const lot = LOT_SPECS.find(l=>l.tiles.some(t=>manhattan(t,tile)===0));
+      if (lot) {
+        lotSelect.value=lot.id;
+        updateHomesUI();
+        openPanel();
+        return;
+      }
+      walkTo(tile);
+    } else if (p.y>333 || p.y<0 || (p.y>82 && p.y<198 && (Math.abs(p.x-144)<55 || Math.abs(p.x-384)<55))) {
+      openPanel();
+    } else walkTo({x:Math.floor(p.x/TILE),y:Math.floor(p.y/TILE)});
   });
   window.addEventListener("resize",layoutView);
   window.visualViewport?.addEventListener("resize",layoutView);

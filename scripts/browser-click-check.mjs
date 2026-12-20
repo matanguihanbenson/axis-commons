@@ -123,9 +123,9 @@ async function main(origin) {
       }
       await screenshot("park-"+width);
       // Screen-space check relative to the feet at spawn, independent of game projection helpers.
-      const dx = width<500 ? 66 : 90;
+      const dx = width<500 ? 50 : 51;
       for (const type of ["mousePressed","mouseReleased"]) {
-        await send("Input.dispatchMouseEvent",{type,x:width/2+dx,y:Math.round(height*.58),button:"left",clickCount:1});
+        await send("Input.dispatchMouseEvent",{type,x:width/2+dx,y:Math.round(height*.64),button:"left",clickCount:1});
       }
       await waitFor(()=>received.some(m=>m.data?.stepDurationsMs),"the click path");
       const move = received.find(m=>m.data?.stepDurationsMs).data;
@@ -133,18 +133,31 @@ async function main(origin) {
       assert.deepEqual(move.stepDurationsMs,[884]);
       await sleep(1100);
       const count = sent.length;
-      for (const type of ["keyDown","keyUp"]) {
-        await send("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37});
-      }
+      // Queue both halves of the tap before awaiting the browser. A slow CDP reply
+      // must not turn the test into a several-second simulated key hold.
+      await Promise.all(["keyDown","keyUp"].map(type=>
+        send("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37})));
       await waitFor(()=>sent.length>count,"keyboard tap");
       assert.deepEqual(sent.at(-1).intention.destination,{x:38,y:38});
       await evaluate("document.querySelector('#guide').value='2';document.querySelector('#guide').dispatchEvent(new Event('change'))");
       await waitFor(()=>evaluate("!document.querySelector('#buy').hidden"),"stall arrival");
+      const walk=received.filter(m=>m.data?.stepDurationsMs).at(-1).data;
+      const arrival=walk.startedAt+walk.stepDurationsMs.reduce((a,b)=>a+b,0);
+      assert.ok(Date.now()>=arrival,"The buy button appeared before arrival");
       await evaluate("document.querySelector('#buy').click()");
       await waitFor(()=>received.some(m=>m.data?.tickets===3),"purchase");
       await screenshot("market-"+width);
       console.log(width+"x"+height+" click, tap, walk and purchase passed");
       if (width>500) {
+        await evaluate("document.querySelector('#events').click()");
+        await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#visitTitle').textContent.includes('Avenue')"),"street call");
+        await sleep(900);
+        await screenshot("call");
+        await evaluate("document.querySelector('#dismiss').click()");
+        await evaluate("let guideEl=document.querySelector('#guide');guideEl.value=[...guideEl.options].find(o=>o.text==='Liwasan fountain').value;guideEl.dispatchEvent(new Event('change'))");
+        await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#choices button')?.textContent==='Make a wish'"),"fountain action");
+        await evaluate("document.querySelector('#choices button').click()");
+        assert.equal(await evaluate("document.querySelector('#visit').hidden"),true);
         await evaluate("document.querySelector('#guide').value='1';document.querySelector('#guide').dispatchEvent(new Event('change'))");
         await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="cafe-corner"),"walking through Kape door");
         const cafe = received.find(m=>m.place==="cafe-corner");

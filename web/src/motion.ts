@@ -68,3 +68,13 @@ export function easeCameraPosition(
   const smoothing = 1 - Math.exp(-followSpeed * Math.max(0, elapsedMs) / 1000);
   return current + (target - current) * smoothing;
 }
+
+interface Camera extends MotionPoint { anchor:number; scale:number }
+
+// Follow in world coordinates. Easing the screen offset alone causes a jump
+// proportional to the distance from the origin when magnification changes.
+export function followCamera(from:Camera|undefined,to:Camera,dt:number,reduced:boolean):Camera {
+  if (!from || reduced) return to;
+  const ease = (key:keyof Camera)=>easeCameraPosition(from[key],to[key],dt,11,false);
+  return {x:ease("x"),y:ease("y"),scale:ease("scale"),anchor:ease("anchor")};
+}

@@ -1,5 +1,5 @@
 import type { Point } from "../../../src/protocol.js";
-import { laneY, profiles, stopFor, type RoadBand, type Route, type VehicleKind } from "./trafficRoutes.js";
+import { laneY, profiles, type RoadBand, type Route, type VehicleKind } from "./trafficRoutes.js";
 export type { RoadBand } from "./trafficRoutes.js";
 
 export interface TrafficVehicle extends Route, Point {
@@ -12,6 +12,7 @@ export interface TrafficVehicle extends Route, Point {
   cycle: number;
   state: "cruise" | "brake" | "yield" | "service" | "depart";
   served: boolean;
+  request?: string;
   serviceTime: number;
 }
 
@@ -23,18 +24,18 @@ export function createTraffic(roads: readonly RoadBand[], width: number): Traffi
       for (let i = 0; i < 5; i++) {
         const seed = i + 7 * r + (direction === 1 ? 3 : 0);
         const station = road.id === "station-avenue" && direction === -1;
-        const kind = station ? (["taxi", "bus", "police", "bus", "taxi"] as const)[i] : kinds[seed % kinds.length];
+        const kind = station ? (["taxi", "bus", "police", "bus", "taxi"] as const)[i] : kinds[(seed + (road.id==="plaza-avenue" ? 2 : 0)) % kinds.length];
         const profile = profiles[kind];
         const terminal = station && kind === "bus";
-        const stop = stopFor({ terminal, road }, seed * 3 + 6);
+        const stop = Infinity;
         const route = { road, direction, kind, terminal, stop };
-        const x = (i + 0.15 + ((r * 3 + direction + 6) % 6) / 9) * width / 5;
+        const x = road.vertical ? (direction===1?-4:width+4)-direction*i*14 : (i + 0.15 + ((r * 3 + direction + 6) % 6) / 9) * width / 5;
         const cruise = profile.cruise * (0.86 + seed * 0.117 % 0.29);
-        const distance = (stop - x) * direction;
+
         fleet.push({
           ...route, id: road.id + "-" + direction + "-" + i, width, x, y: laneY(route, x),
-          speed: Math.min(cruise, Math.sqrt(4 * Math.abs(distance))), cruise, length: profile.length,
-          clock: -1, cycle: seed, state: "cruise", served: distance < 0, serviceTime: 0
+          speed: cruise, cruise, length: profile.length,
+          clock: -1, cycle: seed, state: "cruise", served: true, serviceTime: 0
         });
       }
     }
@@ -42,17 +43,40 @@ export function createTraffic(roads: readonly RoadBand[], width: number): Traffi
   return fleet;
 }
 
-function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number) {
+export function worldPosition(car:TrafficVehicle):Point {
+  return car.road.vertical ? {x:car.y,y:car.x} : {x:car.x,y:car.y};
+}
+
+export function avenueGreen(x:number,y:number,now:number) {
+  return (now/1000+(x+y)*.62)%18<10;
+}
+
+// A change of phase never withdraws a vehicle's right to clear the junction.
+// Both opposing lanes share a phase. The other street waits for the last tail.
+function stopLine(car:TrafficVehicle, crossing:TrafficVehicle[], now:number) {
+  let allowed=Infinity;
+  for (const other of crossing) {
+    const ahead=(other.road.centerY-car.x)*car.direction;
+    const gap=ahead-car.length/2-1.86;
+    if (gap<-.0001 || gap>12 || gap>=allowed) continue;
+    const red=avenueGreen(other.road.centerY,car.road.centerY,now)===!!car.road.vertical;
+    if (red || Math.abs(other.x-car.road.centerY)<1.82+other.length/2) allowed=Math.max(0,gap);
+  }
+  return allowed;
+}
+
+function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number, signal:number) {
   const profile = profiles[car.kind];
   const sign = car.direction;
   if (car.state === "service") {
     car.serviceTime += dt;
     if (car.serviceTime < profile.dwell) return;
     car.served = true;
+    car.request = undefined;
     car.state = "depart";
   }
   const distance = car.served ? Infinity : (car.stop - car.x) * sign;
-  let clearance = Infinity;
+  let clearance = signal;
   for (const other of lane) {
     const ahead = (other.x - car.x) * sign;
     if (ahead <= 0) continue;
@@ -91,8 +115,8 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
     if (lane.some(v => v !== car && Math.abs(v.x - entry) < 7)) return;
     car.x = entry;
     car.cycle++;
-    car.stop = stopFor(car, car.cycle);
-    car.served = false;
+    car.stop = Infinity;
+    car.served = true;
     car.y = laneY(car, car.x);
     car.cruise = profile.cruise * (0.88 + car.cycle * 0.073 % 0.26);
   }
@@ -105,14 +129,19 @@ export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], n
     if (!lanes.has(key)) lanes.set(key, []);
     lanes.get(key)!.push(car);
   }
+  const across = fleet.filter(v=>v.road.vertical);
+  const along = fleet.filter(v=>!v.road.vertical);
+  const transposed = people.map(({x,y})=>({x:y,y:x}));
   for (const lane of lanes.values()) {
+    const vertical = lane[0].road.vertical;
+    const crossing = vertical ? along : across;
     const last = lane[0].clock;
     // Discard suspended-tab time. Split long render frames so braking cannot skip a stop.
     let seconds = last < 0 ? 0 : Math.max(0, Math.min(0.2, (now - last) / 1000));
     for (const car of lane) car.clock = now;
     while (seconds > 0) {
       const dt = Math.min(seconds, 1 / 60);
-      for (const car of lane) advance(car, lane, people, dt);
+      for (const car of lane) advance(car, lane, vertical?transposed:people, dt, stopLine(car,crossing,now));
       seconds -= dt;
     }
   }

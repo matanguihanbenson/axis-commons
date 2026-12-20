@@ -12,7 +12,15 @@ export const MARKET = [
   { id: "grill", item: "BBQ skewer", x: 32, y: 38, vendor: "chef" },
   { id: "juice", item: "Calamansi juice", x: 38, y: 32, vendor: "cashier" },
   { id: "fruit", item: "Mango", x: 34, y: 41, vendor: "cashier" },
-  { id: "blooms", item: "Sampaguita", x: 41, y: 34, vendor: "gardener" }
+  { id: "blooms", item: "Sampaguita", x: 41, y: 34, vendor: "gardener" },
+  { id: "market-0", art: "grill", item: "Banana cue", x: 26, y: 35, vendor: "chef" },
+  { id: "market-1", art: "juice", item: "Buko juice", x: 26, y: 37, vendor: "cashier" },
+  { id: "market-2", art: "fruit", item: "Pineapple", x: 26, y: 39, vendor: "cashier" },
+  { id: "market-3", art: "blooms", item: "Orchids", x: 26, y: 41, vendor: "gardener" },
+  { id: "market-4", art: "grill", item: "Fish balls", x: 29, y: 35, vendor: "chef" },
+  { id: "market-5", art: "juice", item: "Melon cooler", x: 29, y: 37, vendor: "cashier" },
+  { id: "market-6", art: "fruit", item: "Papaya", x: 29, y: 39, vendor: "cashier" },
+  { id: "market-7", art: "blooms", item: "Sunflowers", x: 29, y: 41, vendor: "gardener" }
 ];
 export const VISIT_TICKETS = 4;
 export const TOWN_SQUARE_ROADS = [
@@ -23,6 +31,9 @@ export const TOWN_SQUARE_ROADS = [
   crossings: Array.from({ length: 9 }, (_, i) => 4 + i * 8)
 }));
 
+export const BOULEVARDS = [22,50];
+export const SIDE_CROSSINGS = [4,11,16,21,25,30,34,38,42,47,53,57,62,68];
+export const RAIL_X = 17;
 export const townSquareTiles: string[][] = Array.from({ length: TOWN_SQUARE_HEIGHT }, (_, y) =>
   Array.from({ length: TOWN_SQUARE_WIDTH }, (_, x) =>
     x < 1 || y < 1 || x >= 71 || y >= 71 || x % 8 === 4 ? "sidewalk" : "grass"));
@@ -51,9 +62,14 @@ for (const road of TOWN_SQUARE_ROADS) {
     }
   }
 }
+for (const x of BOULEVARDS) for (let y=0;y<TOWN_SQUARE_HEIGHT;y++) {
+  if (TOWN_SQUARE_ROADS.some(r => y>=r.startY && y<=r.endY)) continue;
+  if (SIDE_CROSSINGS.includes(y)) fill(x-1,y,3,1,"crosswalk");
+  else fill(x-1,y,3,1,"road",true);
+}
 const bay = TOWN_SQUARE_BUS_TERMINAL;
 fill(bay.x, bay.y, bay.width, bay.depth, "busTerminal", true);
-fill(28, 30, 17, 13, "plaza");
+fill(24, 30, 25, 13, "plaza");
 fill(28, 21, 17, 2, "sidewalk");
 
 function prop(sprite: string, x: number, y: number, width: number, size = 1) {
@@ -67,57 +83,91 @@ function shop(sprite: string, x: number, y: number) {
   fill(x, y, 3, 3, "building", true);
 }
 
-// Leave a clear central promenade between the two streets.
+// The plaza connects the food market, clinic and civic quarter.
 shop("kape", 31, 31);
 shop("clinic", 40, 30);
-shop("books", 26, 34);
-shop("bakery", 30, 40);
-shop("arcade", 45, 36);
-shop("mart", 47, 40);
-shop("florist", 22, 39);
-shop("dessert", 47, 30);
+shop("cinema", 26, 30);
+shop("museum", 44, 30);
+shop("office", 46, 35);
+shop("arcade", 45, 40);
+shop("hotel", 17, 39);
+shop("apartment", 12, 33);
+shop("station", RAIL_X-1, 32);
+shop("mall", 26, 22);
+shop("tower", 42, 22);
+shop("wheel", 46, 22);
+shop("gate", 42, 13);
+shop("carousel", 46, 13);
+shop("playground", 17, 49);
 fill(32, 34, 1, 1, "doorCafe");
 prop("fountain", PARK.x, PARK.y, 225, 3);
 prop("sun", 36, 32, 102);
 prop("birds", 32, 36, 94);
-for (const stall of MARKET) prop(stall.id, stall.x, stall.y, 127);
-for (const [x, y] of [[31,35],[35,31],[42,39],[39,42],[34,42],[43,34]]) prop("lamp", x, y, 50);
-for (const [x, y] of [[34,35],[35,34],[37,42],[31,37],[37,31]]) prop("flowers", x, y, 92);
-for (const [x,y] of [[41,39],[35,41]]) prop("bench", x, y, 91);
-for (const [x,y] of [[30,35],[35,30],[29,39],[39,31],[42,38],[38,42],[44,42],[30,30]]) {
-  prop(x % 2 ? "pink" : "tree", x, y, 184);
+prop("clock",43,39,153);
+prop("stage",43,34,199);
+for (const stall of MARKET) {
+  prop(stall.art ?? stall.id, stall.x, stall.y, 124);
+  townSquareTiles[stall.y][stall.x]=stall.id;
 }
-for (const [x,y] of [[30,37],[37,30],[40,36],[36,40]]) prop("parasol", x, y, 124);
-// Raised planting beds flank the open promenade to the south avenue.
-for (const [x,y] of [[40,41],[41,40],[40,42],[42,40],[41,41],[29,38],[44,35],[32,30],[26,38]]) prop("flowers",x,y,98);
-for (const [x,y] of [[43,41],[43,37],[28,32],[24,36],[26,41],[46,33],[49,35],[50,39]]) prop("pink",x,y,171);
-for (const [x,y] of [[42,41],[41,42],[45,41],[26,39],[45,34]]) prop("planter",x,y,91);
+for (const [x,y] of [[31,35],[35,31],[42,39],[39,42],[34,42],[43,35],[25,33],[30,42],[24,41],[25,23]]) prop("lamp",x,y,50);
+for (const [x,y] of [[34,35],[35,34],[37,42],[31,37],[37,31],[40,41],[41,40],[40,42],[42,40],
+  [41,41],[44,35],[32,30],[24,39],[24,40],[24,35],[47,33],[45,23],[29,30]]) prop("flowers",x,y,98);
+for (const [x,y] of [[41,38],[35,41],[42,36],[31,41],[27,36],[28,40],[30,23],[46,21]]) prop("bench",x,y,91);
+for (const [x,y] of [[35,30],[39,31],[42,38],[38,42],[44,42],[30,30],[43,41],[43,37],
+  [24,36],[24,42],[46,33],[48,39],[19,35],[15,38],[14,40],[11,33],[53,32],[39,23],[25,24],[44,21]]) {
+  prop(x % 2 ? "pink" : "tree", x, y, 163);
+}
+for (const [x,y] of [[37,30],[40,36],[36,40],[31,40],[25,38],[25,40],[42,21]]) prop("parasol",x,y,124);
+for (const [x,y] of [[42,41],[41,42],[45,39],[25,42],[45,34],[39,21],[30,33]]) prop("planter",x,y,91);
 prop("shelter", 36, 23, 208);
 
-// The waterfront and the shopping streets have alternating gardens and shop courts.
-const styles = ["florist", "books", "mart", "bakery", "dessert", "post", "arcade", "clinic"];
-for (const [row, y] of [3, 13, 22, 32, 39, 49, 59, 67].entries()) {
-  for (let i = 0; i < 8; i++) {
-    const x = 6 + i * 8;
-    if ((row === 3 || row === 4 || row === 2) && x >= 26 && x < 46) continue;
-    if ((row === 3 || row === 4) && (x === 22 || x === 46)) continue;
-    const seed = (row * 3 + i * 5) % 8;
-    if ((row + i) % 4 === 0 || (row === 7 && i % 2)) {
-      prop(seed ? "pink" : "tree", x, y + 1, 190);
-      prop(seed ? "bench" : "parasol", x + 2, y + 2, 108);
-      prop("flowers", x + 3, y, 100);
-    } else {
-      shop(styles[(seed + Math.floor(row / 2)) % 8], x, y);
-      prop(seed % 3 ? "palm" : "pink", x + 3, y + 2, 164);
+// The two paths across the inlet are real walkable tiles.
+for (let y=30;y<=42;y++) {
+  fill(54,y,4,1,y===36?"boardwalk":"water",y!==36);
+}
+for (let x=58;x<=70;x++) {
+  fill(x,40,1,3,x===64?"boardwalk":"water",x!==64);
+}
+fill(58,36,13,1,"sidewalk");
+fill(64,30,1,10,"sidewalk");
+prop("gazebo",61,33,225,3);
+prop("fountain",66,34,148);
+for (const [x,y] of [[59,31],[60,38],[63,31],[65,38],[68,35],[69,30],[69,38],[53,39]]) {
+  prop("pink",x,y,189);
+  prop("flowers",x-1,y+1,100);
+}
+for (const x of [59,63,67]) prop("bench",x,35,96);
+
+const styles = ["florist","books","mart","bakery","dessert","post","apartment","hotel"];
+for (const [row,y] of [3,13,22,32,39,49,59,67].entries()) {
+  for (const [i,x] of [5,11,16,26,32,38,44,54,60,66].entries()) {
+    if (y===67 && x===66) continue;
+    if (y===49 && x===38) {
+      prop("flowers",38,50,118);
+      prop("bench",40,51,106);
+      prop("tree",42,51,179);
+      continue;
     }
-    if (y !== 22) prop(i % 2 ? "lamp" : "planter", x - 1, y + 2, i % 2 ? 53 : 103);
+    if ((x===60 && y===49) || (x===32 && y===59)) {
+      shop("clinic",x,y);
+      continue;
+    }
+    if ((y===32 || y===39) && x>=11) continue;
+    if (y===22 && x>=26 && x<54 || y===13 && x>=38 && x<54 || y===49 && x===16) continue;
+    const seed = (row*3 + i*5)%8;
+    if ((row+i)%4===0 || (row===7 && i%2)) {
+      prop(seed ? "pink" : "tree", x, y+1, 190);
+      prop(seed ? "bench" : "parasol", x+2, y+2, 108);
+      prop("flowers",x+3,y,100);
+    } else {
+      shop(styles[(seed+Math.floor(row/2))%8], x, y);
+      prop(seed%3 ? "palm" : "pink",x+3,y+2,164);
+    }
+    if (y!==22) prop(i%2 ? "lamp" : "planter",x-1,y+2,i%2 ? 53 : 103);
   }
 }
-for (const x of [2, 68]) {
-  for (const y of [5,13,22,32,40,49,59]) prop("palm", x, y, 166);
-}
-for (const [x,y] of [[16,36],[54,36],[36,50]]) {
-  if (townSquareTiles[y][x] === "grass" || townSquareTiles[y][x] === "sidewalk") prop("fountain", x, y, 122);
+for (const x of [2,70]) {
+  for (const y of [5,13,22,49,59]) prop("palm",x,y,166);
 }
 for (const lot of LOT_SPECS) {
   for (const tile of lot.tiles) fill(tile.x, tile.y, 1, 1, "grass");

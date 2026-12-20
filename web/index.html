@@ -13,8 +13,19 @@
         <span id="locationName" class="location-name">Liwasan Park</span>
         <span class="location-caption">Axis Commons</span>
       </div>
-      <div id="movementHelp" class="move-hint">Click to walk · Arrows or WASD to steer · Space to stop</div>
+      <div id="movementHelp" class="move-hint">Click to explore · Arrows or WASD to walk · E to interact · Space to stop</div>
       <div id="notice" role="status" hidden></div>
+      <div id="mapTools" role="group" aria-label="Town view">
+        <button id="closer" aria-label="Zoom in">+</button>
+        <button id="wider" aria-label="Zoom out">−</button>
+        <button id="events" aria-label="Watch street calls">Calls</button>
+      </div>
+      <section id="visit" aria-label="City interaction" hidden>
+        <button id="dismiss" aria-label="Close and return to my character">×</button>
+        <strong id="visitTitle"></strong>
+        <div id="visitText" aria-live="polite"></div>
+        <div id="choices"></div>
+      </section>
       <button id="buy" class="hud-button" hidden></button>
       <button id="exitCafe" class="hud-button" hidden>Exit café</button>
       <select class="hud-button" id="guide" aria-label="Walk to a landmark">
@@ -35,7 +46,7 @@
         <section>
           <h2>Market bag</h2>
           <p id="inventory"></p>
-          <p>Pick a stall under Walk to, then press E or Buy. Each item uses one free ticket. Your bag resets on a new visit.</p>
+          <p>Choose a stall under Walk to, then press E or Buy. Select Calls to follow local events. Press Escape to return. Each item uses one free ticket. Your bag resets on a new visit.</p>
         </section>
         <p id="reconnect" hidden>Reconnecting...</p>
 

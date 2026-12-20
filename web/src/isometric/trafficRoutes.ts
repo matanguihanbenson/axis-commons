@@ -4,6 +4,7 @@ export type VehicleKind = "taxi" | "bus" | "ambulance" | "police";
 export interface RoadBand {
   id: string;
   centerY: number;
+  vertical?: boolean;
   firstLaneY: number;
   lastLaneY: number;
   crossings: readonly number[];
@@ -25,16 +26,10 @@ export interface Route {
 
 // Parameterize the bend by longitudinal distance. Unequal knot spacing cannot reverse travel.
 export function laneY(route: Route, x: number): number {
-  const { direction, road, terminal: bay } = route;
+  const { direction, road } = route;
+  const bay = route.terminal && route.stop >= terminal.x && route.stop < terminal.x+terminal.width;
   const lane = direction === 1 ? road.lastLaneY : road.firstLaneY;
   const edge = bay ? terminal.y + 1.6 : lane + direction * 0.17;
   const u = Math.min(1, Math.max(0, (Math.abs(x - route.stop) - (bay ? 2.4 : 1)) / (bay ? 4.4 : 3)));
   return edge + (lane - edge) * u * u * (3 - 2 * u);
-}
-
-export function stopFor(route: Pick<Route, "terminal" | "road">, index: number): number {
-  if (route.terminal) return terminal.x + (terminal.width - 1) / 2;
-  const { crossings } = route.road;
-  const i = index % (crossings.length - 1);
-  return (crossings[i] + crossings[i + 1]) / 2;
 }

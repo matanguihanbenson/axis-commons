@@ -1050,3 +1050,47 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: web/src/cafe.ts, src/world/world.ts and scripts/local-fixture.mjs
+
+### D-087
+- Date: 20 December 2026
+- Area: Pixel artwork and character bases
+- Context: The owner asked to restore pixel art and use reusable male and female bases with varied clothes.
+- Decision: Supersede the art choices of D-082 and D-083. Load six city sheets with a fixed pixel grid, limited color steps, binary alpha and nearest sampling. Dress both original walk sheets using a stable identity and a role palette. Use the same eight directions and six frames for NPCs and players.
+- Why: Costumes can vary without shifting the character's feet or rebuilding the walk cycle.
+- Evidence: Local art, browser checks and wardrobe tests in the build report.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/atlas.ts, dolls.ts, wardrobe.ts and web/public/assets/city/README.md
+
+### D-088
+- Date: 20 December 2026
+- Area: Town design and interaction
+- Context: The owner supplied a new city layout and asked for interactive scenery.
+- Decision: Extend D-082, D-084 and D-085 with the market street, fair, civic buildings, station, cross streets, inlet and island. Use the shared v5 layout, twelve stalls and four visit tickets. Provide walk-up actions, ambient greetings, optional camera controls and local discovery effects. Keep server authority for travel, purchases, player looks, seats and housing.
+- Why: The same ground plan drives terrain, accessibility and travel. Outdoor interactions work with the existing two-player session.
+- Evidence: Map, reachability, purchase and browser checks in the build report.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, web/src/main.ts, web/src/isometric/renderer.ts and interactions.ts
+
+### D-089
+- Date: 20 December 2026
+- Area: Dispatch and intersections
+- Context: The owner wants a visible reason for pickups and emergency responses. Earlier service stops introduced people after a car stopped.
+- Decision: Supersede the automatic stops and street count in D-083. Keep D-051 browser-local ambient traffic. Simulate six avenues and two cross streets with synchronized phases, clearance checks and pedestrian yielding. A trip or an encounter between two residents precedes a request. Assign an upstream vehicle and carry the same rider to a second stop. Allow players to observe calls and report an incident before a witness does.
+- Why: An occupied or missing vehicle leaves a request waiting. Vehicles can continue ordinary travel without triggering a scripted stop. The terminal has its own approach and departure.
+- Evidence: Street encounter, service cycle and junction checks in the build report.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/serviceJobs.ts, traffic.ts, trafficRoutes.ts, cityLayout.ts and actors.ts
+
+### D-090
+- Date: 20 December 2026
+- Area: Camera and arrival timing
+- Context: Zoom changes could move the player out of frame. A phone viewport check exposed a purchase offered between the walk reply and presence while the server was still moving the character.
+- Decision: Extend D-084 and D-085. Interpolate the world center, anchor and magnification together. Apply the full walk acknowledgment to the local member. Gate actions by the rendered position and any pending movement and keep the server arrival check.
+- Why: Both coordinates and action availability use the same clock as the displayed route.
+- Evidence: Camera, market timing and isolated browser checks in the build report.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/main.ts, web/src/motion.ts, web/src/isometric/visits.ts and scripts/browser-click-check.mjs

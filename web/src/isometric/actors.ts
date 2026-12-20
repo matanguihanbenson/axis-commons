@@ -3,9 +3,11 @@ import type { Point } from "../../../src/protocol.js";
 import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH } from "../../../src/world/townSquareLayout.js";
 import { projectWorldPoint, depthKey } from "./projection.js";
-import { TRAFFIC_ROADS } from "./cityLayout.js";
-import { createTraffic, stepTraffic } from "./traffic.js";
-import { serviceActors, type ActorPose } from "./serviceJobs.js";
+import { CITY_ROADS, CROSS_TRAFFIC, TRAFFIC_ROADS } from "./cityLayout.js";
+import { avenueGreen, createTraffic, stepTraffic, worldPosition } from "./traffic.js";
+import { facingRow } from "./wardrobe.js";
+import type { loadDolls } from "./dolls.js";
+import { stepCalls, streetCalls, streetActors, pedestrians, type ActorPose, type StreetCall } from "./serviceJobs.js";
 
 export interface NpcView {
   id: string;
@@ -23,7 +25,7 @@ export function jobPose(npc: NpcView, now: number, reduced: boolean): ActorPose 
   const dx = (step.tile?.x ?? position.x) - position.x;
   const dy = (step.tile?.y ?? position.y) - position.y;
   return {
-    id, sprite, phase: phase / 1000, action: step.action ?? (dx || dy ? "walk" : "wait"), facing: dx - dy,
+    id, sprite, phase: phase / 1000, action: step.action ?? (dx || dy ? "walk" : "wait"), facing: dx - dy, dy:dx+dy,
     x: position.x + dx * t, y: position.y + dy * t
   };
 }
@@ -39,7 +41,7 @@ function person(layer: Container, name?: string, mine = false) {
   art.anchor.set(.5,1);
   if (name) {
     const label = root.addChild(new Text({
-      text: name, style: { fontFamily:"system-ui", fontSize:17, fontWeight:"700", fill:0xfffcdf }
+      text: name, style: { fontFamily:"system-ui", fontSize:26, fontWeight:"700", fill:0xfffcdf }
     }));
     label.anchor.set(.5);
     label.y = -94;
@@ -49,22 +51,47 @@ function person(layer: Container, name?: string, mine = false) {
       .stroke({ color:0xffe9a9, width:2 }), 2);
   }
   const detail = root.addChild(new Graphics());
-  return { root, art, detail, flip:1, back:false };
+  const caption = root.addChild(new Text({text:"",style:{
+    fontFamily:"system-ui",fontSize:22,fontWeight:"700",fill:0xfff7d5,stroke:{width:7,color:0x3d2939}
+  }}));
+  caption.anchor.set(.5,1);
+  caption.y = -76;
+  return {root,art,detail,caption,row:0,wavingUntil:0};
 }
 
-export function actors(layer: Container, frames: Map<string,Texture>, reduced: boolean) {
+export function actors(layer: Container, frames: Map<string,Texture>, reduced: boolean,
+  frameFor:Awaited<ReturnType<typeof loadDolls>>) {
+  const calls = streetCalls();
+  const hits: Array<{root:Container; pose:ActorPose; call?:StreetCall}> = [];
+  let clock = 0, previous = 0;
   const people = new Map<string, ReturnType<typeof person>>();
-  const fleet = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
+  const fleet = createTraffic(CITY_ROADS, TOWN_SQUARE_WIDTH);
+  const signals: Array<Point & {vertical:boolean; root:Container; red:Graphics; green:Graphics}> = [];
+  for (const {centerY:x} of CROSS_TRAFFIC) for (const {centerY:y} of TRAFFIC_ROADS) {
+    for (const vertical of [true,false]) {
+      const p={x:x+(vertical?1.75:-1.75),y:y-1.75};
+      const root = layer.addChild(new Container());
+      root.position.copyFrom(foot(p,true));
+      root.zIndex=depthKey(p,2);
+      root.addChild(new Graphics().rect(-4,-72,8,72).rect(-10,-8,20,9).rect(-12,-92,24,43).fill(0x392f40)
+        .rect(-2,-48,3,38).fill(0xada1a0));
+      const red=root.addChild(new Graphics().rect(-6,-86,12,12).fill(0xff5238));
+      const green=root.addChild(new Graphics().rect(-6,-67,12,12).fill(0x59ffae));
+      signals.push({x,y,vertical,root,red,green});
+    }
+  }
   const cars = fleet.map(car => {
     const root = layer.addChild(new Container());
+    if (car.road.vertical) root.scale.x=-1;
     const key = (car.kind === "police" ? "policeCar" : car.kind) + (car.direction === 1 ? "" : "Back");
     const shadow = root.addChild(new Graphics());
-    const width = (car.length + .82) * 64;
+    const width = (car.length + .59) * (car.kind==='bus' ? 54 : 60);
     shadow.ellipse(0, 0, width*.52, width*.142).fill({color:0x14202c,alpha:.36});
     shadow.rotation = .44;
     const body = root.addChild(new Sprite(frames.get(key)));
     body.anchor.set(.5,.7);
     body.scale.set(width / body.texture.width);
+    if (car.kind==="bus") body.height = width*.64;
     const lights = root.addChild(new Graphics());
     if (car.kind === "ambulance" || car.kind === "police") {
       lights.position.set(width * (car.direction === 1 ? .06 : -.06), body.height * -.46);
@@ -72,7 +99,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     }
     return { root, car, lights };
   });
-  function draw(pose: ActorPose, town: boolean, name?: string, mine = false, back?: boolean) {
+  function draw(pose: ActorPose, town: boolean, name?: string, mine = false, call?:StreetCall) {
     const { id, sprite, action, facing, phase } = pose;
     let view = people.get(id);
     if (!view) {
@@ -84,22 +111,34 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     root.position.copyFrom(foot(pose,town));
     root.zIndex = town ? depthKey(pose, 18) : pose.y;
     root.scale.set(town ? 1 : .66);
-    if (facing) view.flip = Math.sign(facing);
-    if (back !== undefined) view.back = back;
-    const walking = action === "walk" && !reduced;
-    const step = Math.floor(phase * 6.2) % 4;
-    let key = sprite;
-    if (sprite === "red" || sprite === "blue") {
-      key += (view.back ? "Back" : "") + (walking ? step : 0);
-    } else if (["open","tend","push","signal"].includes(action)) key = action;
-    else if (walking && step % 2) key += step === 3 && frames.has(sprite+"1") ? "1" : "0";
-    art.texture = frames.get(key) ?? frames.get(sprite)!;
-    const height = action === "tend" ? 48 : sprite === "patient" ? 57 : name ? 67 : 61;
-    const scale = height / art.texture.height;
-    art.scale.set(scale * view.flip, scale);
-    art.y = walking ? -Math.abs(Math.sin(phase * 9.7)) * 2 : 0;
+    root.alpha = pose.opacity ?? 1;
+    if (!name && root.alpha > .25) hits.push({root,pose,call});
+    const walking = !reduced && ["walk","push","cycle","escape"].includes(action);
+    view.row = facingRow(facing,pose.dy ?? facing,view.row);
+    art.texture = frameFor(id,sprite,view.row,walking ? Math.floor(phase*8)%6 : 0);
+    const down = action==="injured" || action==="ride";
+    art.scale.set(1.94,action==="rest"?1.48:action==="tend"?1.36:1.94);
+    art.rotation = down ? -1.27 : 0;
+    art.position.set(down?31:0,action==="ride"?-12:0);
     const detail = view.detail;
     detail.clear();
+    if (view.caption.text!==(pose.label ?? "")) view.caption.text = pose.label ?? "";
+    view.caption.visible = !!pose.label;
+    if (view.wavingUntil > performance.now()) {
+      const x = reduced ? 18 : 18+Math.sin(phase*14)*6;
+      detail.moveTo(12,-30).lineTo(x,-57).stroke({color:0xffbe89,width:8});
+    }
+    if (action==="cycle") {
+      for (const x of [-18,18]) detail.circle(x, -7, 11).stroke({color:0x24324a,width:4});
+      detail.poly([-18,-7,-4,-27,18,-7,0,-6,-4,-27]).stroke({width:4,color:0xef6d26});
+    }
+    if (action==="ride") {
+      detail.rect(-33,-10,70,6).fill(0xeaf6ff);
+      for (const x of [-24,24]) detail.circle(x,-3,5).fill(0x333546);
+    }
+    if (action==="signal" || action==="open" || action==="hail" || action==="push")
+      detail.rect(facing<0?-27:9,-37,18,7).fill(0xf0bb80);
+    if (action==="escape") detail.rect(12,-30,15,18).fill(0x9c432d).stroke({color:0x462530,width:3});
     if (reduced) return;
     if (action === "water" || action === "pull-coffee") {
       const steam = action === "pull-coffee";
@@ -115,16 +154,52 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   }
   function traffic(now: number, players: Point[], town: boolean, focus: Point, width: number, height: number) {
     for (const view of people.values()) view.root.visible = false;
-    if (town && !reduced) stepTraffic(fleet, players, now);
+    hits.length = 0;
+    const dt = previous && town ? Math.min(.2,(now-previous)/1000) : 0;
+    previous = now;
+    clock += dt;
+    if (town) {
+      stepCalls(calls,fleet,dt);
+      stepTraffic(fleet,players,clock*1000);
+      function visible(pose:ActorPose,call?:StreetCall) {
+        const center = foot(pose,true);
+        if (Math.abs(center.x-focus.x) < width*.5+140 && Math.abs(center.y-focus.y) < height*.7+150 &&
+          (pose.opacity ?? 1)>.001) draw(pose,true,undefined,false,call);
+      }
+      for (const call of calls) for (const pose of streetActors(call)) visible(pose,call);
+      if (!reduced) for (const p of pedestrians(clock)) visible(p);
+    }
+    for (const {x,y,vertical,root,red,green} of signals) {
+      root.visible=town && Math.abs(root.x-focus.x)<width/2+20 && Math.abs(root.y-focus.y)<height*.68+100;
+      if (!root.visible) continue;
+      green.visible=avenueGreen(x,y,clock*1000)!==vertical;
+      red.visible=!green.visible;
+    }
     for (const {root,car,lights} of cars) {
-      const center = foot(car,true);
-      root.visible = town && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.62+240;
+      const center = foot(worldPosition(car),true);
+      root.visible = town && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
       if (!root.visible) continue;
       root.position.copyFrom(center);
       root.zIndex = depthKey(car,5);
-      lights.alpha = reduced ? 0 : .42 + .38 * Math.sin(now * .009 + car.cycle);
-      for (const pose of serviceActors(car)) draw(pose, true);
+      lights.alpha = reduced || !car.request ? 0 : .42 + .38 * Math.sin(now * .009 + car.cycle);
     }
   }
-  return { draw, traffic };
+  function pick(p:Point) {
+    const person = hits.filter(({root})=>Math.abs(p.x-root.x)<23 && p.y<root.y && p.y>root.y-77)
+      .sort((a,b)=>b.root.zIndex-a.root.zIndex)[0];
+    if (person) return {role:person.pose.sprite,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
+    for (const {root,car} of cars) {
+      if (!root.visible) continue;
+      const x = (p.x-root.x)*root.scale.x;
+      if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {
+        return {role:car.kind,call:calls.find(c=>c.car===car || c.passenger===car),
+          state:car.state,id:car.id,z:root.zIndex};
+      }
+    }
+  }
+  function wave(id:string) {
+    const view = people.get(id);
+    if (view) view.wavingUntil = performance.now()+2000;
+  }
+  return {draw,traffic,pick,calls,hits,wave};
 }

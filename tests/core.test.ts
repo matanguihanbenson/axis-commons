@@ -4,7 +4,7 @@ import { createTestWorld } from "../src/world/factory.js";
 import { validateMove, World } from "../src/world/world.js";
 import { createCafeMap, createTownSquareMap, findPath, isWalkable } from "../src/world/map.js";
 import {
-  MARKET,
+  MARKET, BOULEVARDS, SIDE_CROSSINGS, TOWN_SQUARE_BUILDING_FOOTPRINTS, scenery,
   TOWN_SQUARE_HEIGHT,
   TOWN_SQUARE_ROADS,
   TOWN_SQUARE_CAFE_DOOR,
@@ -25,13 +25,15 @@ import {
 import { allowMessage } from "../src/world/rateLimit.js";
 import { isAllowedSize } from "../src/world/validation.js";
 import { walkStepDurationMs } from "../src/world/movement.js";
-import { serviceActors } from "../web/src/isometric/serviceJobs.js";
+import { availableStall, landmarks, stallAt } from "../web/src/isometric/visits.js";
+import { facingRow, outfitFor } from "../web/src/isometric/wardrobe.js";
+import { streetActors, stepCalls, streetCalls, requestHelp } from "../web/src/isometric/serviceJobs.js";
 import { NPC_JOBS } from "../src/world/npcs.js";
 import { createTraffic, stepTraffic } from "../web/src/isometric/traffic.js";
 import { directionFromKeyboard, directionFromScreenVector } from "../web/src/isometric/keyboard.js";
-import { TRAFFIC_ROADS } from "../web/src/isometric/cityLayout.js";
+import { CITY_ROADS, TRAFFIC_ROADS } from "../web/src/isometric/cityLayout.js";
 import { inverseProjectPoint, pickTile, projectTile, projectWorldPoint } from "../web/src/isometric/projection.js";
-import { easeCameraPosition, positionAlongWalk } from "../web/src/motion.js";
+import { easeCameraPosition, followCamera, positionAlongWalk } from "../web/src/motion.js";
 
 function lotNeighbor(lotId: string): { x: number; y: number } {
   const lot = LOT_SPECS.find((entry) => entry.id === lotId)!;
@@ -254,28 +256,62 @@ test("vehicles brake for a crossing, queue and resume", () => {
   assert.ok(lead.x > 12 && rear.speed > 0);
 });
 
-test("terminal parking, boarding, taxi pickups, patrols and first aid use independent characters", () => {
-  const fleet = createTraffic(TRAFFIC_ROADS,72);
-  for (const kind of ["bus","taxi","ambulance","police"]) {
-    const v = fleet.find(v => v.kind === kind && (kind !== "bus" || v.terminal))!;
-    Object.assign(v,{x:v.stop-8*v.direction,served:false});
-    const poses = new Set<string>();
-    let stopped = false;
-    for (let t=0;t<=18000;t+=40) {
-      stepTraffic([v],[],t);
-      if (v.state !== "service") continue;
-      stopped = true;
-      assert.equal(v.speed,0);
-      assert.ok(Math.abs(v.x-v.stop)<.01);
-      if (kind === "bus") assert.ok(v.y < v.road.centerY - 1.5);
-      for (const actor of serviceActors(v)) poses.add(actor.sprite + "/" + actor.action);
-    }
-    assert.ok(stopped && v.served && v.speed>0);
-    assert.deepEqual(serviceActors(v),[]);
-    for (const pose of kind === "ambulance" ? ["medic/tend","medic/push","patient/ride"] :
-      kind === "taxi" ? ["taxi-driver/open","shopper/walk"] :
-      kind === "bus" ? ["bus-driver/dispatch","elder/walk"] : ["police/signal"]) assert.ok(poses.has(pose),pose);
+test("only reported street encounters dispatch vehicles, with continuous identities", () => {
+  const fleet = createTraffic(CITY_ROADS,72);
+  const calls = streetCalls();
+  for (const c of calls) {
+    assert.equal(requestHelp(c),false);
+    assert.equal(c.stage,"walking");
   }
+  for (let t=0;t<=1000;t+=50) stepTraffic(fleet,[],t);
+  assert.ok(fleet.every(car=>!car.request && !Number.isFinite(car.stop)));
+  const stages = new Map(calls.map(c=>[c.id,new Set<string>()]));
+  const actions = new Set<string>();
+  const riders = new Map(calls.map(c=>[c.id,streetActors(c)[0].id]));
+  for (let t=1050;t<=121000;t+=50) {
+    stepCalls(calls,fleet,.05);
+    stepTraffic(fleet,[],t);
+    for (const c of calls) {
+      const history = stages.get(c.id)!;
+      history.add(c.stage);
+      if (c.car) {
+        assert.ok(history.has("incident") && history.has("waiting"));
+        assert.equal(c.car.kind,c.kind);
+        assert.equal(c.car.road.id,c.road);
+        assert.equal(c.car.stop,c.at);
+        if (c.car.state==="service") {
+          assert.equal(c.car.speed,0);
+          assert.ok(Math.abs(c.car.x-c.at)<.01);
+          if (c.car.terminal) assert.ok(c.car.y<c.car.road.centerY-1.5);
+        }
+      }
+      for (const actor of streetActors(c)) {
+        if (!c.trips && actor.id.includes("/resident/")) assert.equal(actor.id,riders.get(c.id));
+        actions.add(actor.sprite+"/"+actor.action);
+      }
+    }
+  }
+  for (const [id,history] of stages) for (const stage of ["walking","incident","waiting","responding","helping","leaving","away"]) {
+    assert.ok(history.has(stage),id+" never reached "+stage);
+  }
+  for (const call of calls.filter(c=>c.kind!=="police")) {
+    assert.ok(stages.get(call.id)?.has("unloading"),call.id+" missing drop-off");
+    assert.ok(stages.get(call.id)?.has("arrived"),call.id+" did not arrive");
+    assert.ok((call.destination-call.at)*call.side>7);
+  }
+  for (const action of ["medic/tend","medic/push","shopper/ride","taxi-driver/open","shopper/hail",
+    "bus-driver/open","elder/walk","police/signal","citizen/cycle","citizen/escape"]) assert.ok(actions.has(action),action);
+});
+
+test("wardrobes keep stable identities and all eight walk directions", () => {
+  const residents = Array.from({length:48},(_,i)=>outfitFor("neighbor/"+i,"citizen"));
+  assert.equal(new Set(residents.map(r=>r.body)).size,2);
+  assert.ok(new Set(residents.map(r=>r.shirt)).size>=4);
+  assert.deepEqual(residents[4],outfitFor("neighbor/4","citizen"));
+  assert.equal(outfitFor("response","medic").accessory,"cross");
+  assert.equal(outfitFor("officer","police").accessory,"cap");
+  for (let i=0;i<8;i++) assert.equal(facingRow(-Math.sin(i*Math.PI/4),Math.cos(i*Math.PI/4)),i);
+  assert.equal(facingRow(0,0,7),7);
 });
 
 test("redirecting preserves the current segment and never starts at the reserved endpoint", () => {
@@ -421,6 +457,13 @@ test("camera easing is frame-time based and reduced motion snaps", () => {
   );
   assert.ok(Math.abs(oneFrame - twoFrames) < 1e-10);
   assert.equal(easeCameraPosition(0, 100, 50, 10, true), 100);
+  const camera={x:4608,y:2464,scale:.4,anchor:.64};
+  const zoomed={...camera,scale:1};
+  const transition=followCamera(camera,zoomed,16,false);
+  assert.equal(transition.x,camera.x);
+  assert.equal(transition.y,camera.y);
+  assert.ok(transition.scale>camera.scale && transition.scale<zoomed.scale);
+  assert.deepEqual(followCamera(camera,zoomed,16,true),zoomed);
 });
 
 test("path to a blocked tile is refused", () => {
@@ -1061,7 +1104,7 @@ test("only connected players occupy the map and appear in presence", () => {
   assert.notDeepEqual(a.position, b.position);
 });
 
-test("shop doors, all four counters and the terminal are reachable with staff at work", () => {
+test("shop doors, all market counters and the terminal are reachable with staff at work", () => {
   const {world} = createTestWorld();
   world.join("ana");
   const map = createTownSquareMap();
@@ -1102,4 +1145,76 @@ test("clicking the arrival tile can take you directly back through a doorway", (
   assert.equal(world.getPlace("ana"), "town-square");
   assert.ok(world.walk("ana", TOWN_SQUARE_CAFE_DOOR).ok);
   assert.equal(world.getPlace("ana"), "cafe-corner");
+});
+test("first and second street axes, bridges and interactive city art agree with the map",()=>{
+  const map=createTownSquareMap();
+  for (const x of BOULEVARDS) for (let y=0;y<72;y++) {
+    if (TOWN_SQUARE_ROADS.some(r=>r.startY<=y && y<=r.endY)) continue;
+    for (const lane of [x-1,x,x+1]) assert.equal(isWalkable(map,{x:lane,y}),SIDE_CROSSINGS.includes(y),lane+","+y);
+  }
+  for (const tile of [{x:55,y:36},{x:64,y:41},{x:59,y:36},{x:36,y:22}]) {
+    assert.ok(findPath(map,TOWN_SQUARE_SPAWN,tile,new Set()));
+  }
+  assert.equal(isWalkable(map,{x:55,y:35}),false);
+  for (const b of TOWN_SQUARE_BUILDING_FOOTPRINTS) {
+    assert.ok(b.sprite==="kape" || landmarks[b.sprite],b.sprite);
+    for (let x=b.x;x<b.x+b.width;x++) for (let y=b.y;y<b.y+b.depth;y++)
+      assert.equal(townSquareTiles[y][x],"building",b.id);
+  }
+  for (const prop of scenery) assert.ok(stallAt(prop) || landmarks[prop.sprite],prop.sprite);
+  assert.equal(new Set(MARKET.map(s=>s.id)).size,MARKET.length);
+});
+
+test("a request can wait without a vehicle and cannot claim a passing car on the wrong side",()=>{
+  const c=streetCalls().find(c=>c.kind==="taxi")!;
+  stepCalls([c],[],8);
+  assert.equal(c.stage,"incident");
+  assert.ok(requestHelp(c));
+  assert.equal(requestHelp(c),false);
+  const fleet=createTraffic(TRAFFIC_ROADS,72);
+  stepCalls([c],fleet.filter(v=>v.direction!==c.side),.1);
+  assert.equal(c.stage,"waiting");
+  assert.equal(c.car,undefined);
+  for (const v of fleet) assert.equal(v.request,undefined);
+});
+
+test("opposing phases clear each intersection before cross traffic enters",()=>{
+  const fleet=createTraffic(CITY_ROADS,72);
+  const along=fleet.filter(c=>!c.road.vertical);
+  const across=fleet.filter(c=>c.road.vertical);
+  const passed=new Set<string>();
+  for (let now=0;now<106000;now+=100) {
+    stepTraffic(fleet,[],now);
+    for (const v of across) {
+      if (v.x>32 && v.x<40) passed.add(v.road.id+v.direction);
+      for (const u of along) {
+        if (Math.abs(u.x-v.road.centerY)>=u.length/2+1.55) continue;
+        assert.ok(Math.abs(v.x-u.road.centerY)>=v.length/2+1.55,v.id+" conflicts with "+u.id);
+      }
+    }
+  }
+  assert.equal(passed.size,4);
+});
+
+test("theft and injury need an encounter before a witness can report them",()=>{
+  const fleet=createTraffic(CITY_ROADS,72);
+  for (const c of streetCalls().filter(c=>c.encounter)) {
+    c.encounter!.speed=0;
+    stepCalls([c],fleet,20);
+    assert.equal(requestHelp(c),false);
+    assert.equal(c.stage,"walking");
+    assert.ok(streetActors(c).every(p=>p.action!=="injured"));
+    c.encounter!.speed=1;
+    stepCalls([c],fleet,3);
+    assert.equal(c.encounter!.x,c.at);
+    assert.equal(c.stage,"incident");
+    assert.equal(requestHelp(c),true);
+  }
+});
+
+test("market actions stay hidden while a route is pending or in motion",()=>{
+  assert.equal(availableStall({x:33,y:38},true,"grill"),undefined);
+  assert.equal(availableStall({x:38,y:38},false,"grill"),undefined);
+  assert.equal(availableStall({x:33,y:38},false,"grill")?.id,"grill");
+  assert.equal(availableStall({x:26,y:36},false,"market-1")?.id,"market-1");
 });
