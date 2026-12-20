@@ -1661,8 +1661,7 @@ async function start(): Promise<void> {
     const rect = canvas.getBoundingClientRect();
     const localPoint = {
       x: (event.clientX - rect.left - worldLayer.x) / worldLayer.scale.x,
-      y: (event.clientY - rect.top - worldLayer.y) / worldLayer.scale.y -
-        (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0)
+      y: (event.clientY - rect.top - worldLayer.y) / worldLayer.scale.y
     };
     const tilePoint = currentScene.projection === "isometric"
       ? pickTile(localPoint, currentScene.height)
