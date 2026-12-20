@@ -4,6 +4,7 @@ import { createTestWorld } from "../src/world/factory.js";
 import { validateMove, World } from "../src/world/world.js";
 import { createCafeMap, createTownSquareMap, findPath, isWalkable } from "../src/world/map.js";
 import {
+  MARKET,
   TOWN_SQUARE_HEIGHT,
   TOWN_SQUARE_ROADS,
   TOWN_SQUARE_CAFE_DOOR,
@@ -24,6 +25,8 @@ import {
 import { allowMessage } from "../src/world/rateLimit.js";
 import { isAllowedSize } from "../src/world/validation.js";
 import { walkStepDurationMs } from "../src/world/movement.js";
+import { serviceActors } from "../web/src/isometric/serviceJobs.js";
+import { NPC_JOBS } from "../src/world/npcs.js";
 import { createTraffic, stepTraffic } from "../web/src/isometric/traffic.js";
 import { directionFromKeyboard, directionFromScreenVector } from "../web/src/isometric/keyboard.js";
 import { TRAFFIC_ROADS } from "../web/src/isometric/cityLayout.js";
@@ -180,8 +183,8 @@ test("diagonal move is accepted", () => {
 });
 
 test("walking follows measured pace and diagonal distance", () => {
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 250);
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 354);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 625);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 884);
 });
 
 test("stopping after a completed tile does not add a second walk delay", () => {
@@ -215,104 +218,107 @@ test("isometric projection places 2:1 tiles and picks their centers", () => {
   assert.deepEqual(pickTile(projectWorldPoint(tile, 18), 18), tile);
 });
 
-test("traffic uses separated lanes with varied speeds and yields at crossings", () => {
-  const roads = [{ id: "test-road", startY: 7, endY: 9, firstLaneY: 7.25, centerY: 8, lastLaneY: 8.75, crossings: [8] }];
-  const vehicles = createTraffic(roads, 48);
-  assert.deepEqual(new Set(vehicles.map((vehicle) => vehicle.laneY)), new Set([7.25, 8.75]));
-  assert.ok(new Set(vehicles.map((vehicle) => vehicle.desiredSpeedMps)).size >= vehicles.length - 1);
-
-  const vehicle = vehicles.find((entry) => entry.direction === 1 && entry.kind === "taxi")!;
-  vehicle.progressMeters = 48;
-  vehicle.x = 8;
-  vehicle.speedMps = 4;
-  vehicle.lastFrameAt = 1000;
-  const pose = stepTraffic(vehicles, roads, [{ x: 8, y: 8 }], 1080).get(vehicle.id);
-  assert.ok(pose);
-  assert.ok(pose.speedMps < 4);
-});
-
-test("traffic headings agree with travel direction and four long streets", () => {
-  assert.equal(TOWN_SQUARE_WIDTH, 48);
-  assert.equal(TOWN_SQUARE_HEIGHT, 48);
-  assert.equal(TRAFFIC_ROADS.length, 4);
-  assert.equal(TRAFFIC_ROADS[0].centerY - TRAFFIC_ROADS[0].firstLaneY, 0.75);
-  assert.equal(TRAFFIC_ROADS[0].lastLaneY - TRAFFIC_ROADS[0].centerY, 0.75);
-
-  const vehicles = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
-  const eastbound = vehicles.find((vehicle) => vehicle.direction === 1)!;
-  const westbound = vehicles.find((vehicle) => vehicle.direction === -1)!;
-  const eastPosition = eastbound.routeSamples.reduce((best, point) => Math.abs(point.x - 20) < Math.abs(best.x - 20) ? point : best);
-  const westPosition = westbound.routeSamples.reduce((best, point) => Math.abs(point.x - 20) < Math.abs(best.x - 20) ? point : best);
-  eastbound.progressMeters = eastPosition.distanceMeters;
-  westbound.progressMeters = westPosition.distanceMeters;
-  eastbound.speedMps = 5;
-  westbound.speedMps = 5;
-  eastbound.lastFrameAt = 1000;
-  westbound.lastFrameAt = 1000;
-  const poses = stepTraffic(vehicles, TRAFFIC_ROADS, [], 1040);
-  assert.ok(poses.get(eastbound.id)!.x > eastPosition.x);
-  assert.ok(poses.get(westbound.id)!.x < westPosition.x);
-  assert.equal(eastbound.heading, "south-east");
-  assert.equal(westbound.heading, "north-west");
-});
-
-test("traffic route states stop buses at the terminal and send them back into service", () => {
-  const roads = TRAFFIC_ROADS;
-  const bus = createTraffic(roads, TOWN_SQUARE_WIDTH).find((vehicle) => vehicle.kind === "bus")!;
-  const terminalStop = bus.stops[1];
-  assert.ok(terminalStop.parked);
-  assert.ok(bus.routeSamples.some((point) => point.x > 22 && point.x < 25 && point.y > 12));
-
-  bus.nextStopIndex = 1;
-  bus.progressMeters = terminalStop.distanceMeters - 2;
-  bus.speedMps = 2.5;
-  bus.lastFrameAt = 1_000;
-  let now = 1_080;
-  let poses = stepTraffic([bus], roads, [], now);
-  for (let tick = 0; tick < 100 && bus.state !== "parked"; tick += 1) {
-    now += 80;
-    poses = stepTraffic([bus], roads, [], now);
+test("six two-way streets maintain spacing, direction, varied pace and offscreen recycling", () => {
+  const fleet = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
+  assert.equal(TRAFFIC_ROADS.length, 6);
+  assert.equal(TOWN_SQUARE_HEIGHT, 72);
+  assert.ok(new Set(fleet.map(v => v.cruise)).size > 15);
+  let wraps = 0;
+  for (let t = 0; t < 120000; t += 80) {
+    const before = fleet.map(v => v.x);
+    stepTraffic(fleet, [], t);
+    for (const [i,v] of fleet.entries()) {
+      const dx = v.direction * (v.x - before[i]);
+      if (dx < 0) {
+        assert.ok(before[i] < -24 || before[i] > TOWN_SQUARE_WIDTH + 24);
+        wraps++;
+      } else assert.ok(dx <= .46);
+      assert.ok(v.direction * (v.y - v.road.centerY) >= .74);
+      for (const other of fleet) {
+        if (other === v || other.road !== v.road || other.direction !== v.direction) continue;
+        assert.ok(Math.abs(other.x - v.x) >= (other.length + v.length) / 2);
+      }
+    }
   }
-  assert.equal(bus.state, "parked");
-  assert.equal(bus.speedMps, 0);
-  assert.equal(poses.get(bus.id)?.visible, true);
-  const parkedAt = bus.progressMeters;
-  for (let tick = 0; tick < 200 && bus.progressMeters <= parkedAt; tick += 1) {
-    now += 80;
-    poses = stepTraffic([bus], roads, [], now);
-  }
-  assert.ok(bus.progressMeters > parkedAt);
-  assert.ok(["departing", "cruising"].includes(bus.state));
-  assert.ok((poses.get(bus.id)?.x ?? 0) > 22);
+  assert.ok(wraps > 0);
 });
 
-test("taxi curb stops play a passenger action while the car is dwelling", () => {
-  const taxi = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH).find((vehicle) => vehicle.id === "north-avenue-eastbound")!;
-  const pickup = taxi.stops[0];
-  assert.equal(pickup.action, "pickup");
-  taxi.progressMeters = pickup.distanceMeters - 2;
-  taxi.speedMps = 2;
-  taxi.lastFrameAt = 1_000;
-  let now = 1_080;
-  let pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
-  for (let tick = 0; tick < 100 && pose.state !== "pickup"; tick += 1) {
-    now += 80;
-    pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
-  }
-  assert.equal(pose.state, "pickup");
-  now += 840;
-  pose = stepTraffic([taxi], TRAFFIC_ROADS, [], now).get(taxi.id)!;
-  assert.equal(pose.actionFrame, 2);
+test("vehicles brake for a crossing, queue and resume", () => {
+  const [rear, lead] = createTraffic(TRAFFIC_ROADS,72);
+  Object.assign(lead,{x:7,served:true});
+  Object.assign(rear,{x:1,served:true});
+  for (let t=0;t<=6000;t+=50) stepTraffic([rear,lead],[{x:12,y:9}],t);
+  assert.ok(lead.x + lead.length/2 < 12);
+  assert.ok(rear.x < lead.x && rear.speed < .1 && lead.speed < .1);
+  for (let t=6050;t<=11000;t+=50) stepTraffic([rear,lead],[],t);
+  assert.ok(lead.x > 12 && rear.speed > 0);
 });
 
-test("traffic leaves the map before reappearing instead of wrapping through the view", () => {
-  const vehicle = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH).find((entry) => entry.direction === 1 && entry.kind === "taxi")!;
-  vehicle.progressMeters = vehicle.routeLengthM - 0.5;
-  vehicle.speedMps = 7;
-  vehicle.lastFrameAt = 1_000;
-  const pose = stepTraffic([vehicle], TRAFFIC_ROADS, [], 1_080).get(vehicle.id)!;
-  assert.equal(pose.visible, false);
-  assert.equal(vehicle.state, "offscreen");
+test("terminal parking, boarding, taxi pickups, patrols and first aid use independent characters", () => {
+  const fleet = createTraffic(TRAFFIC_ROADS,72);
+  for (const kind of ["bus","taxi","ambulance","police"]) {
+    const v = fleet.find(v => v.kind === kind && (kind !== "bus" || v.terminal))!;
+    Object.assign(v,{x:v.stop-8*v.direction,served:false});
+    const poses = new Set<string>();
+    let stopped = false;
+    for (let t=0;t<=18000;t+=40) {
+      stepTraffic([v],[],t);
+      if (v.state !== "service") continue;
+      stopped = true;
+      assert.equal(v.speed,0);
+      assert.ok(Math.abs(v.x-v.stop)<.01);
+      if (kind === "bus") assert.ok(v.y < v.road.centerY - 1.5);
+      for (const actor of serviceActors(v)) poses.add(actor.sprite + "/" + actor.action);
+    }
+    assert.ok(stopped && v.served && v.speed>0);
+    assert.deepEqual(serviceActors(v),[]);
+    for (const pose of kind === "ambulance" ? ["medic/tend","medic/push","patient/ride"] :
+      kind === "taxi" ? ["taxi-driver/open","shopper/walk"] :
+      kind === "bus" ? ["bus-driver/dispatch","elder/walk"] : ["police/signal"]) assert.ok(poses.has(pose),pose);
+  }
+});
+
+test("redirecting preserves the current segment and never starts at the reserved endpoint", () => {
+  let now = 1000;
+  const {world} = createTestWorld(()=>now);
+  world.join("ana","cafe-corner");
+  world.walk("ana",{x:5,y:0});
+  now += 740;
+  assert.equal(world.move("ana","right").ok,false);
+  const snapshot = () => world.getSnapshot("cafe-corner").members.find(m=>m.id==="ana")!;
+  const before = positionAlongWalk(snapshot(),now,false);
+  assert.ok(world.walk("ana",{x:2,y:3}).ok);
+  assert.deepEqual(positionAlongWalk(snapshot(),now,false),before);
+  assert.deepEqual(snapshot().pathStart,{x:1,y:0});
+});
+
+test("all jobs use valid tiles and active NPCs wake the world alarm", () => {
+  const {world} = createTestWorld(()=>1000);
+  world.join("ana");
+  for (const job of NPC_JOBS) {
+    const map = job.placeId === "town-square" ? createTownSquareMap() : createCafeMap();
+    for (const step of job.steps) if (step.tile) assert.ok(isWalkable(map,step.tile),job.id);
+  }
+  const alarm = world.nextAlarmAt(1000)!;
+  assert.ok(alarm > 1000 && world.runAlarm(alarm));
+  world.disconnect("ana");
+  assert.equal(world.nextAlarmAt(),null);
+});
+
+test("purchases require arrival, stay private, respect tickets and deduplicate retries", () => {
+  let now = 1000;
+  const {world} = createTestWorld(()=>now);
+  world.join("ana");
+  const buy = (seq:number) => world.handle("ana",{seq,actionId:"buy"+seq,intention:{kind:"buy",stallId:MARKET[0].id}});
+  assert.ok(world.walk("ana",{x:32,y:39}).ok);
+  assert.equal(buy(1).result.ok,false);
+  now += 20000;
+  assert.ok(buy(2).result.ok);
+  assert.equal(buy(2).fresh,false);
+  assert.deepEqual(world.getSnapshot("town-square","ana").bag,[MARKET[0].item]);
+  assert.deepEqual(world.getSnapshot("town-square","ben").bag,[]);
+  for (let i=3;i<=5;i++) assert.ok(buy(i).result.ok);
+  assert.equal(buy(6).result.ok,false);
 });
 
 test("diagonal corner is blocked", () => {
@@ -331,7 +337,7 @@ test("diagonal is not faster than straight", () => {
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
   now = 1200;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
-  now = 1454;
+  now = 1984;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -433,7 +439,7 @@ test("stop cancels an active walk", () => {
   now = 4000;
   const walked = world.walk("ana", { x: 3, y: 0 }, undefined, now);
   assert.equal(walked.ok, true);
-  now = 4250;
+  now = 4625;
   const stopped = world.stop("ana", now);
   assert.equal(stopped.ok, true);
   assert.deepEqual((stopped.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 0 });
@@ -664,7 +670,7 @@ test("first move starts immediately and the next move respects walking speed", (
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
   now += 100;
   assert.equal(world.move("ana", "down", undefined, now).ok, false);
-  now += 150;
+  now += 525;
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
 });
 
@@ -674,7 +680,7 @@ test("a diagonal step can start as soon as the prior cardinal step finishes", ()
   world.join("ana", "cafe-corner");
   store.setPosition("ana", { x: 2, y: 2 });
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
-  now += 250;
+  now += 625;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -826,8 +832,8 @@ test("walking through the cafe exit returns to the town square", () => {
 
 test("lot tiles are fixed walkable corner plots", () => {
   const map = createTownSquareMap();
-  assert.equal(map.width, 48);
-  assert.equal(map.height, 48);
+  assert.equal(map.width, 72);
+  assert.equal(map.height, 72);
   assert.equal(LOT_SPECS.length, 4);
   for (const lot of LOT_SPECS) {
     assert.equal(lot.tiles.length, 4);
@@ -989,6 +995,7 @@ test("single alarm advances stages in order and resumes after restart", () => {
   store.setPosition("ana", lotNeighbor("lot-sw"));
   assert.equal(world.claimLot("ana", "lot-sw", now).ok, true);
   assert.equal(world.chooseBlueprint("ana", "lot-sw", "townhouse", now).ok, true);
+  world.disconnect("ana");
   assert.equal(world.nextAlarmAt(now), BUILD_STAGE_MS);
 
   now = 12 * minute - 1;
@@ -1040,4 +1047,59 @@ test("late joiner snapshot has current stage and time left", () => {
   assert.equal(lot.house.stageName, "walls");
   assert.equal(lot.house.stage, 2);
   assert.equal(lot.house.remainingMs, 6 * minute);
+});
+
+test("only connected players occupy the map and appear in presence", () => {
+  const { world } = createTestWorld();
+  world.join("ana");
+  assert.deepEqual(world.getSnapshot().members.map(m => m.id), ["ana"]);
+  world.disconnect("ana");
+  world.join("ben");
+  assert.deepEqual(world.getSnapshot().members.map(m => m.id), ["ben"]);
+  world.reconnect("ana");
+  const [a,b] = world.getSnapshot().members;
+  assert.notDeepEqual(a.position, b.position);
+});
+
+test("shop doors, all four counters and the terminal are reachable with staff at work", () => {
+  const {world} = createTestWorld();
+  world.join("ana");
+  const map = createTownSquareMap();
+  const occupied = new Set(world.getSnapshot().npcs.map(n => {
+    const p = n.position as { x: number; y: number };
+    return p.x + "," + p.y;
+  }));
+  for (const tile of [TOWN_SQUARE_CAFE_DOOR,{x:36,y:22},{x:36,y:71}]) {
+    assert.ok(findPath(map,TOWN_SQUARE_SPAWN,tile,occupied));
+  }
+  for (const s of MARKET) {
+    assert.ok([[0,1],[1,0],[0,-1],[-1,0]].some(([dx,dy]) =>
+      findPath(map,TOWN_SQUARE_SPAWN,{x:s.x+dx,y:s.y+dy},occupied)), s.id);
+  }
+});
+
+test("a short market walk enters Kape only at the actual end of the route", () => {
+  let now = 1000;
+  const {world,store} = createTestWorld(() => now);
+  world.join("ana");
+  store.setPosition("ana",{x:33,y:38});
+  const result = world.walk("ana", TOWN_SQUARE_CAFE_DOOR);
+  assert.ok(result.ok);
+  const {stepDurationsMs} = result.data as {stepDurationsMs:number[]};
+  assert.ok(stepDurationsMs.length <= 6);
+  now += stepDurationsMs.reduce((a,b)=>a+b,0) - 1;
+  world.runAlarm(now);
+  assert.equal(world.getPlace("ana"),"town-square");
+  world.runAlarm(++now);
+  assert.equal(world.getPlace("ana"),"cafe-corner");
+});
+
+test("clicking the arrival tile can take you directly back through a doorway", () => {
+  const { world, store } = createTestWorld();
+  world.join("ana", "cafe-corner");
+  store.setPosition("ana", { x: 9, y: 3 });
+  assert.ok(world.walk("ana", { x: 9, y: 3 }).ok);
+  assert.equal(world.getPlace("ana"), "town-square");
+  assert.ok(world.walk("ana", TOWN_SQUARE_CAFE_DOOR).ok);
+  assert.equal(world.getPlace("ana"), "cafe-corner");
 });

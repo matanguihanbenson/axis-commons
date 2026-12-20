@@ -1,18 +1,23 @@
+import { writeFileSync, mkdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import WebSocket from "ws";
 import { spawn } from "node:child_process";
+import { createServer } from "vite";
+import { testWorld } from "./local-fixture.mjs";
 
 const CHROME =
   process.env.CHROME_PATH ||
   "C:/Users/werk/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe";
 const DEBUG_PORT = 9225;
-const BASE_URL = "http://localhost:5173/?member=ana";
+
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function waitForChrome() {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     try {
       const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
@@ -23,155 +28,153 @@ async function waitForChrome() {
   throw new Error("Chrome did not start.");
 }
 
-function computeTransform(width, height) {
-  const scale = Math.min(0.72, Math.max(0.32, Math.min(width / 1800, height / 1100)));
-  const playerX = (24 - 27) * 64 + 47 * 64 + 64;
-  const playerY = (24 + 27) * 32 + 32;
-  const paddedPlayerY = playerY + 184;
-  const mapWidth = (48 + 48) * 64;
-  const mapHeight = (48 + 48) * 32 + 184 + 24;
-  let x = width / 2 - playerX * scale;
-  let y = height / 2 - paddedPlayerY * scale;
-  if (mapWidth * scale <= width) x = (width - mapWidth * scale) / 2;
-  else x = Math.min(0, Math.max(width - mapWidth * scale, x));
-  if (mapHeight * scale <= height) y = (height - mapHeight * scale) / 2;
-  else y = Math.min(0, Math.max(height - mapHeight * scale, y));
-  return { x, y, scale };
-}
-
-function scenePoint(tile) {
-  return {
-    x: (tile.x - tile.y) * 64 + 47 * 64 + 64,
-    y: (tile.x + tile.y) * 32 + 32
-  };
-}
-
-async function main() {
+async function main(origin) {
   const chrome = spawn(CHROME, [
     "--headless=new",
-    "--disable-gpu",
+    "--enable-unsafe-swiftshader",
     "--no-first-run",
     "--disable-extensions",
     "--disable-background-networking",
     "--disable-sync",
     `--remote-debugging-port=${DEBUG_PORT}`,
-    "--user-data-dir=C:/Users/werk/AppData/Local/Temp/browser-click-check-profile",
+    "--user-data-dir=" + resolve("dist/checks/chromium"),
     "--window-size=1280,800",
     "about:blank"
   ], { stdio: "ignore" });
 
-  await waitForChrome();
-  const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
-  const target = list.find((entry) => entry.type === "page");
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    ws.on("open", resolve);
-    ws.on("error", reject);
-  });
-
-  let id = 0;
-  const pending = new Map();
-  const sent = [];
-  const received = [];
-  function send(method, params = {}) {
-    return new Promise((resolve, reject) => {
-      const my = ++id;
-      pending.set(my, { resolve, reject });
-      ws.send(JSON.stringify({ id: my, method, params }));
+  try {
+    await waitForChrome();
+    const target = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/new?about:blank`, {method:"PUT"})).json();
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.on("open", resolve);
+      ws.on("error", reject);
     });
-  }
-  ws.on("message", (raw) => {
-    const msg = JSON.parse(String(raw));
-    if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
-      pending.delete(msg.id);
-      if (msg.error) reject(new Error(JSON.stringify(msg.error)));
-      else resolve(msg.result);
-    } else if (msg.method === "Network.webSocketFrameSent") {
-      try { sent.push(JSON.parse(msg.params.response.payloadData)); } catch {}
-    } else if (msg.method === "Network.webSocketFrameReceived") {
-      try { received.push(JSON.parse(msg.params.response.payloadData)); } catch {}
-    }
-  });
 
-  await send("Page.enable");
-  await send("Runtime.enable");
-  await send("Network.enable");
-
-  for (const [width, height] of [[1280, 800], [320, 568]]) {
-    await send("Emulation.setDeviceMetricsOverride", {
-      width,
-      height,
-      deviceScaleFactor: 1,
-      mobile: width < 500
-    });
-    await send("Page.navigate", { url: BASE_URL });
-    for (let i = 0; i < 40; i++) {
-      await sleep(300);
-      const result = await send("Runtime.evaluate", {
-        expression: "document.querySelector('#status')?.textContent",
-        returnByValue: true
+    let id = 0;
+    const pending = new Map();
+    const sent = [];
+    const received = [];
+    function send(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const my = ++id;
+        pending.set(my, { resolve, reject });
+        ws.send(JSON.stringify({ id: my, method, params }));
       });
-      if (result.result.value === "Connected") break;
     }
-    await sleep(500);
-
-    const transformResult = await send("Runtime.evaluate", {
-      expression: "({ x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x })",
-      returnByValue: true
+    ws.on("message", (raw) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.method==="Network.loadingFailed") console.error(msg.params.errorText);
+      if (msg.method==="Runtime.exceptionThrown") console.error(msg.params.exceptionDetails.exception?.description);
+      if (msg.method==="Runtime.consoleAPICalled" && msg.params.type==="error")
+        console.error(msg.params.args.map(a=>a.description || a.value));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      } else if (msg.method === "Network.webSocketFrameSent") {
+        try { const entry = JSON.parse(msg.params.response.payloadData); if (entry.intention) sent.push(entry); } catch {}
+      } else if (msg.method === "Network.webSocketFrameReceived") {
+        try { received.push(JSON.parse(msg.params.response.payloadData)); } catch {}
+      }
     });
-    const transform = transformResult.result.value;
-    const tile = { x: 24, y: 24 };
-    const point = scenePoint(tile);
-    const clickX = Math.round(transform.x + point.x * transform.scale);
-    const clickY = Math.round(transform.y + point.y * transform.scale);
 
-    sent.length = 0;
-    received.length = 0;
-    await send("Input.dispatchMouseEvent", {
-      type: "mousePressed",
-      x: clickX,
-      y: clickY,
-      button: "left",
-      clickCount: 1
-    });
-    await send("Input.dispatchMouseEvent", {
-      type: "mouseReleased",
-      x: clickX,
-      y: clickY,
-      button: "left",
-      clickCount: 1
-    });
-    await sleep(1000);
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Network.enable");
 
-    const walk = sent.find((entry) => entry.intention?.kind === "walk");
-    const destination = walk?.intention?.destination;
-    const response = received.find((entry) => entry.ok === true && entry.data?.stepDurationsMs);
-    const stepDurations = response?.data?.stepDurationsMs ?? [];
-    const mappingOk = destination?.x === tile.x && destination?.y === tile.y;
-    const stepTimingOk =
-      stepDurations.length > 0 &&
-      stepDurations.every((duration) => duration === 250 || duration === 354) &&
-      response?.data?.destination?.x === tile.x &&
-      response?.data?.destination?.y === tile.y;
-
-    console.log(
-      `${width}x${height}: click ${clickX},${clickY} -> ${JSON.stringify(destination)} (expected ${tile.x},${tile.y}) ${mappingOk ? "PASS" : "FAIL"}`
-    );
-    console.log(
-      `  stepDurationsMs=${JSON.stringify(stepDurations)} endpoint=${JSON.stringify(response?.data?.destination)} ${stepTimingOk ? "PASS" : "FAIL"}`
-    );
-    if (!mappingOk || !stepTimingOk) {
-      throw new Error(`Browser click check failed at ${width}x${height}.`);
+    const evaluate = async expression => (await send("Runtime.evaluate", {expression,returnByValue:true})).result.value;
+    async function waitFor(check, description) {
+      const end = Date.now()+60000;
+      while (Date.now()<end) {
+        if (await check()) return;
+        await sleep(150);
+      }
+      console.error(await evaluate("({url:location.href,body:document.body.innerText.slice(0,450),requests:performance.getEntriesByType('resource').slice(-5).map(r=>r.name)})"));
+      console.error("Last requests", sent.slice(-3).map(m => m.intention));
+      console.error("Last results", received.filter(m=>m.ok!==undefined).slice(-2));
+      console.error("Current place",received.at(-1)?.place);
+      await screenshot("timeout");
+      throw Error("Timed out waiting for " + description);
     }
+    async function screenshot(name) {
+      const shot = await send("Page.captureScreenshot",{format:"png"});
+      mkdirSync("dist/checks",{recursive:true});
+      writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
+    }
+    for (const [width,height] of [[1280,800],[360,720]]) {
+      await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
+      await send("Page.navigate",{url:"about:blank"});
+      await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
+      received.length = 0;
+      sent.length = 0;
+      const page = await send("Page.navigate",{url:origin+"?member=ana"});
+      if (page.errorText) throw new Error("Could not open local test page. " + page.errorText);
+
+      await waitFor(()=>sent.some(m=>m.intention?.kind==="join") &&
+        received.some(m=>m.type==="presence" && m.members?.length) &&
+        evaluate("document.getElementById('loading')?.hidden && document.getElementById('status')?.textContent === 'Connected'"),"the initial town");
+      await sleep(700);
+      const initial = received.find(m=>m.type==="presence" && m.members?.length);
+      assert.deepEqual(initial.members.map(m=>m.id),["ana"]);
+      for (const sprite of ["police","doctor","medic","nurse","construction-worker","taxi-driver"]) {
+        assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
+      }
+      await screenshot("park-"+width);
+      // Screen-space check relative to the feet at spawn, independent of game projection helpers.
+      const dx = width<500 ? 66 : 90;
+      for (const type of ["mousePressed","mouseReleased"]) {
+        await send("Input.dispatchMouseEvent",{type,x:width/2+dx,y:Math.round(height*.58),button:"left",clickCount:1});
+      }
+      await waitFor(()=>received.some(m=>m.data?.stepDurationsMs),"the click path");
+      const move = received.find(m=>m.data?.stepDurationsMs).data;
+      assert.deepEqual(move.destination,{x:39,y:37});
+      assert.deepEqual(move.stepDurationsMs,[884]);
+      await sleep(1100);
+      const count = sent.length;
+      for (const type of ["keyDown","keyUp"]) {
+        await send("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37});
+      }
+      await waitFor(()=>sent.length>count,"keyboard tap");
+      assert.deepEqual(sent.at(-1).intention.destination,{x:38,y:38});
+      await evaluate("document.querySelector('#guide').value='2';document.querySelector('#guide').dispatchEvent(new Event('change'))");
+      await waitFor(()=>evaluate("!document.querySelector('#buy').hidden"),"stall arrival");
+      await evaluate("document.querySelector('#buy').click()");
+      await waitFor(()=>received.some(m=>m.data?.tickets===3),"purchase");
+      await screenshot("market-"+width);
+      console.log(width+"x"+height+" click, tap, walk and purchase passed");
+      if (width>500) {
+        await evaluate("document.querySelector('#guide').value='1';document.querySelector('#guide').dispatchEvent(new Event('change'))");
+        await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="cafe-corner"),"walking through Kape door");
+        const cafe = received.find(m=>m.place==="cafe-corner");
+        for (const sprite of ["cashier","waiter","barista"]) assert.ok(cafe.npcs.some(n=>n.sprite===sprite),sprite);
+        await sleep(500);
+        await screenshot("cafe");
+        received.length = 0;
+        await evaluate("document.querySelector('#exitCafe').click()");
+        await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="town-square"),"leaving Kape");
+      }
+    }
+    ws.close();
+  } finally {
+    chrome.kill();
   }
-
-  ws.close();
-  chrome.kill();
-  console.log("Browser click check passed.");
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+// A real play session may already occupy spawn or the café. Never join it from a test.
+const { port, server } = await testWorld();
+let web;
+try {
+  web = await createServer({
+    root: "web", configFile: false, cacheDir: "../node_modules/.vite-browser-test",
+    define: { "import.meta.env.VITE_WS_URL": JSON.stringify("ws://127.0.0.1:" + port) },
+    server: { host: "127.0.0.1", port: 5188, strictPort: false, hmr: false },
+    logLevel: "error"
+  });
+  await web.listen();
+  await main(web.resolvedUrls.local[0]);
+} finally {
+  server.kill();
+  await web?.close();
+}

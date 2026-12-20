@@ -1,46 +1,7 @@
-import { spawn, spawnSync } from "node:child_process";
-import net from "node:net";
+import { spawnSync } from "node:child_process";
+import { testWorld } from "./local-fixture.mjs";
 import WebSocket from "ws";
 
-async function reservePort() {
-  const listener = net.createServer();
-  await new Promise((resolve, reject) => {
-    listener.once("error", reject);
-    listener.listen(0, "127.0.0.1", resolve);
-  });
-  const address = listener.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Could not reserve a local test port.");
-  }
-  await new Promise((resolve, reject) => {
-    listener.close((error) => error ? reject(error) : resolve());
-  });
-  return address.port;
-}
-
-async function waitForServer(port) {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    const listening = await new Promise((resolve) => {
-      const probe = net.createConnection({ host: "127.0.0.1", port });
-      probe.once("connect", () => {
-        probe.destroy();
-        resolve(true);
-      });
-      probe.once("error", () => {
-        probe.destroy();
-        resolve(false);
-      });
-    });
-    if (listening) {
-      return;
-    }
-    await sleep(50);
-  }
-  throw new Error("Local test server did not start.");
-}
-
-const PORT = await reservePort();
 const HOLD_MS = 30_000;
 const BUILD_STAGE_MS = 1000;
 const build = spawnSync(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], {
@@ -49,19 +10,8 @@ const build = spawnSync(process.execPath, ["node_modules/typescript/bin/tsc", "-
 if (build.status !== 0) {
   throw new Error("Could not build the local test server.");
 }
-const server = spawn(process.execPath, ["dist/src/server.js"], {
-  stdio: "ignore",
-  env: {
-    ...process.env,
-    PORT: String(PORT),
-    SEAT_HOLD_MS: String(HOLD_MS),
-    BUILD_STAGE_MS: String(BUILD_STAGE_MS)
-  }
-});
-
-await waitForServer(PORT).catch((error) => {
-  server.kill();
-  throw error;
+const { port: PORT, server } = await testWorld({
+  SEAT_HOLD_MS: String(HOLD_MS), BUILD_STAGE_MS: String(BUILD_STAGE_MS)
 });
 
 const results = [];

@@ -19,8 +19,4 @@ Everything else is opaque ground. Scale the ground layer to the world grid;
 
 ## Axis Commons integration
 
-The browser loads `axis-commons-tiles.json` as a PixiJS spritesheet and renders
-its 128x128 source frames on the existing 48x48 world grid. Grass, plaza paving,
-concrete paths, asphalt and crosswalks now use this pack. The horizontal lane
-marking is drawn above its asphalt base. Buildings, props and vehicles remain
-on the existing city atlas because this pack contains no replacements for them.
+The current 72 × 72 prototype uses the supplied isometric ground pack in the adjacent isometric directory and original artwork under assets/city. This older square atlas remains available for reference.

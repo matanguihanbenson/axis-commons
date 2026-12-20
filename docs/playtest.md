@@ -12,7 +12,9 @@ Use two isolated browser profiles and a third observer. Start with a blank test 
 
 | Check | Expected result |
 | --- | --- |
-| Town scale and exploration | The 48 × 48 map does not fit the full city on screen. The camera follows the player at a steady zoom through all four districts. Paths connect the four commons, shop blocks, lots and avenues. |
+| Town scale and exploration | The 72 × 72 town follows the avatar. Walk from the central fountain to the station, waterfront and home lots without blank edges. |
+| Park market | Visit each stall, spend a ticket and verify that the other player's bag stays unchanged. Refuse a fifth purchase. |
+| Vehicle jobs | Watch a medic attend and return with a patient. Check taxi boarding, police signaling, bus parking and departure. Look for outlines, clipping and reversals. |
 | Keyboard navigation | Tab focuses the world. Arrow keys and WASD move in the direction shown on screen, holding a key repeats at walking pace, and releasing completes only the current tile. Space stops. Inputs remain usable in text fields and the controls drawer. |
 | Isometric town scene | 2:1 ground diamonds align; shop roofs are visible; the character, cars, road divider and curb read at a consistent scale. Traffic faces its travel direction, stays clear of the center marking and yields at a crossing. Reduced-motion mode freezes ambient traffic. |
 | Enter separately and find the café | Both see each other's saved avatars. The observer sees the correct number of people. A fresh visit alone offers a solo activity. |

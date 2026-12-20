@@ -995,3 +995,58 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/isometric/decorations.ts`
+
+### D-082
+- Date: 20 December 2026
+- Area: Town and sprite scale
+- Context: The 48 × 48 town had blank borders, overlapping vehicles and repeated character art.
+- Decision: Supersede the scene size and visuals in D-065, D-070, D-073, D-075, D-077, D-078, D-079 and D-081. Use a 72 × 72 town, Liwasan Park, six avenues, shoreline and bridge scenery, and six locally bundled PNG sheets. Keep D-069 static scene reuse. Use padded alpha-isolated frames, foot anchors and shared obstacle footprints. Supersede D-080's manual sorting with Pixi's sortable depth layer.
+- Why: The larger layout keeps the park open and places shops, scenery and four home lots around walkable routes.
+- Evidence: Local tests and the town playtest recorded in `agents/reports/liwasan-1.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, web/src/isometric/atlas.ts and renderer.ts
+
+### D-083
+- Date: 20 December 2026
+- Area: Vehicle and worker animation
+- Context: Uneven spline knots and changing pickup frames could make vehicles reverse or jump in size.
+- Decision: Keep D-051 decorative traffic. Supersede D-066, D-071 and D-074 for fleet, route and service details. Place five vehicles per direction on each of six streets. Use longitudinal movement, smooth lateral offsets, clearance limits and a seven-second station dwell. Render all riders, medics, patients and other service roles as independent characters. Use the shared alarm for active place jobs.
+- Why: The vehicle's body stays aligned during service. Character poses can be reused across assignments.
+- Evidence: Local tests and the town playtest recorded in `agents/reports/liwasan-1.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/traffic.ts, serviceJobs.ts, actors.ts and src/world/npcs.ts
+
+### D-084
+- Date: 20 December 2026
+- Area: Travel and input
+- Context: The drawn scene and pointer used different origins. Long paths ignored new destinations and absent accounts could appear at spawn.
+- Decision: Supersede D-067, D-072 and the focus and stopping details of D-068. Use scene-local picking, screen-relative buffered taps, route redirection at the next tile and 625/884 ms steps. Make the keyboard stop finish the current tile. Complete door walks on the server clock. Show connected members only and route around staff.
+- Why: Movement uses one time base per accepted segment and a consistent pointer transform. The 3.2 m/s game pace is a playtest choice.
+- Evidence: Local tests and the town playtest recorded in `agents/reports/liwasan-1.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/movement.ts, map.ts, world.ts and web/src/main.ts
+
+### D-085
+- Date: 20 December 2026
+- Area: Park market
+- Context: The owner requested edge stalls that sell food or items during a free local test.
+- Decision: Provide four free tickets per fresh join, one ticket per item. Keep bag contents in private server memory. Check arrival, stall identity and ticket count and reuse action deduplication. Reconnection retains the bag.
+- Why: Test buying at four park stalls without paid services, trading or persistent currency.
+- Evidence: Local tests and the town playtest recorded in `agents/reports/liwasan-1.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/protocol.ts, src/server.ts, src/world/world.ts and web/src/main.ts
+
+### D-086
+- Date: 20 December 2026
+- Area: Kape and playtest isolation
+- Context: Screenshots showed a bare café, the exit behind the player and a collision between the browser test and an existing player session.
+- Decision: Extend D-082 with a seventh transparent sheet for furniture. Keep the café grid and seat IDs. Display occupied seats and the local drink with the same actor and sprite layers. An explicit doorway click works from the arrival tile. Run automated browser checks in an isolated test world.
+- Why: The café keeps its social rules while players can enter, identify a seat and return to the park using visible controls. A test run does not join the active game.
+- Evidence: Local tests and the playtest in `agents/reports/liwasan-1.md`.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/cafe.ts, src/world/world.ts and scripts/local-fixture.mjs

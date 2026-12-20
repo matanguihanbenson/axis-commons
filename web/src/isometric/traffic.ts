@@ -1,345 +1,119 @@
-import { METERS_PER_TILE } from "./projection.js";
-import {
-  createTrafficRoute,
-  getTrafficRoutePose,
-  headingFromWorldVector,
-  type RouteSample,
-  type RouteStop,
-  type TrafficWaypoint,
-  type VehicleAction,
-  type VehicleHeading
-} from "./trafficRoutes.js";
+import type { Point } from "../../../src/protocol.js";
+import { laneY, profiles, stopFor, type RoadBand, type Route, type VehicleKind } from "./trafficRoutes.js";
+export type { RoadBand } from "./trafficRoutes.js";
 
-export type VehicleKind = "taxi" | "ambulance" | "bus";
-export type { VehicleHeading } from "./trafficRoutes.js";
-export type TravelDirection = -1 | 1;
-export type VehicleState = "cruising" | "responding" | "braking" | "yielding" | "pickup" | "dropoff" | "stopped" | "parked" | "departing" | "offscreen";
-
-export interface RoadBand {
+export interface TrafficVehicle extends Route, Point {
   id: string;
-  startY: number;
-  endY: number;
-  firstLaneY: number;
-  centerY: number;
-  lastLaneY: number;
-  crossings: readonly number[];
-}
-
-export interface TrafficVehicle {
-  id: string;
-  kind: VehicleKind;
-  heading: VehicleHeading;
-  direction: TravelDirection;
-  laneY: number;
-  desiredSpeedMps: number;
-  speedMps: number;
-  routeSamples: readonly RouteSample[];
-  routeLengthM: number;
-  progressMeters: number;
-  x: number;
-  y: number;
-  odometerMeters: number;
-  animationFrame: number;
-  frameCount: number;
-  lengthMeters: number;
-  widthMeters: number;
-  state: VehicleState;
-  stops: readonly RouteStop[];
-  nextStopIndex: number;
-  stoppedUntil: number;
-  departingUntil: number;
-  actionStartedAt: number;
-  respawnAt: number;
-  lastFrameAt: number;
-  lastMoveDirection: { x: number; y: number };
-}
-
-export interface CrossingPedestrian {
-  x: number;
-  y: number;
-}
-
-export interface VehiclePose {
-  x: number;
-  y: number;
-  speedMps: number;
-  frame: number;
-  heading: VehicleHeading;
-  state: VehicleState;
-  visible: boolean;
-  rotation: number;
-  actionFrame: number;
-}
-
-interface FleetEntry {
-  id: string;
-  band: number;
-  direction: TravelDirection;
-  kind: VehicleKind;
-  x: number;
   speed: number;
-  serviceStop?: { x: number; action: VehicleAction };
+  cruise: number;
+  length: number;
+  clock: number;
+  width: number;
+  cycle: number;
+  state: "cruise" | "brake" | "yield" | "service" | "depart";
+  served: boolean;
+  serviceTime: number;
 }
 
-const FLEET: readonly FleetEntry[] = [
-  { id: "north-avenue-eastbound", band: 0, direction: 1, kind: "taxi", x: 2, speed: 6.1, serviceStop: { x: 12, action: "pickup" } },
-  { id: "north-avenue-westbound", band: 0, direction: -1, kind: "taxi", x: 31, speed: 7.6, serviceStop: { x: 36, action: "dropoff" } },
-  { id: "market-avenue-eastbound", band: 1, direction: 1, kind: "taxi", x: 18, speed: 5.4, serviceStop: { x: 36, action: "pickup" } },
-  { id: "market-avenue-westbound", band: 1, direction: -1, kind: "ambulance", x: 42, speed: 9.2 },
-  { id: "plaza-avenue-eastbound", band: 2, direction: 1, kind: "ambulance", x: 7, speed: 8.1 },
-  { id: "plaza-avenue-westbound", band: 2, direction: -1, kind: "taxi", x: 35, speed: 5.8, serviceStop: { x: 12, action: "dropoff" } },
-  { id: "garden-avenue-eastbound", band: 3, direction: 1, kind: "taxi", x: 24, speed: 7.2, serviceStop: { x: 28, action: "pickup" } },
-  { id: "garden-avenue-westbound", band: 3, direction: -1, kind: "taxi", x: 45, speed: 6.5, serviceStop: { x: 36, action: "dropoff" } },
-  { id: "north-avenue-bus-route", band: 0, direction: 1, kind: "bus", x: 9, speed: 6.3 }
-];
-
-const ROUTE_MARGIN_TILES = 16;
-const RESPAWN_DELAY_MS = 12_000;
-const CRUISE_ACCELERATION = 1.8;
-const SERVICE_BRAKING = 3.4;
-const MAX_FRAME_DELTA_MS = 80;
-
-function linearRoute(entry: FleetEntry, band: RoadBand, mapWidth: number): TrafficWaypoint[] {
-  const laneY = entry.direction === 1 ? band.firstLaneY : band.lastLaneY;
-  const left = -ROUTE_MARGIN_TILES;
-  const right = mapWidth + ROUTE_MARGIN_TILES;
-  if (entry.serviceStop) {
-    const curbY = entry.direction === 1 ? band.startY - 0.45 : band.endY + 0.45;
-    const approachX = entry.serviceStop.x - entry.direction * 1.2;
-    const nearCurbX = entry.serviceStop.x - entry.direction * 0.55;
-    const leaveCurbX = entry.serviceStop.x + entry.direction * 0.55;
-    const returnLaneX = entry.serviceStop.x + entry.direction * 1.2;
-    const stop: TrafficWaypoint = {
-      x: entry.serviceStop.x,
-      y: curbY,
-      dwellMs: 3_360,
-      action: entry.serviceStop.action
-    };
-    const turnOff: TrafficWaypoint[] = [
-      { x: approachX, y: laneY },
-      { x: nearCurbX, y: curbY },
-      stop,
-      { x: leaveCurbX, y: curbY },
-      { x: returnLaneX, y: laneY }
-    ];
-    return entry.direction === 1
-      ? [{ x: left, y: laneY }, ...turnOff, { x: right, y: laneY }]
-      : [{ x: right, y: laneY }, ...turnOff, { x: left, y: laneY }];
-  }
-  return entry.direction === 1
-    ? [{ x: left, y: laneY }, { x: right, y: laneY }]
-    : [{ x: right, y: laneY }, { x: left, y: laneY }];
-}
-
-function busRoute(band: RoadBand, mapWidth: number): TrafficWaypoint[] {
-  const laneY = band.firstLaneY;
-  return [
-    { x: -ROUTE_MARGIN_TILES, y: laneY },
-    { x: 12, y: laneY, dwellMs: 2_800 },
-    { x: 20, y: laneY },
-    { x: 20, y: 10.3 },
-    { x: 22, y: 11.1 },
-    { x: 21.7, y: 12.3 },
-    { x: 22.7, y: 14.2, dwellMs: 10_000, parked: true },
-    { x: 24.4, y: 14.2 },
-    { x: 27.3, y: 11.2 },
-    { x: 28, y: laneY },
-    { x: 40, y: laneY, dwellMs: 2_200 },
-    { x: mapWidth + ROUTE_MARGIN_TILES, y: laneY }
-  ];
-}
-
-export function createTraffic(bands: readonly RoadBand[], mapWidth: number): TrafficVehicle[] {
-  if (bands.length === 0 || mapWidth < 1) return [];
-  return FLEET.flatMap((entry, fleetIndex) => {
-    const band = bands[entry.band % bands.length];
-    const laneY = entry.direction === 1 ? band.firstLaneY : band.lastLaneY;
-    const route = entry.kind === "bus" ? busRoute(band, mapWidth) : linearRoute(entry, band, mapWidth);
-    const { samples, stops } = createTrafficRoute(route);
-    const startX = samples[0].x;
-    const progressMeters = Math.abs(entry.x - startX) * METERS_PER_TILE;
-    const at = getTrafficRoutePose(samples, progressMeters);
-    const heading = headingFromWorldVector(at.directionX, at.directionY, entry.direction === 1 ? "south-east" : "north-west");
-    return [{
-      id: entry.id,
-      kind: entry.kind,
-      heading,
-      direction: entry.direction,
-      laneY,
-      desiredSpeedMps: entry.speed,
-      speedMps: 0,
-      routeSamples: samples,
-      routeLengthM: samples[samples.length - 1].distanceMeters,
-      progressMeters,
-      x: at.x,
-      y: at.y,
-      odometerMeters: 0,
-      animationFrame: fleetIndex % (entry.kind === "ambulance" ? 4 : 3),
-      frameCount: entry.kind === "taxi" ? 3 : entry.kind === "ambulance" ? 4 : 1,
-      lengthMeters: entry.kind === "taxi" ? 4.6 : entry.kind === "ambulance" ? 6 : 8.5,
-      widthMeters: entry.kind === "taxi" ? 1.8 : entry.kind === "ambulance" ? 2 : 2.6,
-      state: entry.kind === "ambulance" ? "responding" : "cruising",
-      stops,
-      nextStopIndex: 0,
-      stoppedUntil: 0,
-      departingUntil: 0,
-      actionStartedAt: 0,
-      respawnAt: 0,
-      lastFrameAt: 0,
-      lastMoveDirection: { x: at.directionX, y: at.directionY }
-    }];
-  });
-}
-
-function nearestCrossingDistance(vehicle: TrafficVehicle, crossings: readonly number[]): { distance: number; x: number } | undefined {
-  let nearest: { distance: number; x: number } | undefined;
-  for (const crossingX of crossings) {
-    const ahead = (crossingX - vehicle.x) * vehicle.direction;
-    if (ahead < -0.25) continue;
-    const distance = ahead * METERS_PER_TILE;
-    if (!nearest || distance < nearest.distance) nearest = { distance, x: crossingX };
-  }
-  return nearest;
-}
-
-function setRoutePose(vehicle: TrafficVehicle): { directionX: number; directionY: number } {
-  const at = getTrafficRoutePose(vehicle.routeSamples, vehicle.progressMeters);
-  vehicle.x = at.x;
-  vehicle.y = at.y;
-  if (Math.hypot(at.directionX, at.directionY) > 0.0001) {
-    vehicle.lastMoveDirection = { x: at.directionX, y: at.directionY };
-  }
-  vehicle.heading = headingFromWorldVector(vehicle.lastMoveDirection.x, vehicle.lastMoveDirection.y, vehicle.heading);
-  return { directionX: vehicle.lastMoveDirection.x, directionY: vehicle.lastMoveDirection.y };
-}
-
-export function stepTraffic(
-  vehicles: TrafficVehicle[],
-  bands: readonly RoadBand[],
-  pedestrians: readonly CrossingPedestrian[],
-  now: number
-): Map<string, VehiclePose> {
-  const poses = new Map<string, VehiclePose>();
-  for (const vehicle of vehicles) {
-    const elapsedMs = vehicle.lastFrameAt === 0 ? 0 : Math.min(MAX_FRAME_DELTA_MS, Math.max(0, now - vehicle.lastFrameAt));
-    vehicle.lastFrameAt = now;
-    const elapsed = elapsedMs / 1000;
-    if (vehicle.state === "offscreen") {
-      if (now >= vehicle.respawnAt) {
-        vehicle.progressMeters = 0;
-        vehicle.speedMps = 0;
-        vehicle.state = vehicle.kind === "ambulance" ? "responding" : "cruising";
-        vehicle.nextStopIndex = 0;
+export function createTraffic(roads: readonly RoadBand[], width: number): TrafficVehicle[] {
+  const fleet: TrafficVehicle[] = [];
+  const kinds: VehicleKind[] = ["taxi", "ambulance", "taxi", "bus", "police"];
+  for (const [r, road] of roads.entries()) {
+    for (const direction of [1, -1] as const) {
+      for (let i = 0; i < 5; i++) {
+        const seed = i + 7 * r + (direction === 1 ? 3 : 0);
+        const station = road.id === "station-avenue" && direction === -1;
+        const kind = station ? (["taxi", "bus", "police", "bus", "taxi"] as const)[i] : kinds[seed % kinds.length];
+        const profile = profiles[kind];
+        const terminal = station && kind === "bus";
+        const stop = stopFor({ terminal, road }, seed * 3 + 6);
+        const route = { road, direction, kind, terminal, stop };
+        const x = (i + 0.15 + ((r * 3 + direction + 6) % 6) / 9) * width / 5;
+        const cruise = profile.cruise * (0.86 + seed * 0.117 % 0.29);
+        const distance = (stop - x) * direction;
+        fleet.push({
+          ...route, id: road.id + "-" + direction + "-" + i, width, x, y: laneY(route, x),
+          speed: Math.min(cruise, Math.sqrt(4 * Math.abs(distance))), cruise, length: profile.length,
+          clock: -1, cycle: seed, state: "cruise", served: distance < 0, serviceTime: 0
+        });
       }
     }
-    if (vehicle.state !== "offscreen") {
-      const normalSpeed = vehicle.desiredSpeedMps * (0.95 + Math.sin(now / 6100 + vehicle.laneY + vehicle.direction) * 0.025);
-      let targetSpeed = normalSpeed;
-      let reason: "none" | "pedestrian" | "following" | "stop" = "none";
-      let stop = vehicle.stops[vehicle.nextStopIndex];
-      if (stop && stop.distanceMeters - vehicle.progressMeters < -0.2) {
-        vehicle.nextStopIndex += 1;
-        stop = vehicle.stops[vehicle.nextStopIndex];
-      }
-      if (stop) {
-        const distance = Math.max(0, stop.distanceMeters - vehicle.progressMeters);
-        if (distance <= Math.max(12, (vehicle.speedMps * vehicle.speedMps) / (2 * SERVICE_BRAKING) + 2)) {
-          targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * SERVICE_BRAKING * distance));
-          reason = "stop";
-        }
-      }
-
-      const band = bands.find((candidate) => Math.abs(vehicle.laneY - candidate.firstLaneY) < 0.001 || Math.abs(vehicle.laneY - candidate.lastLaneY) < 0.001);
-      const crossing = band && nearestCrossingDistance(vehicle, band.crossings);
-      const activePedestrian = band && crossing && pedestrians.some((person) =>
-        Math.abs(person.x - crossing.x) < 0.65 &&
-        person.y >= band.firstLaneY - 0.35 &&
-        person.y <= band.lastLaneY + 0.35
-      );
-      if (activePedestrian && crossing && crossing.distance <= 12 && (vehicle.kind !== "ambulance" || crossing.distance <= 6)) {
-        const yieldSpeed = Math.sqrt(2 * SERVICE_BRAKING * Math.max(0, crossing.distance - 1.2));
-        if (yieldSpeed < targetSpeed) {
-          targetSpeed = yieldSpeed;
-          reason = "pedestrian";
-        }
-      }
-
-      const lead = vehicles
-        .filter((other) => other !== vehicle && other.laneY === vehicle.laneY && other.direction === vehicle.direction && other.state !== "offscreen")
-        .map((other) => ({ other, gap: (other.x - vehicle.x) * vehicle.direction * METERS_PER_TILE }))
-        .filter((candidate) => candidate.gap > 0 && candidate.gap < 24)
-        .sort((a, b) => a.gap - b.gap)[0];
-      if (lead) {
-        const safeSpeed = Math.sqrt(2 * SERVICE_BRAKING * Math.max(0, lead.gap - vehicle.lengthMeters - 3));
-        if (safeSpeed < targetSpeed) {
-          targetSpeed = safeSpeed;
-          reason = "following";
-        }
-      }
-
-      const isDwell = vehicle.stoppedUntil > now;
-      if (isDwell) {
-        targetSpeed = 0;
-        vehicle.state = stop?.action ?? (stop?.parked ? "parked" : "stopped");
-      } else {
-        if (vehicle.stoppedUntil > 0 && vehicle.stoppedUntil <= now) {
-          vehicle.stoppedUntil = 0;
-          vehicle.departingUntil = now + 1_200;
-          vehicle.nextStopIndex += 1;
-        }
-        const acceleration = targetSpeed > vehicle.speedMps ? CRUISE_ACCELERATION : SERVICE_BRAKING;
-        vehicle.speedMps += Math.sign(targetSpeed - vehicle.speedMps) * Math.min(acceleration * elapsed, Math.abs(targetSpeed - vehicle.speedMps));
-        const previousProgress = vehicle.progressMeters;
-        let nextProgress = vehicle.progressMeters + vehicle.speedMps * elapsed;
-        stop = vehicle.stops[vehicle.nextStopIndex];
-        if (stop && nextProgress >= stop.distanceMeters) {
-          nextProgress = stop.distanceMeters;
-          if (vehicle.speedMps <= 0.25) {
-            vehicle.speedMps = 0;
-            vehicle.stoppedUntil = now + stop.dwellMs;
-            vehicle.actionStartedAt = now;
-            vehicle.state = stop.action ?? (stop.parked ? "parked" : "stopped");
-          }
-        } else if (reason === "stop" || reason === "pedestrian" || reason === "following") {
-          vehicle.state = reason === "pedestrian" ? "yielding" : "braking";
-        } else if (vehicle.departingUntil > now) {
-          vehicle.state = "departing";
-        } else {
-          vehicle.state = vehicle.kind === "ambulance" ? "responding" : "cruising";
-        }
-        vehicle.progressMeters = Math.min(vehicle.routeLengthM, nextProgress);
-        vehicle.odometerMeters += Math.max(0, vehicle.progressMeters - previousProgress);
-      }
-      if (vehicle.stoppedUntil > now && vehicle.speedMps <= 0.25) {
-        vehicle.speedMps = 0;
-        vehicle.progressMeters = vehicle.stops[vehicle.nextStopIndex]?.distanceMeters ?? vehicle.progressMeters;
-        const activeStop = vehicle.stops[vehicle.nextStopIndex];
-        vehicle.state = activeStop?.action ?? (activeStop?.parked ? "parked" : "stopped");
-      }
-      setRoutePose(vehicle);
-      if (vehicle.progressMeters >= vehicle.routeLengthM - 0.05) {
-        vehicle.state = "offscreen";
-        vehicle.respawnAt = now + RESPAWN_DELAY_MS;
-        vehicle.speedMps = 0;
-      }
-      if (elapsed > 0 && vehicle.speedMps > 0.2) {
-        vehicle.animationFrame = Math.floor(vehicle.odometerMeters / (vehicle.kind === "bus" ? 1.8 : 0.85)) % vehicle.frameCount;
-      }
-    }
-    poses.set(vehicle.id, {
-      x: vehicle.x,
-      y: vehicle.y,
-      speedMps: vehicle.speedMps,
-      frame: vehicle.animationFrame,
-      heading: vehicle.heading,
-      state: vehicle.state,
-      visible: vehicle.state !== "offscreen",
-      rotation: Math.atan2(
-        (vehicle.lastMoveDirection.x + vehicle.lastMoveDirection.y) * 32,
-        (vehicle.lastMoveDirection.x - vehicle.lastMoveDirection.y) * 64
-      ),
-      actionFrame: Math.min(7, Math.max(0, Math.floor((now - vehicle.actionStartedAt) / 420)))
-    });
   }
-  return poses;
+  return fleet;
+}
+
+function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number) {
+  const profile = profiles[car.kind];
+  const sign = car.direction;
+  if (car.state === "service") {
+    car.serviceTime += dt;
+    if (car.serviceTime < profile.dwell) return;
+    car.served = true;
+    car.state = "depart";
+  }
+  const distance = car.served ? Infinity : (car.stop - car.x) * sign;
+  let clearance = Infinity;
+  for (const other of lane) {
+    const ahead = (other.x - car.x) * sign;
+    if (ahead <= 0) continue;
+    clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58);
+  }
+  for (const person of people) {
+    if (Math.abs(person.y - car.road.centerY) > 2.12) continue;
+    const gap = (person.x - car.x) * sign - car.length / 2;
+    if (gap < 0 || gap > 10) continue;
+    if (car.road.crossings.some(x => Math.abs(x - person.x) < 0.55)) {
+      clearance = Math.min(clearance, gap - 0.66);
+    }
+  }
+  const available = Math.max(0, Math.min(distance, clearance));
+  const slope = (laneY(car, car.x + 0.05) - laneY(car, car.x - 0.05)) / 0.1;
+  const cruise = car.cruise * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
+  const braking = profile.acceleration * 1.65;
+  const target = Math.min(cruise, Math.sqrt(2 * braking * available), clearance < distance ? Math.max(0, clearance * 1.55) : Infinity);
+  const delta = Math.max(-braking * dt, Math.min(target - car.speed, profile.acceleration * dt));
+  car.speed += delta;
+  const travel = Math.min(available, car.speed * dt / Math.hypot(1, slope));
+  car.x += sign * travel;
+  car.y = laneY(car, car.x);
+  if (available <= travel) car.speed = 0;
+  if (distance <= travel + 0.0001) {
+    car.speed = 0;
+    car.state = "service";
+    car.serviceTime = 0;
+  } else if (clearance < distance && clearance < 0.4) car.state = "yield";
+  else if (target < cruise - 0.01) car.state = "brake";
+  else car.state = car.served && car.speed < cruise * 0.8 ? "depart" : "cruise";
+
+  const margin = 26;
+  if (sign === 1 ? car.x > car.width + margin : car.x < -margin) {
+    const entry = sign === 1 ? -margin : car.width + margin;
+    if (lane.some(v => v !== car && Math.abs(v.x - entry) < 7)) return;
+    car.x = entry;
+    car.cycle++;
+    car.stop = stopFor(car, car.cycle);
+    car.served = false;
+    car.y = laneY(car, car.x);
+    car.cruise = profile.cruise * (0.88 + car.cycle * 0.073 % 0.26);
+  }
+}
+
+export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], now: number) {
+  const lanes = new Map<string, TrafficVehicle[]>();
+  for (const car of fleet) {
+    const key = car.road.id + car.direction;
+    if (!lanes.has(key)) lanes.set(key, []);
+    lanes.get(key)!.push(car);
+  }
+  for (const lane of lanes.values()) {
+    const last = lane[0].clock;
+    // Discard suspended-tab time. Split long render frames so braking cannot skip a stop.
+    let seconds = last < 0 ? 0 : Math.max(0, Math.min(0.2, (now - last) / 1000));
+    for (const car of lane) car.clock = now;
+    while (seconds > 0) {
+      const dt = Math.min(seconds, 1 / 60);
+      for (const car of lane) advance(car, lane, people, dt);
+      seconds -= dt;
+    }
+  }
 }

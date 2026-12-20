@@ -98,7 +98,7 @@ export function createTownSquareMap(): TileMap {
 
   return {
     id: TOWN_SQUARE_ID,
-    revision: "town-square-isometric-v3",
+    revision: "town-square-isometric-v4",
     width,
     height,
     spawn: { ...TOWN_SQUARE_SPAWN },
@@ -148,25 +148,42 @@ export function findPath(
     return [];
   }
 
-  const open: Point[] = [start];
+  // The expanded town has thousands of reachable tiles. Queue improved costs and
+  // discard stale entries on pop instead of scanning the whole frontier per step.
+  const open: { point: Point; score: number }[] = [{ point: start, score: octileDistance(start,goal) }];
+  function push(point: Point, score: number) {
+    let i = open.length;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (open[parent].score <= score) break;
+      open[i] = open[parent];
+      i = parent;
+    }
+    open[i] = { point, score };
+  }
+  function pop() {
+    const result = open[0].point;
+    const tail = open.pop()!;
+    if (!open.length) return result;
+    let i = 0;
+    while (i * 2 + 1 < open.length) {
+      let child = i * 2 + 1;
+      if (child + 1 < open.length && open[child + 1].score < open[child].score) child++;
+      if (tail.score <= open[child].score) break;
+      open[i] = open[child];
+      i = child;
+    }
+    open[i] = tail;
+    return result;
+  }
   const cameFrom = new Map<string, string>();
   const gScore = new Map<string, number>([[startKey, 0]]);
-  const fScore = new Map<string, number>([[startKey, octileDistance(start, goal)]]);
   const closed = new Set<string>();
 
   while (open.length > 0) {
-    let current = open[0];
-    let currentIndex = 0;
-    for (let i = 1; i < open.length; i += 1) {
-      const key = `${open[i].x},${open[i].y}`;
-      const currentKey = `${current.x},${current.y}`;
-      if ((fScore.get(key) ?? Infinity) < (fScore.get(currentKey) ?? Infinity)) {
-        current = open[i];
-        currentIndex = i;
-      }
-    }
-    open.splice(currentIndex, 1);
+    const current = pop();
     const currentKey = `${current.x},${current.y}`;
+    if (closed.has(currentKey)) continue;
     closed.add(currentKey);
 
     if (currentKey === goalKey) {
@@ -211,10 +228,7 @@ export function findPath(
         if (tentative < (gScore.get(neighborKey) ?? Infinity)) {
           cameFrom.set(neighborKey, currentKey);
           gScore.set(neighborKey, tentative);
-          fScore.set(neighborKey, tentative + octileDistance(neighbor, goal));
-          if (!open.some((point) => point.x === neighbor.x && point.y === neighbor.y)) {
-            open.push(neighbor);
-          }
+          push(neighbor, tentative + octileDistance(neighbor, goal));
         }
       }
     }

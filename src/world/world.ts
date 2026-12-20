@@ -1,8 +1,10 @@
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
+import { MARKET, VISIT_TICKETS } from "./townSquareLayout.js";
 import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
 import type { HouseRecord, LotRecord, WorldStore } from "./store.js";
 import {
+  directionDelta,
   completedWalkSteps,
   elapsedWalkStepMs,
   totalWalkDurationMs,
@@ -34,27 +36,6 @@ function ok(data?: unknown): ServerResult {
 
 function fail(message: string, code = "refused"): ServerResult {
   return { ok: false, code, message };
-}
-
-function directionDelta(direction: Direction): Point {
-  switch (direction) {
-    case "up":
-      return { x: 0, y: -1 };
-    case "down":
-      return { x: 0, y: 1 };
-    case "left":
-      return { x: -1, y: 0 };
-    case "right":
-      return { x: 1, y: 0 };
-    case "up-left":
-      return { x: -1, y: -1 };
-    case "up-right":
-      return { x: 1, y: -1 };
-    case "down-left":
-      return { x: -1, y: 1 };
-    case "down-right":
-      return { x: 1, y: 1 };
-  }
 }
 
 export interface MoveValidation {
@@ -113,6 +94,7 @@ export class World {
     startedAt: number;
     stepDurationsMs: number[];
   }>();
+  private readonly purchases = new Map<string, string[]>();
   private readonly sharedTables = new Set<string>();
   private readonly proposedThisVisit = new Set<string>();
   private readonly meetingRequests = new Map<string, { from: string; to: string; slot: string }>();
@@ -259,15 +241,10 @@ export class World {
     return this.memberPlace.get(memberId) ?? this.defaultPlaceId;
   }
 
-  private findAvailableSpawn(
-    map: TileMap,
-    placeId: string,
-    memberId: string,
-    origin: Point = map.spawn
-  ): Point | undefined {
+  private occupied(placeId: string, memberId: string): Set<string> {
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
-      if (member.id === memberId || this.currentPlaceId(member.id) !== placeId) {
+      if (member.id === memberId || !this.connected.has(member.id) || this.currentPlaceId(member.id) !== placeId) {
         continue;
       }
       const position = this.store.getPosition(member.id);
@@ -280,6 +257,35 @@ export class World {
       occupied.add(`${npc.position.x},${npc.position.y}`);
     }
 
+    return occupied;
+  }
+
+  private inTransit(memberId: string, now: number): boolean {
+    const route = this.activePaths.get(memberId);
+    return !!route && route.startedAt + totalWalkDurationMs(route.stepDurationsMs) > now;
+  }
+
+  private buy(memberId: string, stallId: string): ServerResult {
+    const stall = MARKET.find(entry => entry.id === stallId);
+    const position = this.store.getPosition(memberId);
+    if (!stall || !position || this.currentPlaceId(memberId) !== "town-square" ||
+      this.inTransit(memberId, this.now()) || manhattan(position, stall) > 1) {
+      return fail("Walk up to the stall first. You still have your tickets.");
+    }
+    const items = this.purchases.get(memberId) ?? [];
+    if (items.length >= VISIT_TICKETS) return fail("All tickets used for this visit. Your bag is unchanged.");
+    const bag = [...items, stall.item];
+    this.purchases.set(memberId, bag);
+    return ok({ item: stall.item, bag, tickets: VISIT_TICKETS - bag.length });
+  }
+
+  private findAvailableSpawn(
+    map: TileMap,
+    placeId: string,
+    memberId: string,
+    origin: Point = map.spawn
+  ): Point | undefined {
+    const occupied = this.occupied(placeId, memberId);
     const queue: Point[] = [{ ...origin }];
     const visited = new Set<string>();
     const directions = [
@@ -382,6 +388,9 @@ export class World {
         }
         break;
       }
+      case "buy":
+        result = activeMember ? this.buy(activeMember, envelope.intention.stallId) : fail("Join first.");
+        break;
       case "stop": {
         if (activeMember === null) {
           result = fail("Join first.");
@@ -578,6 +587,8 @@ export class World {
         this.sharedTables.delete(key);
       }
     }
+    this.activePaths.delete(memberId);
+    this.purchases.delete(memberId);
     this.connected.add(memberId);
     const initialStepDuration = walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 });
     this.lastMoveAt.set(memberId, this.now() - initialStepDuration);
@@ -623,24 +634,8 @@ export class World {
     const delta = directionDelta(direction as Direction);
     const next = { x: position.x + delta.x, y: position.y + delta.y };
 
-    const occupied = new Set<string>();
-    for (const member of this.store.listMembers()) {
-      if (member.id === memberId) {
-        continue;
-      }
-      if (this.currentPlaceId(member.id) !== placeId) {
-        continue;
-      }
-      const otherPosition = this.store.getPosition(member.id);
-      if (otherPosition) {
-        occupied.add(`${otherPosition.x},${otherPosition.y}`);
-      }
-    }
-    for (const npc of this.npcs.values()) {
-      if (npc.placeId !== placeId) continue;
-      occupied.add(`${npc.position.x},${npc.position.y}`);
-    }
-
+    if (this.inTransit(memberId, now)) return fail("Finish the current step first.");
+    const occupied = this.occupied(placeId, memberId);
     const validation = validateMove(
       map,
       position,
@@ -707,6 +702,18 @@ export class World {
     });
   }
 
+  private finishExit(memberId: string, destination: Point) {
+    const exit = getExit(this.currentMap(memberId), destination);
+    if (!exit) return;
+    const map = this.maps.get(exit.to)!;
+    const position = this.findAvailableSpawn(map, exit.to, memberId, exit.toTile);
+    this.activePaths.delete(memberId);
+    if (!position) return fail("No arrival space. Stay here and try again later.");
+    this.memberPlace.set(memberId, exit.to);
+    this.store.setPosition(memberId, position);
+    return ok({ place: exit.to, position, revision: map.revision, path: [], stepDurationsMs: [] });
+  }
+
   walk(
     memberId: string,
     destination: Point,
@@ -733,93 +740,37 @@ export class World {
       return fail("That move is not allowed.");
     }
 
-    const occupied = new Set<string>();
-    for (const member of this.store.listMembers()) {
-      if (member.id === memberId) {
-        continue;
-      }
-      if (this.currentPlaceId(member.id) !== placeId) {
-        continue;
-      }
-      const otherPosition = this.store.getPosition(member.id);
-      if (otherPosition) {
-        occupied.add(`${otherPosition.x},${otherPosition.y}`);
-      }
+    // A redirect keeps the segment already on screen, including its original clock.
+    const active = this.activePaths.get(memberId);
+    const completed = active ? completedWalkSteps(active.stepDurationsMs, now - active.startedAt) : 0;
+    const next = active?.waypoints[completed];
+    const origin = next ?? position;
+    const path = findPath(map, origin, destination, this.occupied(placeId, memberId));
+    if (!path) return fail("That path is blocked. Choose an open tile or a marked crossing.");
+    let start = origin;
+    let startedAt = now;
+    if (active && next) {
+      start = completed === 0 ? active.start : active.waypoints[completed - 1];
+      startedAt = active.startedAt + elapsedWalkStepMs(active.stepDurationsMs, completed);
+      path.unshift(next);
+    } else if (now < (this.lastMoveAt.get(memberId) ?? 0) + (this.lastMoveDurationMs.get(memberId) ?? 0)) {
+      return fail("Finish the current step first.");
     }
-
-    const path = findPath(map, position, destination, occupied);
-    if (path === null) {
-      return fail("That move is not allowed.");
-    }
-
-    const steps = path.length;
-    const stepDurationsMs: number[] = [];
-    let previous = position;
-    for (const waypoint of path) {
-      stepDurationsMs.push(walkStepDurationMs(previous, waypoint));
-      previous = waypoint;
-    }
-    const totalDurationMs = totalWalkDurationMs(stepDurationsMs);
-    const activePath = this.activePaths.get(memberId);
-    const lastMoveAt = this.lastMoveAt.get(memberId);
-    if (activePath) {
-      const completed = completedWalkSteps(activePath.stepDurationsMs, now - activePath.startedAt);
-      if (completed < activePath.waypoints.length) {
-        return fail("Finish the current walk before choosing another destination.");
-      }
-      this.activePaths.delete(memberId);
-    }
-    const previousStepDuration = this.lastMoveDurationMs.get(memberId) ?? stepDurationsMs[0];
-    if (steps > 0 && lastMoveAt !== undefined && now - lastMoveAt < previousStepDuration) {
-      return fail("That move is not allowed.");
-    }
-
-    const finalPosition = steps === 0 ? position : path[steps - 1];
-    const exit = steps > 0 ? getExit(map, finalPosition) : undefined;
-    let finalPlace = placeId;
-    let finalMap = map;
-    let finalPos = finalPosition;
-    if (exit) {
-      finalPlace = exit.to;
-      finalMap = this.maps.get(exit.to)!;
-      const arrival = this.findAvailableSpawn(finalMap, exit.to, memberId, exit.toTile);
-      if (!arrival) {
-        return fail("The other place has no open arrival tile. Stay here and try again later.");
-      }
-      finalPos = arrival;
-    }
-
-    const seatBeforeWalk = this.store.getMemberSeat(memberId);
-    if (seatBeforeWalk !== undefined) {
-      this.releaseSeat(memberId);
-    }
-    this.store.setPosition(memberId, finalPos);
-    this.lastMoveAt.set(memberId, now);
-    if (steps > 0) {
-      this.lastMoveDurationMs.set(memberId, stepDurationsMs[0]);
-    }
-    if (steps > 0 && !exit) {
-      this.activePaths.set(memberId, {
-        start: position,
-        waypoints: path,
-        startedAt: now,
-        stepDurationsMs
-      });
+    const durations = path.map((tile, i) => walkStepDurationMs(i ? path[i - 1] : start, tile));
+    if (this.store.getMemberSeat(memberId) !== undefined) this.releaseSeat(memberId);
+    this.store.setPosition(memberId, destination);
+    if (path.length) {
+      this.lastMoveAt.set(memberId, startedAt);
+      this.lastMoveDurationMs.set(memberId, totalWalkDurationMs(durations));
+      this.activePaths.set(memberId, { start, waypoints: path, startedAt, stepDurationsMs: durations });
     } else {
       this.activePaths.delete(memberId);
+      // A doorway is also the arrival tile. An explicit click can go straight back.
+      const arrival = this.finishExit(memberId, destination);
+      if (arrival) return arrival;
     }
-
-    return ok({
-      place: finalPlace,
-      position: finalPos,
-      map: finalPlace,
-      revision: finalMap.revision,
-      destination: finalPos,
-      path: exit ? [] : path,
-      startedAt: now,
-      stepMs: steps > 0 ? Math.round(totalDurationMs / steps) : 0,
-      stepDurationsMs
-    });
+    return ok({ place: placeId, position: destination, destination, map: placeId, revision: map.revision,
+      path, pathStart: start, startedAt, stepMs: durations[0] ?? 0, stepDurationsMs: durations });
   }
 
   stop(memberId: string, now = this.now()): ServerResult {
@@ -870,7 +821,7 @@ export class World {
   }
 
   private pairKey(a: string, b: string): string {
-    return [a, b].sort().join(" ");
+    return [a, b].sort().join("\0");
   }
 
   private orbitMutual(a: string, b: string): boolean {
@@ -985,6 +936,7 @@ export class World {
   }
 
   claimSeat(memberId: string, seatId: string, now = this.now()): ServerResult {
+    if (this.inTransit(memberId, now)) return fail("Walk up to the chair before sitting.");
     if (this.currentPlaceId(memberId) !== "cafe-corner") {
       return fail("That is not available here.");
     }
@@ -1074,8 +1026,8 @@ export class World {
       }
       this.store.setMemberSeat(memberId, null);
     }
+    this.stop(memberId, now);
     this.connected.delete(memberId);
-    this.activePaths.delete(memberId);
   }
 
   orderDrink(memberId: string): ServerResult {
@@ -1274,9 +1226,10 @@ export class World {
     this.releaseExpiredLots(this.now());
     this.store.setMemberLastVisit(memberId, this.now());
     this.memberPlace.set(memberId, placeId);
-    if (!this.store.getPosition(memberId)) {
-      this.store.setPosition(memberId, { ...map.spawn });
-    }
+    const origin = this.store.getPosition(memberId) ?? map.spawn;
+    const free = this.findAvailableSpawn(map, placeId, memberId, origin);
+    if (!free) return fail("No open tile here. Try reconnecting in a moment.");
+    this.store.setPosition(memberId, free);
     this.connected.add(memberId);
     return ok({
       memberId,
@@ -1291,6 +1244,7 @@ export class World {
   }
 
   claimLot(memberId: string, lotId: string, now = this.now()): ServerResult {
+    if (this.inTransit(memberId, now)) return fail("Finish walking to the lot first.");
     if (this.currentPlaceId(memberId) !== "town-square") {
       return fail("That is not available here.");
     }
@@ -1425,6 +1379,16 @@ export class World {
 
   nextAlarmAt(now = this.now()): number | null {
     const deadlines: number[] = [];
+    for (const [id, route] of this.activePaths) {
+      if (getExit(this.currentMap(id), route.waypoints[route.waypoints.length - 1])) {
+        deadlines.push(route.startedAt + totalWalkDurationMs(route.stepDurationsMs));
+      }
+    }
+    for (const state of this.npcs.values()) {
+      if (state.pausedAt !== null || !this.isPlaceActive(state.placeId)) continue;
+      const job = NPC_JOBS.find(job => job.id === state.jobId)!;
+      deadlines.push(state.stepStartedAt + stepDurationMs(job.steps[state.loopIndex], state.position));
+    }
     for (const house of this.store.listHouses()) {
       if (house.state === "building" && house.stage < BUILD_STAGES.length && house.stageStartedAt !== null) {
         deadlines.push(house.stageStartedAt + this.buildStageMs);
@@ -1466,8 +1430,11 @@ export class World {
         changed = true;
       }
     }
-    this.tickNpcs(now);
-    return changed;
+    for (const [id, route] of this.activePaths) {
+      if (this.inTransit(id, now)) continue;
+      if (this.finishExit(id, route.waypoints[route.waypoints.length - 1])?.ok) changed = true;
+    }
+    return this.tickNpcs(now) || changed;
   }
 
   private snapshotHouse(house: HouseRecord, now: number): Record<string, unknown> {
@@ -1510,7 +1477,6 @@ export class World {
 
   private snapshotNpcs(placeId: string, now: number): Array<Record<string, unknown>> {
     if (!this.isPlaceActive(placeId)) return [];
-    this.tickNpcs(now);
     const result: Array<Record<string, unknown>> = [];
     for (const state of this.npcs.values()) {
       if (state.placeId !== placeId) continue;
@@ -1563,6 +1529,7 @@ export class World {
     orbitPairs: Array<[string, string]>;
     lots: Array<Record<string, unknown>>;
     npcs: Array<Record<string, unknown>>;
+    bag?: string[];
     serverNow: number;
   } {
     const targetPlace = placeId ?? this.defaultPlaceId;
@@ -1574,7 +1541,7 @@ export class World {
       revision: targetMap.revision,
       members: this.store
         .listMembers()
-        .filter((member) => this.currentPlaceId(member.id) === targetPlace)
+        .filter((member) => this.connected.has(member.id) && this.currentPlaceId(member.id) === targetPlace)
         .map((member) => {
           const activePath = this.activePaths.get(member.id);
           let path: Point[] | undefined;
@@ -1583,7 +1550,7 @@ export class World {
           let stepMs: number | undefined;
           let stepDurationsMs: number[] | undefined;
           if (activePath) {
-            const elapsed = this.now() - activePath.startedAt;
+            const elapsed = now - activePath.startedAt;
             const completed = completedWalkSteps(activePath.stepDurationsMs, elapsed);
             if (completed >= activePath.waypoints.length) {
               this.activePaths.delete(member.id);
@@ -1617,6 +1584,7 @@ export class World {
           ? []
           : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
       lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
+      bag: forMemberId ? [...(this.purchases.get(forMemberId) ?? [])] : undefined,
       npcs: this.snapshotNpcs(targetPlace, now),
       serverNow: now
     };

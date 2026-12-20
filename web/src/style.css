@@ -39,8 +39,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
-  background: #60904f;
+  image-rendering: auto;
+  background: #225653;
   touch-action: none;
 }
 
@@ -344,4 +344,52 @@ ul {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+#loading, #notice, #buy {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  border-radius: 1.4rem;
+  padding: .8rem 1.3rem;
+  color: #194b42;
+  background: #ffedbc;
+  box-shadow: 0 4px 14px #49331b40;
+  font-size: .92rem;
+  font-weight: 650;
+  text-align: center;
+}
+#loading { top: 45%; }
+#notice { bottom: 8rem; pointer-events: none; }
+#buy { bottom: 4.5rem; background: #ffcf6a; }
+.hud-button, .location-badge, .move-hint {
+  background: #163f3bf2;
+  border-color: #ffe4a775;
+}
+.hud-button { font-size: .86rem; border-radius: 1.45rem; }
+#guide, #exitCafe {
+  left: 6rem;
+  top: max(.75rem, env(safe-area-inset-top));
+  width: 7.3rem;
+  background: #fff1ca;
+  color: #20423b;
+}
+.location-badge {
+  border-radius: 2rem;
+  min-width: 13rem;
+  gap: .1rem;
+}
+.location-name { font: bold 1.17rem Georgia,serif; text-transform:none; letter-spacing:.015em; color:#ffe7a8; }
+.location-caption { text-transform:uppercase; font-size:.56rem; letter-spacing:.23em; }
+.move-hint { white-space:nowrap; }
+@media (max-width: 720px) {
+  .location-badge { top: 4.2rem; min-width: 10rem; padding:.36rem .9rem; }
+  .location-name { font-size: .98rem; }
+  .hud-button { padding:.45rem .66rem; font-size: .75rem; }
+  #guide, #exitCafe { left: 4.9rem; width: 6.2rem; }
+  #buy, #notice { width: max-content; max-width: 80vw; font-size: .8rem; }
+  #buy { bottom: 9rem; }
+  #notice { bottom: 12.6rem; }
+  .move-hint { display:none; }
 }

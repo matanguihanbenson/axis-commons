@@ -35,6 +35,7 @@ const ALLOWED_INTENTIONS = new Set([
   "cancelPlan",
   "stop",
   "wave",
+  "buy",
   "claimSeat",
   "claimLot",
   "chooseBlueprint",
@@ -79,6 +80,8 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
     case "declinePlan":
     case "cancelPlan":
       return typeof intention.memberId === "string";
+    case "buy":
+      return typeof intention.stallId === "string";
     case "move":
       if (!isDirection(intention.direction)) {
         return false;
@@ -130,7 +133,7 @@ function broadcastPresence(): void {
   }
 }
 
-function scheduleBuildAlarm(): void {
+function scheduleWorldAlarm(): void {
   if (alarmTimer !== null) {
     clearTimeout(alarmTimer);
     alarmTimer = null;
@@ -145,7 +148,7 @@ function scheduleBuildAlarm(): void {
     if (world.runAlarm(Date.now())) {
       broadcastPresence();
     }
-    scheduleBuildAlarm();
+    scheduleWorldAlarm();
   }, delay);
 }
 
@@ -219,7 +222,7 @@ wss.on("connection", (socket) => {
         }
       }
       broadcastPresence();
-      scheduleBuildAlarm();
+      scheduleWorldAlarm();
     }
   });
 
@@ -228,11 +231,11 @@ wss.on("connection", (socket) => {
     if (state?.memberId) {
       world.disconnect(state.memberId);
       broadcastPresence();
-      scheduleBuildAlarm();
+      scheduleWorldAlarm();
     }
     clients.delete(socket);
   });
 });
 
-scheduleBuildAlarm();
+scheduleWorldAlarm();
 console.log(`Axis Commons local server listening on ws://${host}:${port}`);

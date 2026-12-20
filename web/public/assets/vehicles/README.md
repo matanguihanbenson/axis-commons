@@ -1,5 +1,7 @@
 # Axis Commons Vehicles
 
+These earlier asset experiments remain available for reference. The live renderer uses [the new city sheets](../city/README.md).
+
 ## Ambulance
 - `ambulance/ambulance-movement.png`: transparent 8 directions x 4 frames, 256 x 160 px cells
 - `ambulance/ambulance-movement.json`: Phaser/PixiJS atlas
@@ -16,12 +18,9 @@
 
 ## Bus
 - `bus/commons-bus.svg`: original local vector bus art, sized for the town's measured street scale.
-- The bus follows the north avenue, stops at two passenger points, pulls into a marked terminal bay, waits, then returns to its route.
 
 Individual frames, GIF previews, and `vehicle-behavior.json` state/event timings are included.
 
-## In-game use
-- Traffic follows smooth sampled routes with lane-specific direction and orientation. Vehicles accelerate and brake gradually, follow cars in their lane, and leave the map before respawning after a delay.
-- Taxis pull to the curb and play the passenger pickup or drop-off sequence. Ambulances travel at emergency pace and yield when a pedestrian is close to a marked crossing. Buses serve two stops and park in the north-side terminal.
-- Traffic remains decorative and client-side. It does not change authoritative player movement or collision. Reduced-motion mode freezes each vehicle where it is.
-- `docs/city-visual-spec.md` records the road layout, vehicle states and terminal.
+## Current behavior
+
+See [the city design](../../../../docs/city-visual-spec.md) for lane motion, off-road parking and independent service actors.

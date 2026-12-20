@@ -3,16 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Axis Commons local proof</title>
+    <title>Axis Commons · Liwasan</title>
   </head>
   <body>
     <div id="app">
       <canvas id="world" tabindex="0" aria-label="Axis Commons town. Focus this world to move with the arrow keys or WASD. Hold a direction to keep walking. Press Space to stop. Click or tap a walkable tile to walk there." aria-describedby="movementHelp"></canvas>
+      <div id="loading" role="status">Opening Liwasan Park…</div>
       <div id="locationBadge" class="location-badge" aria-live="polite">
-        <span id="locationName" class="location-name">Town Square</span>
-        <span class="location-caption">Hold arrows or WASD to walk</span>
+        <span id="locationName" class="location-name">Liwasan Park</span>
+        <span class="location-caption">Axis Commons</span>
       </div>
-      <div id="movementHelp" class="move-hint">Focus the world, then hold arrows or WASD. Space stops. Click or tap a tile to walk there.</div>
+      <div id="movementHelp" class="move-hint">Click to walk · Arrows or WASD to steer · Space to stop</div>
+      <div id="notice" role="status" hidden></div>
+      <button id="buy" class="hud-button" hidden></button>
+      <button id="exitCafe" class="hud-button" hidden>Exit café</button>
+      <select class="hud-button" id="guide" aria-label="Walk to a landmark">
+        <option value="">Walk to…</option>
+      </select>
       <button id="menuButton" class="hud-button hud-menu" type="button" aria-label="Open controls" aria-expanded="false" aria-controls="panel">Menu</button>
       <button id="fullscreenButton" class="hud-button hud-fullscreen" type="button" aria-label="Toggle full screen">Full screen</button>
       <div id="joystick" class="joystick" aria-hidden="true">
@@ -25,6 +32,11 @@
         <h1>Axis Commons</h1>
         <p id="status">Connecting...</p>
         <p id="identity"></p>
+        <section>
+          <h2>Market bag</h2>
+          <p id="inventory"></p>
+          <p>Pick a stall under Walk to, then press E or Buy. Each item uses one free ticket. Your bag resets on a new visit.</p>
+        </section>
         <p id="reconnect" hidden>Reconnecting...</p>
 
         <section>

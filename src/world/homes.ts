@@ -31,17 +31,17 @@ export const LOT_SPECS: LotSpec[] = [
   {
     id: "lot-ne",
     name: "Northeast lot",
-    tiles: [{ x: 44, y: 1 }, { x: 45, y: 1 }, { x: 44, y: 2 }, { x: 45, y: 2 }]
+    tiles: [{ x: 69, y: 1 }, { x: 70, y: 1 }, { x: 69, y: 2 }, { x: 70, y: 2 }]
   },
   {
     id: "lot-sw",
     name: "Southwest lot",
-    tiles: [{ x: 1, y: 44 }, { x: 2, y: 44 }, { x: 1, y: 45 }, { x: 2, y: 45 }]
+    tiles: [{ x: 1, y: 69 }, { x: 2, y: 69 }, { x: 1, y: 70 }, { x: 2, y: 70 }]
   },
   {
     id: "lot-se",
     name: "Southeast lot",
-    tiles: [{ x: 44, y: 44 }, { x: 45, y: 44 }, { x: 44, y: 45 }, { x: 45, y: 45 }]
+    tiles: [{ x: 69, y: 69 }, { x: 70, y: 69 }, { x: 69, y: 70 }, { x: 70, y: 70 }]
   }
 ];
 
