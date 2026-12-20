@@ -44,9 +44,9 @@ body {
   touch-action: none;
 }
 
+#world:focus,
 #world:focus-visible {
-  outline: 3px solid #edcf79;
-  outline-offset: -5px;
+  outline: none;
 }
 
 .hud-button,
