@@ -797,6 +797,7 @@ function updateActorPositions(): void {
     actor.root.zIndex = currentScene.projection === "isometric"
       ? depthKey(position, 5)
       : actor.root.y;
+    depthLayer.sortChildren();
     const animation = baseAnimation(actor.member, Date.now(), actor.facing);
     actor.facing = animation.direction;
     lastBaseFacing.set(actor.member.id, animation.direction);
@@ -873,6 +874,7 @@ function updateTraffic(now: number): void {
       car.sprite.texture = texture;
     }
   }
+  depthLayer.sortChildren();
 }
 
 function updateLocationLabel(): void {
