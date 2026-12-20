@@ -68,7 +68,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
     const base = 7 + floor * storeyHeight;
     const windowTop = base + 42;
     const windowWidth = Math.min(0.105, 0.42 / spec.width);
-    const windowsPerFace = Math.max(1, Math.floor(spec.width / 1.5));
+    const windowsPerFace = floor === 0 ? 2 : 3;
     for (let index = 0; index < windowsPerFace; index += 1) {
       const center = (index + 0.5) / windowsPerFace;
       const half = windowWidth / 2;
@@ -86,6 +86,12 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
       window.stroke({ color: 0xf2e2c2, width: 2, pixelLine: true });
       walls.addChild(window);
     }
+    const corniceA = lerp(d, c, 0.03, base + 72);
+    const corniceB = lerp(d, c, 0.97, base + 72);
+    walls.moveTo(corniceA.x, corniceA.y);
+    walls.lineTo(corniceB.x, corniceB.y);
+    walls.stroke({ color: 0xf0d9b0, width: 3, pixelLine: true });
+
     for (let index = 0; index < Math.max(1, Math.floor(spec.depth)); index += 1) {
       const center = (index + 0.5) / Math.max(1, Math.floor(spec.depth));
       const half = Math.min(0.16, 0.3 / spec.depth);
@@ -137,6 +143,21 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
     { x: doorA.x, y: doorA.y - 56 }
   ], 0x314543, 0xf0cd91);
 
+  const doorFrame = new PIXI.Graphics();
+  doorFrame.moveTo(doorA.x - 3, doorA.y + 2);
+  doorFrame.lineTo(doorA.x - 3, doorA.y - 60);
+  doorFrame.lineTo(doorB.x + 3, doorB.y - 60);
+  doorFrame.lineTo(doorB.x + 3, doorB.y + 2);
+  doorFrame.stroke({ color: 0xf0cd91, width: 3, pixelLine: true });
+
+  const doorStep = new PIXI.Graphics();
+  quad(doorStep, [
+    { x: doorA.x - 6, y: doorA.y + 2 },
+    { x: doorB.x + 6, y: doorB.y + 2 },
+    { x: doorB.x + 6, y: doorB.y + 9 },
+    { x: doorA.x - 6, y: doorA.y + 9 }
+  ], 0xb89a72, 0x392c2b);
+
   const roofTrim = new PIXI.Graphics();
   roofTrim.moveTo(at.x, at.y);
   roofTrim.lineTo(bt.x, bt.y);
@@ -148,9 +169,11 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   walls.zIndex = 0;
   storefront.zIndex = 2;
   door.zIndex = 3;
+  doorFrame.zIndex = 3;
+  doorStep.zIndex = 2;
   roofTrim.zIndex = 4;
   title.zIndex = 5;
-  root.addChild(walls, storefront, door, roofTrim, title);
+  root.addChild(walls, storefront, door, doorFrame, doorStep, roofTrim, title);
   const ground = projectTile({ x: spec.x, y: spec.y }, mapHeight);
   root.position.set(ground.x + ISO_HALF_WIDTH, ground.y);
   root.zIndex = depthKey({ x: spec.x + spec.width - 1, y: spec.y + spec.depth - 1 }, 1);
