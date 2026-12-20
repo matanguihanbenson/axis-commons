@@ -42,6 +42,17 @@ export interface LotRecord {
   claimedAt: number | null;
 }
 
+export interface NpcStoreRecord {
+  id: string;
+  jobId: string;
+  placeId: string;
+  loopIndex: number;
+  stepStartedAt: number;
+  positionX: number;
+  positionY: number;
+  pausedAt: number | null;
+}
+
 export interface HouseRecord {
   id: string;
   lotId: string;
@@ -113,6 +124,9 @@ export interface WorldStore {
   listHouses(): HouseRecord[];
   saveHouse(house: HouseRecord): void;
   deleteHouse(houseId: string): void;
+  getNpc(id: string): NpcStoreRecord | undefined;
+  listNpcs(): NpcStoreRecord[];
+  saveNpc(npc: NpcStoreRecord): void;
   clearLotsAndHouses(): void;
   getMemberLastVisit(memberId: string): number | undefined;
   setMemberLastVisit(memberId: string, at: number): void;
@@ -136,6 +150,7 @@ export class InMemoryStore implements WorldStore {
   private lastSeq = new Map<string, number>();
   private lots = new Map<string, LotRecord>();
   private houses = new Map<string, HouseRecord>();
+  private npcs = new Map<string, NpcStoreRecord>();
   private memberVisits = new Map<string, number>();
 
   constructor(members: MemberRecord[], seats: SeatRecord[]) {
@@ -332,6 +347,19 @@ export class InMemoryStore implements WorldStore {
 
   deleteHouse(houseId: string): void {
     this.houses.delete(houseId);
+  }
+
+  getNpc(id: string): NpcStoreRecord | undefined {
+    const npc = this.npcs.get(id);
+    return npc ? { ...npc } : undefined;
+  }
+
+  listNpcs(): NpcStoreRecord[] {
+    return [...this.npcs.values()].map((npc) => ({ ...npc }));
+  }
+
+  saveNpc(npc: NpcStoreRecord): void {
+    this.npcs.set(npc.id, { ...npc });
   }
 
   clearLotsAndHouses(): void {

@@ -8,6 +8,12 @@ Traffic: taxis and ambulances use the imported directional movement spritesheets
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
 
+Town NPCs: the town is staffed by NPCs who follow short repeating loops. In the cafe, the barista pulls coffee with a puff of steam, the waiter carries a cup from the counter to a table and sets it down, and the cashier stands at the till. In the town square, the taxi driver drives the taxi route, construction workers swing hammers at build sites, and the architect and engineer walk up to a claimed lot and look at a plan. NPCs only move where a player is present and pause when a place is empty, so the pilot stays cheap. Everyone in the place sees the same NPC at the same tile and step; a late joiner gets the current NPC state at once.
+1. Walk up to the cafe to see the barista, waiter and cashier at work.
+2. Walk around the town square to see the taxi driver, construction workers, architect and engineer.
+3. NPCs never walk through walls, tables or counters, and only the taxi driver stands on the road, inside the car.
+4. NPCs use the same tiles and step timing as players.
+
 Homes: build a house on an empty corner lot in the town square.
 1. Stand next to an empty corner lot and open Menu.
 2. Pick the lot in the Lot list and press Claim lot. Each player can claim one lot. The first valid claim wins; a second claim on the same lot is refused with "That lot is no longer available."

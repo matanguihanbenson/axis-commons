@@ -18,6 +18,12 @@ import {
   isNextToLot,
   stageRemainingMs
 } from "./homes.js";
+import {
+  NPC_JOBS,
+  stepDurationMs,
+  isNpcStepWalkable,
+  type NpcState
+} from "./npcs.js";
 
 const SEAT_HOLD_MS = 30_000;
 const FIRST_ROUND_STAMP = "first-round";
@@ -118,6 +124,7 @@ export class World {
   private readonly maps: Map<string, TileMap>;
   private readonly defaultPlaceId: string;
   private readonly memberPlace = new Map<string, string>();
+  private readonly npcs = new Map<string, NpcState>();
 
   constructor(
     private readonly store: WorldStore,
@@ -132,6 +139,111 @@ export class World {
       this.maps = new Map([[mapsOrMap.id, mapsOrMap]]);
     }
     this.defaultPlaceId = this.maps.keys().next().value as string;
+    this.initNpcs();
+  }
+
+  private initNpcs(): void {
+    const stored = this.store.listNpcs();
+    const storedById = new Map(stored.map((n) => [n.id, n]));
+    for (const job of NPC_JOBS) {
+      const s = storedById.get(job.id);
+      if (s) {
+        this.npcs.set(job.id, {
+          id: s.id,
+          jobId: s.jobId,
+          placeId: s.placeId,
+          loopIndex: s.loopIndex,
+          stepStartedAt: s.stepStartedAt,
+          position: { x: s.positionX, y: s.positionY },
+          pausedAt: s.pausedAt
+        });
+      } else {
+        const firstWalk = job.steps.find((st) => st.kind === "walk" && st.tile);
+        const pos = firstWalk?.tile ? { ...firstWalk.tile } : { x: 0, y: 0 };
+        const state: NpcState = {
+          id: job.id,
+          jobId: job.id,
+          placeId: job.placeId,
+          loopIndex: 0,
+          stepStartedAt: this.now(),
+          position: pos,
+          pausedAt: null
+        };
+        this.npcs.set(job.id, state);
+        this.persistNpc(state);
+      }
+    }
+  }
+
+  private persistNpc(state: NpcState): void {
+    this.store.saveNpc({
+      id: state.id,
+      jobId: state.jobId,
+      placeId: state.placeId,
+      loopIndex: state.loopIndex,
+      stepStartedAt: state.stepStartedAt,
+      positionX: state.position.x,
+      positionY: state.position.y,
+      pausedAt: state.pausedAt
+    });
+  }
+
+  private isPlaceActive(placeId: string): boolean {
+    return this.store.listMembers().some((m) => {
+      if (!this.connected.has(m.id)) return false;
+      return this.currentPlaceId(m.id) === placeId;
+    });
+  }
+
+  private tickNpcs(now: number): boolean {
+    let changed = false;
+    for (const state of this.npcs.values()) {
+      const job = NPC_JOBS.find((j) => j.id === state.jobId);
+      if (!job) continue;
+      const active = this.isPlaceActive(state.placeId);
+      if (!active) {
+        if (state.pausedAt === null) {
+          state.pausedAt = now;
+          this.persistNpc(state);
+        }
+        continue;
+      }
+      if (state.pausedAt !== null) {
+        state.stepStartedAt += now - state.pausedAt;
+        state.pausedAt = null;
+        this.persistNpc(state);
+      }
+      const steps = job.steps;
+      if (steps.length === 0) continue;
+      // advance while step complete
+      let guard = 0;
+      while (guard < steps.length + 1) {
+        guard += 1;
+        const step = steps[state.loopIndex % steps.length];
+        const map = this.maps.get(state.placeId);
+        // skip blocked walk targets
+        if (step.kind === "walk" && step.tile && map && !isNpcStepWalkable(step, map)) {
+          state.loopIndex = (state.loopIndex + 1) % steps.length;
+          state.stepStartedAt = now;
+          changed = true;
+          this.persistNpc(state);
+          continue;
+        }
+        const from = state.position;
+        const dur = stepDurationMs(step, from);
+        if (now < state.stepStartedAt + dur) break;
+        // complete step: update position if walk
+        if (step.kind === "walk" && step.tile) {
+          state.position = { ...step.tile };
+        }
+        state.loopIndex = (state.loopIndex + 1) % steps.length;
+        state.stepStartedAt = state.stepStartedAt + dur;
+        if (state.stepStartedAt > now) state.stepStartedAt = now;
+        changed = true;
+        this.persistNpc(state);
+      }
+    }
+    return changed;
   }
 
   private get map(): TileMap {
@@ -1346,6 +1458,7 @@ export class World {
         changed = true;
       }
     }
+    this.tickNpcs(now);
     return changed;
   }
 
@@ -1387,6 +1500,33 @@ export class World {
     });
   }
 
+  private snapshotNpcs(placeId: string, now: number): Array<Record<string, unknown>> {
+    if (!this.isPlaceActive(placeId)) return [];
+    this.tickNpcs(now);
+    const result: Array<Record<string, unknown>> = [];
+    for (const state of this.npcs.values()) {
+      if (state.placeId !== placeId) continue;
+      const job = NPC_JOBS.find((j) => j.id === state.jobId);
+      if (!job) continue;
+      const step = job.steps[state.loopIndex % job.steps.length];
+      result.push({
+        id: state.id,
+        jobId: state.jobId,
+        role: job.role,
+        sprite: job.sprite,
+        placeId: state.placeId,
+        position: { ...state.position },
+        loopIndex: state.loopIndex,
+        stepIndex: state.loopIndex,
+        step,
+        action: step?.action ?? null,
+        stepStartedAt: state.stepStartedAt,
+        paused: state.pausedAt !== null
+      });
+    }
+    return result;
+  }
+
   isConnected(memberId: string): boolean {
     return this.connected.has(memberId);
   }
@@ -1414,6 +1554,7 @@ export class World {
     }>;
     orbitPairs: Array<[string, string]>;
     lots: Array<Record<string, unknown>>;
+    npcs: Array<Record<string, unknown>>;
     serverNow: number;
   } {
     const targetPlace = placeId ?? this.defaultPlaceId;
@@ -1468,6 +1609,7 @@ export class World {
           ? []
           : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
       lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
+      npcs: this.snapshotNpcs(targetPlace, now),
       serverNow: now
     };
   }
