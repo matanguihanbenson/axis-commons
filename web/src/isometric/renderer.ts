@@ -198,6 +198,7 @@ function drawLots(
       };
       const house = isoHouse(view, houseSpec, scene.height);
       root.addChild(house);
+      (window as any).buildingContainers.push(house);
       if (view.house.state === "building") {
         const remaining = view.house.stageEndsAt === null
           ? view.house.remainingMs
@@ -228,6 +229,7 @@ export function renderIsometricScene(
   sceneLayer.removeChildren();
   sceneLayer.sortableChildren = true;
   (window as any).buildingRects = [];
+  (window as any).buildingContainers = [];
   for (let y = 0; y < scene.height; y += 1) {
     for (let x = 0; x < scene.width; x += 1) {
       const kind = scene.tiles[y]?.[x] ?? "grass";
@@ -266,6 +268,7 @@ export function renderIsometricScene(
     if ((buildingSprite as any).buildingRect) {
       (window as any).buildingRects.push((buildingSprite as any).buildingRect);
     }
+    (window as any).buildingContainers.push(buildingSprite);
   }
   const lotSprites = drawLots(scene, textures, lots);
   for (const lotSprite of lotSprites) {
