@@ -935,3 +935,63 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/isometric/renderer.ts`
+
+### D-077
+- Date: 20 December 2026
+- Area: Fountain rendering
+- Context: The fountain read as a flat slab with a dark frame instead of a real fountain.
+- Decision: Draw the fountain as concentric basin ellipses, a rim, a water surface, and a small centre piece in isometric screen space.
+- Alternatives considered: Replace the graphic with a sprite; keep the old ellipse stack.
+- Why: Vector ellipses already follow the isometric projection and avoid sprite alignment issues.
+- Evidence: Desktop and phone screenshots at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/decorations.ts`
+
+### D-078
+- Date: 20 December 2026
+- Area: Building facades
+- Context: Tall buildings repeated the same window row and ended in a plain door with no roof edge.
+- Decision: Vary window counts by floor, add a cornice on each floor, and add a door frame and step.
+- Alternatives considered: Redesign all building art; keep one window count.
+- Why: Small geometry changes keep the existing isometric projection and improve depth cues.
+- Evidence: Desktop and phone screenshots at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/buildings.ts`
+
+### D-079
+- Date: 20 December 2026
+- Area: Camera framing
+- Context: The first frame centred on the player, so buildings at the top and bottom of the start view were cut off.
+- Decision: Start the camera on the centre of the town square map, then follow the player after the first frame.
+- Alternatives considered: Move the spawn tile; zoom out further.
+- Why: The map centre gives equal margins on all sides at both desktop and phone sizes.
+- Evidence: Desktop and phone screenshots at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`
+
+### D-080
+- Date: 20 December 2026
+- Area: Depth sorting
+- Context: Actors and vehicles kept their render order even after their positions changed, so a character could draw over a lamp.
+- Decision: Call `depthLayer.sortChildren()` after every actor and vehicle position update.
+- Alternatives considered: Sort only when a key changes; assign fixed z bands.
+- Why: PIXI sorts by the updated `zIndex` values only when asked.
+- Evidence: `npm run check:browser` and local playtest.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`
+
+### D-081
+- Date: 20 December 2026
+- Area: Props and sprites
+- Context: Trees, benches, the bus stop, and other props needed the same white-edge and alignment review as the fountain and buildings.
+- Decision: Keep props as vector graphics on their own tiles, with defringed sprite assets, and re-check their tiles against roads and sidewalks.
+- Alternatives considered: Move props to a separate layer; regenerate all sprite art.
+- Why: The current vector props already follow the projection and avoid sprite fringes.
+- Evidence: Desktop and phone screenshots at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/decorations.ts`
