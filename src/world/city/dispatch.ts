@@ -1,7 +1,8 @@
 import type { TrafficVehicle } from "./traffic.js";
-import { profiles, type VehicleKind } from "./trafficRoutes.js";
+import { clearCrossing, profiles, type VehicleKind } from "./trafficRoutes.js";
 import { purpose, type ActorPose, type CallView, type Stage } from "./frame.js";
 import { curbOf, type Line } from "./transit.js";
+import { BOULEVARDS } from "../townSquareLayout.js";
 import { TRAFFIC_ROADS } from "./cityLayout.js";
 
 export interface Job {
@@ -46,13 +47,19 @@ export function view(job:Job):CallView {
 }
 
 function assign(call:Job, fleet:TrafficVehicle[]) {
-  const distance = (v:TrafficVehicle) => (call.at-v.x)*call.side;
+  const road=TRAFFIC_ROADS.find(r=>r.id===call.road)!;
+  const stop=call.line ? call.at : [0,-1,1,-2,2,-3,3].map(dx=>call.at+dx).find(x=>
+    x>=3 && BOULEVARDS.every(s=>Math.abs(x-s)>=4) && clearCrossing(road,x,call.kind));
+  if (stop===undefined) return;
+  const distance = (v:TrafficVehicle) => (stop-v.x)*call.side;
   const car = fleet.filter(v=>v.kind===call.kind && v.direction===call.side && v.road.id===call.road &&
-    !v.request && v.served && Math.abs(v.x-v.stop)>7 && distance(v)>v.speed*v.speed/(3*profiles[v.kind].acceleration)+1)
+    v.state!=="depot" && !v.request && (v.stop===stop && !v.served ||
+      v.served && Math.abs(v.x-v.stop)>7 && distance(v)>v.speed*v.speed/(3*profiles[v.kind].acceleration)+1))
     .sort((a,b)=>distance(a)-distance(b))[0];
   if (!car) return;
   car.request=call.id;
-  car.stop=call.at;
+  if (car.state==="service") car.serviceTime=0;
+  car.stop=stop;
   car.served=false;
   call.car=car;
   call.stage="responding";
@@ -133,7 +140,7 @@ export function streetActors(call:Job): ActorPose[] {
   const x=at;
   const active = stage==="helping" && !!car;
   const t = active ? clamp(car.serviceTime/profiles[kind].dwell) : 0;
-  const door = at + side*(kind==="ambulance"?-1.3:kind==="bus"?1.15:0);
+  const door = (active?car.x:at) + side*(kind==="ambulance"?-1.3:kind==="bus"?1.15:0);
   const edge = car ? car.y+side*.39 : curb;
   const boarding = kind==="police" ? 0 : clamp((t-(kind==="ambulance" ? .58 : .28))/.38);
   const citizen:ActorPose = {

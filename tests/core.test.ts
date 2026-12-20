@@ -29,6 +29,7 @@ import { availableStall, landmarks, stallAt } from "../web/src/isometric/visits.
 import { facingRow, outfitFor } from "../web/src/isometric/wardrobe.js";
 import { NPC_JOBS } from "../src/world/npcs.js";
 import { createTraffic, stepTraffic } from "../src/world/city/traffic.js";
+import { clearCrossing } from "../src/world/city/trafficRoutes.js";
 import { directionFromKeyboard, directionFromScreenVector } from "../web/src/isometric/keyboard.js";
 import { CITY_ROADS, TRAFFIC_ROADS } from "../src/world/city/cityLayout.js";
 import { inverseProjectPoint, pickTile, projectTile, projectWorldPoint } from "../web/src/isometric/projection.js";
@@ -219,21 +220,23 @@ test("isometric projection places 2:1 tiles and picks their centers", () => {
   assert.deepEqual(pickTile(projectWorldPoint(tile, 18), 18), tile);
 });
 
-test("six two-way streets maintain spacing, direction, varied pace and offscreen recycling", () => {
+test("two-way streets maintain spacing and vehicles return through a depot", () => {
   const fleet = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
-  assert.equal(TRAFFIC_ROADS.length, 6);
-  assert.equal(TOWN_SQUARE_HEIGHT, 72);
+  assert.equal(TRAFFIC_ROADS.length, TOWN_SQUARE_ROADS.length);
+  assert.equal(TOWN_SQUARE_HEIGHT, 288);
   assert.ok(new Set(fleet.map(v => v.cruise)).size > 15);
-  let wraps = 0;
+  let turns = 0;
   for (let t = 0; t < 120000; t += 80) {
-    const before = fleet.map(v => v.x);
+    const before = fleet.map(v => ({x:v.x,d:v.direction,state:v.state}));
     stepTraffic(fleet, [], t);
     for (const [i,v] of fleet.entries()) {
-      const dx = v.direction * (v.x - before[i]);
-      if (dx < 0) {
-        assert.ok(before[i] < -24 || before[i] > TOWN_SQUARE_WIDTH + 24);
-        wraps++;
-      } else assert.ok(dx <= .46);
+      const dx = v.direction * (v.x - before[i].x);
+      assert.ok(v.x>=0 && v.x<TOWN_SQUARE_WIDTH);
+      if (before[i].d!==v.direction) {
+        assert.equal(before[i].state,"depot");
+        turns++;
+      }
+      assert.ok(dx>=0 && dx<=.46);
       assert.ok(v.direction * (v.y - v.road.centerY) >= .74);
       for (const other of fleet) {
         if (other === v || other.road !== v.road || other.direction !== v.direction) continue;
@@ -241,7 +244,7 @@ test("six two-way streets maintain spacing, direction, varied pace and offscreen
       }
     }
   }
-  assert.ok(wraps > 0);
+  assert.ok(turns > 0);
 });
 
 test("vehicles brake for a crossing, queue and resume", () => {
@@ -825,10 +828,10 @@ test("walking through the cafe exit returns to the town square", () => {
   assert.equal(world.getPlace("ana"), "town-square");
 });
 
-test("lot tiles are fixed walkable corner plots", () => {
+test("original home lots stay walkable in the expanded city", () => {
   const map = createTownSquareMap();
-  assert.equal(map.width, 72);
-  assert.equal(map.height, 72);
+  assert.equal(map.width, TOWN_SQUARE_WIDTH);
+  assert.equal(map.height, TOWN_SQUARE_HEIGHT);
   assert.equal(LOT_SPECS.length, 4);
   for (const lot of LOT_SPECS) {
     assert.equal(lot.tiles.length, 4);
@@ -862,6 +865,7 @@ test("bus terminal occupies its own lot beside a walkable sidewalk entrance", ()
     }
   }
   assert.equal(isWalkable(map, { x: 22, y: 11 }), true);
+  assert.equal(isWalkable(map, { x: terminal.x+5, y: terminal.y-1 }), true);
 });
 
 test("town paths reach every district and outer home lot", () => {
@@ -1117,13 +1121,16 @@ test("first and second street axes, bridges and interactive city art agree with 
   assert.equal(new Set(MARKET.map(s=>s.id)).size,MARKET.length);
 });
 
-test("opposing phases clear each intersection before cross traffic enters",()=>{
-  const fleet=createTraffic(CITY_ROADS,72);
+test("signals and depot departures keep stopped vehicles off crossings and separate opposing phases",()=>{
+  const fleet=createTraffic(CITY_ROADS,TOWN_SQUARE_WIDTH);
   const along=fleet.filter(c=>!c.road.vertical);
   const across=fleet.filter(c=>c.road.vertical);
   const passed=new Set<string>();
-  for (let now=0;now<106000;now+=100) {
+  for (let now=0;now<150000;now+=100) {
     stepTraffic(fleet,[],now);
+    for(const v of fleet) {
+      if (v.state==="yield" && v.speed<.03) assert.ok(clearCrossing(v.road,v.x,v.kind),v.id+" at "+v.x);
+    }
     for (const v of across) {
       if (v.x>32 && v.x<40) passed.add(v.road.id+v.direction);
       for (const u of along) {
@@ -1132,7 +1139,7 @@ test("opposing phases clear each intersection before cross traffic enters",()=>{
       }
     }
   }
-  assert.equal(passed.size,4);
+  assert.equal(passed.size,BOULEVARDS.length*2);
 });
 
 test("market actions stay hidden while a route is pending or in motion",()=>{

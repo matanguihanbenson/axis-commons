@@ -1127,3 +1127,47 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/residents.ts, src/world/city/dispatch.ts and tests/transit.test.ts
+
+### D-094
+- Date: 20 December 2026
+- Area: Local development
+- Context: Multiple previews left players testing different builds.
+- Decision: Keep the local browser address at 127.0.0.1 port 5173 with strict port selection and the world at port 8080. Run Vite and supervise the compiled server from one command. Restart the server only after successful source compilation.
+- Why: Browser updates can use the same bookmark. Restarting the local server clears its in-memory state.
+- Evidence: Listener checks after closing the previous previews.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: scripts/dev.mjs and vite.config.ts
+
+### D-095
+- Date: 20 December 2026
+- Area: Rail access and fares
+- Context: The owner asked for an actual station, credit counter and fare gate.
+- Decision: Supersede direct outdoor train bookings in D-092. Give each station a walkable interior, counter, turnstiles and exit. Skycards start empty and accept free loads of five credits when below five. A gate trip costs one credit. Refund a cancelled wait. Carry boarded players to the destination hall. Use the same load and fare amounts for commuters.
+- Why: A shared hall and private server balance give both players a usable trip without external payments. The local server resets balances on restart.
+- Evidence: Fare, cancellation, boarding, arrival, reconnect and browser checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/station.ts, src/world/world.ts, web/src/isometric/concourse.ts and railway.ts
+
+### D-096
+- Date: 20 December 2026
+- Area: Region and rendering
+- Context: A larger connected town needs bounded rendering work around a moving camera.
+- Decision: Supersede the map size and version in D-088 and D-092. Keep the original neighborhood and home lots in the northwest of a v7 region measuring 288 by 288 tiles. Lay out fifteen additional named districts. Index scenery in eight-tile blocks and construct the view plus a margin ahead of movement. Dispose of distant block sprites.
+- Why: The collision grid stays complete for long paths while the renderer limits tile and scenery objects to nearby blocks.
+- Evidence: District connectivity, block coverage and viewport checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, web/src/isometric/streaming.ts and renderer.ts
+
+### D-097
+- Date: 20 December 2026
+- Area: Vehicle service and homes
+- Context: The old roads ran off the shore. Vehicles crossed map edges and residents lacked identifiable apartments.
+- Decision: Extend D-089, D-091 and D-093. Give each route land depots, turnarounds, wider lanes and crossing clearance. Add an operating taxi rank and bus bay. Keep vehicle IDs through depot stops and give each mobile resident a unit at a real apartment entrance.
+- Why: Residents and vehicles can make repeat trips from identifiable places. Players can find an apartment and see where road services go.
+- Evidence: Return, clearance, rank, trip and resident-home checks. A seven-minute traffic run observed all 340 vehicles entering a depot without a junction conflict. See agents/reports/skycard-region.md.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/traffic.ts, dispatch.ts, residents.ts and web/src/isometric/depots.ts

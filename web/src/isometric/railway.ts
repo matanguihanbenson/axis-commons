@@ -129,6 +129,11 @@ export function railway(layer:Container) {
     top(deck,x,0,z+2,.13,length,ink);
     top(deck,x,0,z+4,.07,length,0xecdfbd);
   }
+  for(const y of [.06,65.6]) {
+    const stop=project(0,y,z);
+    deck.rect(stop.x-34,stop.y-34,68,38).fill(ink);
+    for(let i=0;i<5;i++) deck.rect(stop.x-29+i*12,stop.y-27,10,20).fill(i%2?0xffedb5:0xd54b3e);
+  }
   const signs:{point:Point;station:typeof STATIONS[number];label:Text}[]=[];
   for (const station of STATIONS) {
     const y=station.y;
@@ -143,7 +148,30 @@ export function railway(layer:Container) {
     }
     piers.rect(lift.x-25,lift.y-60,50,60).fill(ink)
       .rect(lift.x-21,lift.y-55,19,51).fill(0xbfd5d7).rect(lift.x+2,lift.y-55,19,51).fill(0xbfd5d7);
-    top(piers,1.72,y-.36,2,.56,.72,0xf9bf57);
+    // The street entrance and the lift have the same footprint as the hall.
+    const front=project(.12,y+1.36,0);
+    const wall=(x:number,w:number,h:number,c:number,b=0)=>{
+      const a=front.x+64*x, v=front.y+32*x-b;
+      piers.poly([a,v,a+64*w,v+32*w,a+64*w,v+32*w-h,a,v-h]).fill(c);
+    };
+    wall(-1.5,2.93,130,ink);
+    wall(-1.45,2.8,116,0xeabb7a);
+    fascia(piers,1.55,y-1.32,127,2.68,127,ink);
+    fascia(piers,1.55,y-1.26,119,2.56,111,0xd69761);
+    for(let k=0;k<6;k++) {
+      wall(-1.38+.45*k,.37,78,ink,16);
+      wall(-1.34+.45*k,.29,68,0x81cdc3,21);
+      fascia(piers,1.55,y-1.2+.4*k,95,.31,83,ink);
+      fascia(piers,1.55,y-1.16+.4*k,89,.23,72,0x5497a1);
+    }
+    fascia(piers,1.55,y-.52,94,1,94,ink);
+    for(const offset of [-.45,.01]) fascia(piers,1.56,y+offset,86,.39,82,0xbde7ce);
+    top(piers,1.56,y-.56,4,.74,1.1,0xffc24d);
+    top(piers,1.56,y-.83,95,.56,1.66,0x216061);
+    fascia(piers,2.12,y-.83,95,1.66,12,0xeebe57);
+    top(piers,-1.52,y-1.54,129,3.2,3.08,ink);
+    top(piers,-1.43,y-1.48,132,3.01,2.94,0x338781);
+    for(let j=0;j<8;j++) top(piers,-1.4,y-1.4+j*.36,136,2.94,.12,0x7cc8b7);
     top(deck,-1.77,y-4.4,z+8,1.1,8.8,0xe7ca9c);
     top(deck,.68,y-4.4,z+8,1.18,8.8,0xf6ddb1);
     fascia(deck,1.86,y-4.4,z+8,8.8,40,ink);
@@ -189,7 +217,8 @@ export function railway(layer:Container) {
     pick(p:Point) {
       for (const {station,point} of signs) {
         const lift=project(1,station.y+.22,0);
-        if (Math.abs(p.x-point.x)<163 && Math.abs(p.y-point.y)<36 ||
+        if (Math.abs(p.x-lift.x)<148 && p.y>lift.y-156 && p.y<lift.y+38 ||
+          Math.abs(p.x-point.x)<163 && Math.abs(p.y-point.y)<36 ||
           Math.abs(p.x-lift.x)<36 && p.y<=lift.y && p.y>=lift.y-z) return {tile:station,sprite:"station"};
       }
       const dx=p.x-center.x;

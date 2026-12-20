@@ -9,6 +9,8 @@ import type { Visit } from "./visits.js";
 import { opaque } from "./atlas.js";
 import { TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 
+import { depotArt } from "./depots.js";
+import { blocksInView, BLOCK, blockKey } from "./streaming.js";
 const project = (p: Point) => projectWorldPoint(p, TOWN_SQUARE_HEIGHT);
 const waterColor = 0x3faac2;
 
@@ -26,7 +28,7 @@ function sea() {
     ctx.ellipse(x + 14, y + 3, 4 + i % 11, 1 + i % 2, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  const water = new TilingSprite({ texture: Texture.from(canvas), width: 20000, height: 16000 });
+  const water = new TilingSprite({ texture: Texture.from(canvas), width: TOWN_SQUARE_WIDTH*128+10000, height: TOWN_SQUARE_HEIGHT*64+10000 });
   water.position.set(-5000, -5000);
   return water;
 }
@@ -34,6 +36,7 @@ function sea() {
 function pavement(x: number, y: number) {
   const kind = townSquareTiles[y][x];
   if (["road", "roadMark", "crosswalk", "busTerminal"].includes(kind)) return "asphalt";
+  if (kind==="plaza" && (x>71 || y>71)) return "plaza";
   if (kind==="platform") return "cobblestone";
   if (kind==="boardwalk") return "brick-pavers";
   if (x>=24 && x<31 && y>=30 && y<=42) return x===27 || x===30 ? "brick-pavers":"sidewalk";
@@ -48,59 +51,70 @@ function pavement(x: number, y: number) {
   return "sidewalk";
 }
 
-function streetPaint() {
-  const g = new Graphics();
-  function strip(x: number, y: number, w: number, h: number, color: number) {
-    const points = [[x,y],[x+w,y],[x+w,y+h],[x,y+h]].flatMap(([x,y]) => {
-      const p = project({x,y});
-      return [p.x, p.y];
-    });
-    g.poly(points).fill(color);
-  }
-  // A timber promenade and stone coping follow the shore, including the corners.
-  for (let i=0;i<TOWN_SQUARE_WIDTH;i++) {
-    for (const y of [-1.25,TOWN_SQUARE_HEIGHT-.5]) {
-      strip(i-.5,y,1,.75,0xb88256);
-      for (let j=0;j<4;j++) strip(i-.5+j*.25,y,.021,.75,0x855535);
-      strip(i-.5,y+.28,1,.06,0xe6bd88);
-    }
-    if (TRAFFIC_ROADS.some(r => Math.abs(r.centerY-i)<2)) continue;
-    for (const x of [-1.25,TOWN_SQUARE_WIDTH-.5]) {
-      strip(x,i-.5,.75,1,0xb88256);
-      for (let j=0;j<4;j++) strip(x,i-.5+j*.25,.75,.021,0x855535);
-      strip(x+.3,i-.5,.06,1,0xe6bd88);
-    }
-  }
+function painter(g:Graphics) {
+  return (x:number,y:number,w:number,h:number,color:number)=>{
+    g.poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]].flatMap(([x,y])=>{
+      const p=project({x,y});
+      return [p.x,p.y];
+    })).fill(color);
+  };
+}
+
+function streetPaint(left:number,top:number) {
+  const g=new Graphics(), strip=painter(g);
+  const right=left+BLOCK,bottom=top+BLOCK;
   for (const road of TRAFFIC_ROADS) {
-    const y = road.centerY;
-    for (let i = -29; i < TOWN_SQUARE_WIDTH + 29; i++) {
-      if (i < 0 || i >= TOWN_SQUARE_WIDTH) strip(i - .51, y - 1.56, 1.02, 3.12, 0x363039);
+    const y=road.centerY;
+    if (y<top || y>=bottom) continue;
+    for (let i=left;i<right;i++) {
       if (BOULEVARDS.some(x=>Math.abs(x-i)<2)) continue;
+      strip(i-.5,y-1.78,1,3.56,0x41404c);
       if (road.crossings.includes(i)) {
-        for (let k = 0; k < 10; k++) strip(i - .44, y - 1.44 + .3 * k, .88, .16, 0xfffaea);
-        strip(i - .72, y - 1.4, .066, 1.35, 0xfffaea);
-        strip(i + .66, y + .05, .066, 1.35, 0xfffaea);
-      } else if (i % 2 === 0) strip(i - .45, y - .035, .9, .07, 0xfff8e8);
-      if (y !== 27 || i < 31 || i > 41) strip(i - .5, y - 1.52, 1, .065, 0xfff6d6);
-      strip(i - .5, y + 1.48, 1, .065, 0xfff6d6);
+        for (let k=0;k<10;k++) strip(i-.44,y-1.59+.33*k,.88,.16,0xfffaea);
+        strip(i-.86,y+.03,.075,1.52,0xfffaea);
+        strip(i+.79,y-1.55,.075,1.52,0xfffaea);
+      } else if (i%2===0) strip(i-.45,y-.035,.9,.07,0xfff8e8);
+      if (y!==27 || i<31 || i>41) strip(i-.5,y-1.76,1,.06,0xfff6d6);
+      strip(i-.5,y+1.7,1,.06,0xfff6d6);
     }
   }
   for (const x of BOULEVARDS) {
-    for (let y=-23;y<96;y++) {
+    if (x<left || x>=right) continue;
+    for (let y=top;y<bottom;y++) {
+      strip(x-1.78,y-.5,3.56,1,0x41404c);
       if (TRAFFIC_ROADS.some(r=>Math.abs(r.centerY-y)<2)) continue;
-      if (y<0 || y>=72) strip(x-1.54,y-.51,3.08,1.02,0x424857);
       if (SIDE_CROSSINGS.includes(y)) {
-        for (let k=0;k<10;k++) strip(x-1.44+.3*k,y-.44,.16,.88,0xfffaea);
+        for (let k=0;k<10;k++) strip(x-1.59+.33*k,y-.44,.16,.88,0xfffaea);
+        strip(x-1.55,y-.86,1.52,.075,0xfffaea);
+        strip(x+.03,y+.79,1.52,.075,0xfffaea);
       } else if (y%2===0) strip(x-.035,y-.45,.07,.9,0xfff8e8);
-      for (const offset of [-1.51,1.46]) strip(x+offset,y-.51,.06,1.02,0xfff6d6);
+      for (const offset of [-1.76,1.7]) strip(x+offset,y-.5,.06,1,0xfff6d6);
     }
   }
+  if (left===0 || top===0 || right===TOWN_SQUARE_WIDTH || bottom===TOWN_SQUARE_HEIGHT) {
+    for(let i=0;i<BLOCK;i++) {
+      for(const y of [top===0?-.95:undefined,bottom===TOWN_SQUARE_HEIGHT?bottom-.5:undefined]) {
+        if(y===undefined) continue;
+        strip(left+i-.5,y,1,.45,0xb88256); strip(left+i-.5,y+.14,1,.07,0xf3c895);
+      }
+      for(const x of [left===0?-.95:undefined,right===TOWN_SQUARE_WIDTH?right-.5:undefined]) {
+        if(x===undefined) continue;
+        strip(x,top+i-.5,.45,1,0xb88256); strip(x+.14,top+i-.5,.07,1,0xf3c895);
+      }
+    }
+  }
+  if (!(left<=55 && right>55 && top<=36 && bottom>36)) return g;
   for (let y=30;y<=42;y++) for (const x of [53.4,57.43]) {
     if (x>54 && y>=40 || y===36) continue;
     strip(x,y-.5,.12,1,0x7b5541);
     strip(x+.06,y-.5,.06,1,0xf6d49a);
   }
   for (let x=58;x<71;x++) if (x!==64) strip(x-.5,39.36,1,.18,0x926843);
+  return g;
+}
+
+function busBay() {
+  const g=new Graphics(), strip=painter(g);
   const b = TOWN_SQUARE_BUS_TERMINAL;
   strip(b.x - .5, b.y - .5, b.width, 1.37, 0xb9aea0);
   strip(b.x - .5, b.y + .87, b.width, .08, 0xffc35c);
@@ -126,73 +140,107 @@ function mosaic() {
 }
 
 export function createTown(ground: Container, depth: Container, textures: Map<string, Texture>) {
-  const chunks: Array<{ root: Container; center: Point }> = [];
-  const props: Sprite[] = [];
-  const fountains: Array<{ root: Container; art: Sprite; streams: Graphics[][] }> = [];
-  const targets: Array<{art:Sprite; tile:Point; sprite:string}> = [];
-  ground.addChild(sea());
-  for (let j = 0; j < TOWN_SQUARE_HEIGHT; j += 6) {
-    for (let i = 0; i < TOWN_SQUARE_WIDTH; i += 6) {
-      const root = ground.addChild(new Container());
-      chunks.push({ root, center: project({x:i+2.5, y:j+2.5}) });
-      for (let y = j; y < j+6; y++) for (let x = i; x < i+6; x++) {
-        if (townSquareTiles[y][x]==="water") continue;
-        const key = pavement(x,y);
-        const tile = root.addChild(new Sprite(textures.get(key)));
-        tile.anchor.set(.5);
-        tile.position.copyFrom(project({x,y}));
-        tile.setSize(131,66);
-        if (key==="asphalt") tile.tint=0xfff1dd;
-        else if (key==="sidewalk") tile.tint=0xffefd7;
-        if (key === "grass" && (x * 7 + y) % 3 === 0) tile.tint = 0xe9f5cb;
+  type Site=Visit & {width:number;building?:boolean};
+  type Target=Site & {art:Sprite};
+  type Block={floor:Container;ink:Container;objects:Container[];sites:Target[]};
+  const chunks=new Map<string,Block>();
+  const catalog=new Map<string,Site[]>();
+  const targets:Site[]=[];
+  const fountains=new Map<Sprite,{root:Container;streams:Graphics[][]}>();
+  const terrain=ground.addChild(new Container()),paint=ground.addChild(new Container());
+  ground.addChildAt(sea(),0);
+  const sizes:Record<string,number>={museum:359,tower:291,office:340,hotel:338,mall:362,cinema:321,apartment:332,wheel:356};
+  function register(site:Site) {
+    targets.push(site);
+    const key=blockKey(site.tile);
+    if (!catalog.has(key)) catalog.set(key,[]);
+    catalog.get(key)!.push(site);
+  }
+  for (const b of TOWN_SQUARE_BUILDING_FOOTPRINTS)
+    register({sprite:b.sprite,tile:{x:b.x+1,y:b.y+1},width:sizes[b.sprite]??305,building:true});
+  for (const item of scenery) register({sprite:item.sprite,tile:item,width:item.width});
+  register({sprite:"boat",tile:{x:55.5,y:33},width:132});
+  register({sprite:"bridge",tile:{x:55.5,y:36},width:334});
+  function makeBlock(x0:number,y0:number,key:string) {
+    const floor=terrain.addChild(new Container()),ink=paint.addChild(new Container());
+    const block:Block={floor,ink,objects:[],sites:[]};
+    chunks.set(key,block);
+    for(let y=y0;y<y0+BLOCK;y++) for(let x=x0;x<x0+BLOCK;x++){
+      if (townSquareTiles[y][x]==="water") continue;
+      const kind=pavement(x,y);
+      const tile=floor.addChild(new Sprite(textures.get(kind)));
+      tile.anchor.set(.5);
+      tile.position.copyFrom(project({x,y}));
+      tile.setSize(131,66);
+      if (kind==="asphalt") tile.tint=0xfff1dd;
+      if (kind==="sidewalk") tile.tint=0xffefd7;
+      if (kind==="grass" && (x*7+y)%3===0) tile.tint=0xe9f5cb;
+    }
+    ink.addChild(streetPaint(x0,y0));
+    if (key===blockKey(PARK)) ink.addChild(mosaic());
+    if (key===blockKey(TOWN_SQUARE_BUS_TERMINAL)) ink.addChild(busBay());
+    depotArt(key,depth,block.objects);
+    const shadows=ink.addChild(new Graphics());
+    for (const site of catalog.get(key)??[]) {
+      const {sprite,tile:p,width,building}=site;
+      const art=depth.addChild(new Sprite(textures.get(sprite)));
+      block.objects.push(art);
+      block.sites.push({...site,art});
+      const center=project(p);
+      const lift=width*(building ? .21:sprite==="fountain" ? .145:.09);
+      art.anchor.set(.5,1);
+      art.position.set(center.x,center.y+lift+(sprite==="bridge"?33:0));
+      art.scale.set(width/art.texture.width);
+      art.zIndex=depthKey(p,building?145:4);
+      if (sprite!=="boat") shadows.ellipse(center.x+width*.065,center.y,width*.47,width*(building ? .23:.12))
+        .fill({color:0x382f28,alpha:.18});
+      if (sprite==="fountain") {
+        const root=depth.addChild(new Container());
+        block.objects.push(root);
+        root.position.copyFrom(art.position);
+        root.zIndex=art.zIndex+1;
+        root.scale.set(width/225);
+        const streams=Array.from({length:10},()=>[
+          ...Array.from({length:4},(_,i)=>root.addChild(new Graphics().ellipse(0,0,1.9,2)
+            .fill({color:i%2?0xffffff:0x9cefff,alpha:.88}))),
+          root.addChild(new Graphics().ellipse(0,0,14,5).stroke({width:1.7,color:0xffffff}))
+        ]);
+        fountains.set(art,{root,streams});
       }
     }
+    return block;
   }
-  ground.addChild(streetPaint(), mosaic());
-  const shadows = ground.addChild(new Graphics());
-  function place(sprite: string, p: Point, width: number, building = false) {
-    const art = depth.addChild(new Sprite(textures.get(sprite)));
-    const center = project(p);
-    const lift = width * (building ? .21 : sprite === "fountain" ? .145 : .09);
-    art.anchor.set(.5, 1);
-    art.position.set(center.x, center.y + lift);
-    art.scale.set(width / art.texture.width);
-    art.zIndex = depthKey(p, building ? 145 : 4);
-    props.push(art);
-    if (sprite!=="boat") shadows.ellipse(center.x + width * .065, center.y, width * .47, width * (building ? .23 : .12))
-      .fill({color:0x382f28,alpha:.18});
-    if (sprite!=="boat") shadows.ellipse(center.x, center.y + lift / 3, width * .32, width * .076).fill({color:0x3e3028,alpha:.19});
-    if (sprite === "fountain") {
-      const spray = depth.addChild(new Container());
-      spray.position.copyFrom(art.position);
-      spray.zIndex = art.zIndex + 1;
-      spray.scale.set(width / 225);
-      // Reuse the geometry. Only droplet transforms and ripple opacity change each frame.
-      const streams = Array.from({ length:10 }, () => [
-        ...Array.from({ length:4 }, (_, i) => spray.addChild(new Graphics()
-          .ellipse(0,0,1.9,2).fill({color:i%2 ? 0xffffff : 0x9cefff,alpha:.88}))),
-        spray.addChild(new Graphics().ellipse(0,0,14,5).stroke({width:1.7,color:0xffffff}))
-      ]);
-      fountains.push({root:spray, art, streams});
+  function unload(key:string,block:Block) {
+    for (const {art} of block.sites) {
+      fountains.delete(art);
+      lights.get(art)?.destroy();
+      lights.delete(art);
     }
-    targets.push({art,tile:p,sprite});
-    return art;
+    for (const item of block.objects) item.destroy({children:true});
+    block.floor.destroy({children:true});
+    block.ink.destroy({children:true});
+    chunks.delete(key);
   }
-  const boat = place("boat",{x:55.5,y:33},132);
-  const bridge = place("bridge",{x:55.5,y:36},334);
-  bridge.y+=33;
-  const sizes:Record<string,number> = {museum:359,station:395,tower:291,office:340,
-    hotel:338,mall:362,cinema:321,apartment:332,wheel:356};
-  for (const b of TOWN_SQUARE_BUILDING_FOOTPRINTS) {
-    place(b.sprite, {x:b.x+1,y:b.y+1}, sizes[b.sprite] ?? 305, true);
+  let shown:Target[]=[];
+  let region="";
+  function stream(focus:Point,w:number,h:number) {
+    const id=[Math.floor(focus.x/96),Math.floor(focus.y/64),Math.ceil(w/64),Math.ceil(h/64)].join("/");
+    if (id===region) return;
+    region=id;
+    const keep=new Set<string>();
+    shown=[];
+    for(const {x,y,visible} of blocksInView(focus,w,h)) {
+      const key=blockKey({x,y});
+      keep.add(key);
+      const block=chunks.get(key)??makeBlock(x,y,key);
+      block.floor.visible=block.ink.visible=visible;
+      for (const obj of block.objects) obj.visible=visible;
+      if (visible) shown.push(...block.sites);
+    }
+    for (const [key,block] of chunks) if(!keep.has(key)) unload(key,block);
   }
-  for (const item of scenery) place(item.sprite, item, item.width);
-  for (let x = 4; x < TOWN_SQUARE_WIDTH; x += 5) {
-    for (const y of [-.88, TOWN_SQUARE_HEIGHT-.1]) place("lamp",{x,y},49);
-  }
-
   const sparkles = depth.addChild(new Graphics());
-  sparkles.zIndex=20000;
+  sparkles.zIndex=65000;
   const lights = new Map<Sprite, Graphics>();
   let burst: {p:Point; start:number; color:number} | undefined;
   return {
@@ -203,7 +251,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       burst={p:project(v.tile),start:performance.now(),color};
     },
     light(v:Visit) {
-      const art=targets.find(t=>t.tile===v.tile)?.art;
+      const art=shown.find(t=>t.tile===v.tile)?.art;
       if (!art) return false;
       const current=lights.get(art);
       if (current) {
@@ -226,18 +274,18 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       return true;
     },
     pick(p: Point) {
-      return targets.filter(({art}) => art.visible && art.alpha > .6 &&
+      return shown.filter(({art}) => art.visible && art.alpha > .6 &&
         opaque(art.texture,(p.x-art.x)/art.width+.5,1+(p.y-art.y)/art.height))
         .sort((a,b)=>b.art.zIndex-a.art.zIndex)[0];
     },
     update(focus: Point, halfWidth: number, halfHeight: number, time: number, following:boolean) {
-      for (const { root, center } of chunks) {
-        root.visible = Math.abs(focus.x - center.x) < halfWidth + 400 && Math.abs(focus.y - center.y) < halfHeight + 205;
-      }
-      const river = {x:55.5,y:35.7+4.86*Math.sin(time/3700)};
-      boat.position.copyFrom(project(river));
-      boat.zIndex = Math.abs(river.y-36)<1.25 ? bridge.zIndex-1 : depthKey(river,10);
-      for (const art of props) {
+      stream(focus,halfWidth,halfHeight);
+      for(const {art,sprite} of shown) {
+        if(sprite==="boat") {
+          const river={x:55.5,y:35.7+4.86*Math.sin(time/3700)};
+          art.position.copyFrom(project(river));
+          art.zIndex=Math.abs(river.y-36)<1.25?depthKey({x:55.5,y:36},3):depthKey(river,10);
+        }
         const dx = Math.abs(focus.x - art.x), dy = art.y - focus.y;
         art.visible = dx < halfWidth + 200 && Math.abs(dy) < halfHeight + 650;
         if (!art.visible) continue;
@@ -258,7 +306,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
             .fill({color:i%3?burst.color:0xffffff,alpha:1-t});
         }
       }
-      for (const {root,art,streams} of fountains) {
+      for (const [art,{root,streams}] of fountains) {
         root.visible = art.visible;
         root.alpha = art.alpha;
         if (!root.visible) continue;

@@ -2,7 +2,7 @@
 
 ## Explore together
 
-Start `npm run dev` from the project root. Open the printed local address twice, once with `?member=ana` and once with `?member=ben`. The local test world uses fictional profiles. Refreshing starts a new visit. A server restart resets the in-memory world.
+Start `npm run dev` from the project root. Open [Ana](http://127.0.0.1:5173/?member=ana) and [Ben](http://127.0.0.1:5173/?member=ben) in separate windows. Keep using port 5173. Client edits reload there. A successful server rebuild restarts the in-memory game on 8080. The local test world uses fictional profiles. **Walk to** includes all sixteen districts. Pick a resident and choose **Find apartment** to walk to that person's building. Refreshing starts a new visit. A server restart resets the in-memory world.
 
 Click or tap the ground. Dots trace the accepted route and a ring marks the destination. Pick a new destination while walking to change course at the next tile. The server routes around buildings and sends you over marked crossings. Tapping a blocked spot looks for nearby open ground.
 
@@ -18,11 +18,11 @@ Choose **Calls** to follow a taxi request, theft, bicycle accident or bus journe
 
 ## Ride together
 
-Select **Ride**, then **Train**, **Bus** or **Taxi**. Select a route by its pickup and destination. Your character walks to the stop, waits and boards automatically. The camera follows the vehicle to the destination. **Cancel pickup** is available while walking or waiting. Once aboard, you stay until your stop. Rides are free.
+Select **Ride**, then **Train**, **Bus** or **Taxi**. Select a route by its pickup and destination. Buses and taxis collect you automatically after you walk to their stop. The camera follows the vehicle to the destination. **Cancel pickup** is available while walking or waiting. Cancelling on the rail platform refunds the fare. Once aboard, you stay until your stop. All fares and credit loads use fictional credits. No money or park tickets are required.
 
-- Liwasan Central is west of the park, across the boulevard beyond Market Street. Choose **Walk to → Liwasan Central · Rail** or click the station sign. Press **E** near the lift to see departures. The train runs between North Gardens and South Quay via Central. The time beside each line shows seconds until boarding, measured from now. If you miss a train while walking, you wait for the next one.
-- To travel together, both players can choose **Bus → Liwasan Park → West Station** before pickup. Passengers at the same stop share a bus. The terminal service leaves the covered bay near Station Row.
-- Taxis serve one booking each. Players choose from signed destinations in the ride menu. Traffic and demand affect pickup times. Police and ambulances respond to incidents.
+- Liwasan Central is west of the park, across the boulevard beyond Market Street. Choose **Walk to → Liwasan Central · Rail** or click the station sign. Inside, choose **Load +5 free** to walk to the counter. Choose your destination and **Tap card · 1 credit** to walk to the turnstile. You can also click the counter and gate directly. Your Skycard starts empty. A load adds five credits when you have fewer than five. You board automatically from the platform. At your destination, choose **Exit station**. The train runs between North Gardens and South Quay via Central. The time beside each line shows seconds until boarding, measured from now. If you miss a train while walking, you wait for the next one.
+- To travel together, both players can choose **Bus → Liwasan Park → West Station** before pickup. Passengers at the same stop share a bus. The terminal service leaves the covered bay near Station Row. Regional buses link Bay Hotel, University Row and East Market.
+- Taxis serve one booking each. Find the signed taxi rank on the south edge of the park. Players choose from signed destinations in the ride menu. Traffic and demand affect pickup times. Police and ambulances respond to incidents.
 
 The town clock pauses while everyone is away. Disconnecting while waiting releases that booking. A reconnect during the trip restores your ride or places you at the destination if the vehicle has already arrived.
 

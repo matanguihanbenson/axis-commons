@@ -471,3 +471,20 @@ ul {
   #mapTools { bottom:1rem; right:.55rem; }
   #mapTools button { padding:.4rem; min-width:36px; }
 }
+
+#concourse:not([hidden]) {
+  position:absolute; left:50%; transform:translateX(-50%); z-index:9; bottom:1rem;
+  display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center;
+  gap:.45rem; padding:.8rem; width:min(96vw,36rem); color:#ffedc6;
+  background:#173e39; border:2px solid #ffdf94; border-radius:12px; text-align:center;
+  font:600 .88rem system-ui;
+}
+#concourse :is(button,select) {
+  font:inherit; min-width:0; min-height:42px; color:#163f38;
+  background:#ffe7ab; border:none; border-radius:6px; cursor:pointer;
+}
+#concourse button:disabled {opacity:.6;cursor:default}
+#app:has(#concourse:not([hidden])) :is(.move-hint,#joystick,#rideStatus) {display:none}
+@media (max-width:550px) {
+  #concourse:not([hidden]) {grid-template-columns:1fr 1fr;bottom:.45rem;font-size:.8rem}
+}

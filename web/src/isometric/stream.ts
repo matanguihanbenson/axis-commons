@@ -28,10 +28,10 @@ export class CityStream {
     const mix=(x:number,y:number)=>x+(y-x)*t;
     const actors=new Map(b.actors.map(p=>[p.id,p]));
     return {...a,clock:mix(a.clock,b.clock),serverNow:target,
-      cars:a.cars.map(([x,y,state,job],i)=>{
+      cars:a.cars.map(([x,y,state,job,direction],i)=>{
         const next=b.cars[i];
-        if (Math.abs(next[0]-x)>8) return [x,y,state,job];
-        return [mix(x,next[0]),mix(y,next[1]),state,job];
+        if (direction!==next[4] || Math.abs(next[0]-x)>8) return [x,y,state,job,direction];
+        return [mix(x,next[0]),mix(y,next[1]),state,job,direction];
       }),
       actors:a.actors.map(p=>{
         const q=actors.get(p.id);

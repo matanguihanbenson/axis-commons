@@ -1,31 +1,65 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { watch } from "node:fs";
+import { createServer } from "vite";
 
-const server = spawn("npm", ["run", "dev:server"], {
-  stdio: "inherit",
-  shell: true
-});
-const web = spawn("npm", ["run", "dev:web"], {
-  stdio: "inherit",
-  shell: true
+// Keep Vite in this process and start Node directly so Windows never leaves
+// a separate npm shell serving a stale game after Ctrl+C.
+const web = await createServer();
+let world, compiler, timer;
+let pending = false;
+let closing = false;
+const source = watch("src", { recursive: true }, (_, name) => {
+  if (!name?.endsWith(".ts")) return;
+  clearTimeout(timer);
+  timer = setTimeout(rebuild, 300);
 });
 
-function stop() {
-  server.kill();
-  web.kill();
-  process.exit();
+async function stop(code = 0) {
+  if (closing) return;
+  closing = true;
+  source.close();
+  clearTimeout(timer);
+  compiler?.kill();
+  world?.kill();
+  await web.close();
+  process.exitCode = code;
 }
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop());
 
-process.on("SIGINT", stop);
-process.on("SIGTERM", stop);
-server.on("exit", (code) => {
-  if (code !== 0) {
-    web.kill();
-    process.exit(code ?? 1);
+async function rebuild() {
+  if (compiler) { pending = true; return; }
+  pending = false;
+  compiler = spawn(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], {stdio:"inherit"});
+  const [code] = await once(compiler, "exit");
+  if (code === 0 && !closing && !pending && world) {
+    const previous = world;
+    world = undefined;
+    const finished = once(previous, "exit");
+    previous.kill();
+    await finished;
   }
-});
-web.on("exit", (code) => {
+  compiler = undefined;
+  if (closing) return;
+  if (pending) return rebuild();
   if (code !== 0) {
-    server.kill();
-    process.exit(code ?? 1);
+    console.error("Build failed. Fix the errors and save a server file to retry. Any running world is unchanged.");
+    return;
   }
-});
+  world = spawn(process.execPath, ["dist/src/server.js"], {stdio:"inherit", env:{...process.env,PORT:"8080"}});
+  const child = world;
+  child.on("exit", () => {
+    if (child === world && !closing) {
+      console.error("The local world stopped. Check port 8080 and restart npm run dev.");
+      void stop(1);
+    }
+  });
+}
+try {
+  await web.listen();
+  web.printUrls();
+  await rebuild();
+} catch (error) {
+  console.error(error);
+  await stop(1);
+}

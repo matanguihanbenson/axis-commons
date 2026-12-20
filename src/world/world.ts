@@ -1,7 +1,8 @@
+import { COUNTER, GATE, FARE, LOAD, hallId, stationFor } from "./city/station.js";
 import { City } from "./city/simulation.js";
 import { LINES, routeById, nearStop } from "./city/transit.js";
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
-import { MARKET, VISIT_TICKETS } from "./townSquareLayout.js";
+import { MARKET, STATIONS, VISIT_TICKETS } from "./townSquareLayout.js";
 import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
 import type { HouseRecord, LotRecord, WorldStore } from "./store.js";
@@ -89,6 +90,27 @@ export function validateMove(
 
 export class World {
   private city?:City;
+  private readonly cards=new Map<string,number>();
+
+  private transfer(id:string,place:string,at:Point) {
+    const map=this.maps.get(place)!;
+    const free=this.findAvailableSpawn(map,place,id,at);
+    if (!free) return false;
+    this.activePaths.delete(id);
+    this.memberPlace.set(id,place);
+    this.store.setPosition(id,free);
+    return true;
+  }
+
+  private cancelTrip(id:string) {
+    const trip=this.city?.bookings.get(id);
+    if (!trip || !this.city?.cancel(id)) return false;
+    if (trip.line.mode==="train") {
+      this.cards.set(id,(this.cards.get(id)??0)+FARE);
+      this.transfer(id,hallId(trip.line.from.id),GATE);
+    }
+    return true;
+  }
   private readonly lastMoveAt = new Map<string, number>();
   private readonly lastMoveDurationMs = new Map<string, number>();
   private readonly activePaths = new Map<string, {
@@ -249,7 +271,7 @@ export class World {
   }
 
   hasTownPlayers() {
-    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square");
+    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square" || stationFor(this.currentPlaceId(id)));
   }
 
   stepCity(ms:number) {
@@ -258,7 +280,7 @@ export class World {
     const now=this.now();
     const pedestrians:Point[]=[];
     for (const id of this.connected) {
-      if (this.currentPlaceId(id)!=="town-square" || city.bookings.get(id)?.vehicle) continue;
+      if (this.currentPlaceId(id)!=="town-square" || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
       const path=this.activePaths.get(id);
       const position=this.store.getPosition(id);
       if (!position) continue;
@@ -269,13 +291,18 @@ export class World {
     }
     let changed=false;
     city.step(ms,pedestrians,(id,point)=>{
-      const free=this.findAvailableSpawn(this.currentMap(id),"town-square",id,point);
-      if (!free) return;
-      this.store.setPosition(id,free);
-      this.activePaths.delete(id);
-      changed=true;
+      const station=STATIONS.find(s=>s.x===point.x && s.y===point.y);
+      const arrived=station ? this.transfer(id,hallId(station.id),GATE) : this.transfer(id,"town-square",point);
+      changed=changed || arrived;
     });
     return changed;
+  }
+
+  hallFrame(place:string) {
+    const station=stationFor(place);
+    if (!station) return;
+    const city=this.streets();
+    return {type:"hall",clock:city.clock,serverNow:this.now(),actors:city.halls.poses(station.id,city.clock)};
   }
 
   cityFrame() {
@@ -283,11 +310,41 @@ export class World {
   }
 
   private streetAction(id:string|null,intent:Extract<ClientEnvelope["intention"],
-    {kind:"ride"|"cancelRide"|"reportIncident"|"greet"}>): ServerResult {
-    if (!id || !this.connected.has(id) || this.currentPlaceId(id)!=="town-square")
-      return fail("Join the town before using street services.");
+    {kind:"enterRail"|"loadCard"|"ride"|"cancelRide"|"reportIncident"|"greet"}>): ServerResult {
+    if (!id || !this.connected.has(id)) return fail("Join the town first.");
+    const place=this.currentPlaceId(id), hall=stationFor(place);
     const city=this.streets();
-    if (intent.kind==="cancelRide") return city.cancel(id)?ok({cancelled:true}):fail("Only a waiting trip can be cancelled.");
+    const position=this.store.getPosition(id);
+    const ready=position && !this.inTransit(id,this.now());
+    const balance=this.cards.get(id)??0;
+    if (intent.kind==="enterRail") {
+      const station=STATIONS.find(s=>s.id===intent.station);
+      if (place!=="town-square" || !station || !ready || !nearStop(position,station) || city.bookings.has(id))
+        return fail("Walk to the station entrance before entering.");
+      const target=this.maps.get(hallId(station.id))!;
+      return this.transfer(id,target.id,target.spawn)?ok({entered:station.id}):fail("The hall is full. Try again shortly.");
+    }
+    if (intent.kind==="loadCard") {
+      if (!hall || !ready || !nearStop(position,COUNTER)) return fail("Walk to the counter. Your balance is unchanged.");
+      if (balance>=LOAD) return fail("Your card already has enough credit. Tap at a gate.");
+      this.cards.set(id,balance+LOAD);
+      return ok({balance:balance+LOAD});
+    }
+    if (intent.kind==="ride" && hall) {
+      const line=routeById.get(intent.line);
+      if (line?.mode!=="train" || line.from.id!==hall.id || !ready || !nearStop(position,GATE))
+        return fail("Choose a departure here and walk to the turnstile. No fare was charged.");
+      if (balance<FARE) return fail("Card empty. Load it for free at the counter.");
+      if (!city.book(id,line)) return fail("You already booked this trip.");
+      if (!this.transfer(id,"town-square",{x:hall.x,y:hall.y})) {
+        city.cancel(id);
+        return fail("The platform is full. No fare was charged.");
+      }
+      this.cards.set(id,balance-FARE);
+      return ok({line:line.id,balance:balance-FARE});
+    }
+    if (place!=="town-square") return fail("Leave the building to use street services.");
+    if (intent.kind==="cancelRide") return this.cancelTrip(id)?ok({cancelled:true}):fail("Only a waiting trip can be cancelled.");
     if (intent.kind==="reportIncident") return city.report(intent.callId)?ok({reported:true}):fail("This incident has already been handled.");
     if (intent.kind==="greet") {
       if (!city.residents.some(c=>c.id===intent.actorId) && this.npcs.get(intent.actorId)?.placeId!=="town-square" &&
@@ -296,8 +353,8 @@ export class World {
       return ok({waved:true});
     }
     const line=routeById.get(intent.line);
-    const position=this.store.getPosition(id);
-    if (!line || !position || this.inTransit(id,this.now()) || !nearStop(position,line.from))
+    if (line?.mode==="train") return fail("Enter the station and tap your card at the turnstile.");
+    if (!line || !ready || !nearStop(position,line.from))
       return fail("Walk to the pickup point first. No ride was booked.");
     if (!city.book(id,line)) return fail("You already have a trip. Cancel it before choosing another.");
     return ok({line:line.id});
@@ -306,7 +363,8 @@ export class World {
   private occupied(placeId: string, memberId: string): Set<string> {
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
-      if (this.city?.bookings.get(member.id)?.vehicle) continue;
+      const trip=this.city?.bookings.get(member.id);
+      if (trip?.vehicle || trip?.platformSlot!==undefined) continue;
       if (member.id === memberId || !this.connected.has(member.id) || this.currentPlaceId(member.id) !== placeId) {
         continue;
       }
@@ -425,6 +483,8 @@ export class World {
     if (booked && ["walk","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
       result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
     } else switch (envelope.intention.kind) {
+      case "loadCard":
+      case "enterRail":
       case "ride":
       case "cancelRide":
       case "reportIncident":
@@ -647,6 +707,8 @@ export class World {
     }
     this.releaseExpiredLots(this.now());
     this.store.setMemberLastVisit(memberId, this.now());
+    this.cancelTrip(memberId);
+    this.city?.cancel(memberId,true);
     this.memberPlace.set(memberId, spawnPlaceId);
     this.store.setPosition(memberId, spawn);
     for (const key of [...this.proposedThisVisit]) {
@@ -661,7 +723,7 @@ export class World {
     }
     this.activePaths.delete(memberId);
     this.purchases.delete(memberId);
-    this.city?.cancel(memberId,true);
+
     this.connected.add(memberId);
     const initialStepDuration = walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 });
     this.lastMoveAt.set(memberId, this.now() - initialStepDuration);
@@ -820,8 +882,9 @@ export class World {
     const origin = next ?? position;
     const occupied=this.occupied(placeId,memberId);
     // Two people can select the same pickup before either sees the other's walk.
-    if (placeId==="town-square" && occupied.has(destination.x+","+destination.y) &&
-        LINES.some(({from})=>from.x===destination.x && from.y===destination.y)) {
+    const pickups=placeId==="town-square" ? LINES.map(line=>line.from) : stationFor(placeId) ? [COUNTER,GATE] : [];
+    if (occupied.has(destination.x+","+destination.y) &&
+        pickups.some(p=>p.x===destination.x && p.y===destination.y)) {
       const alternate=this.findAvailableSpawn(map,placeId,memberId,destination);
       if (alternate && nearStop(alternate,destination)) destination=alternate;
     }
@@ -1107,7 +1170,7 @@ export class World {
       this.store.setMemberSeat(memberId, null);
     }
     this.stop(memberId, now);
-    this.city?.cancel(memberId);
+    this.cancelTrip(memberId);
     this.connected.delete(memberId);
   }
 
@@ -1610,6 +1673,8 @@ export class World {
     orbitPairs: Array<[string, string]>;
     lots: Array<Record<string, unknown>>;
     npcs: Array<Record<string, unknown>>;
+    railBalance?: number;
+    railClock?: number;
     bag?: string[];
     serverNow: number;
   } {
@@ -1665,6 +1730,8 @@ export class World {
           ? []
           : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
       lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
+      railBalance: forMemberId && stationFor(targetPlace) ? this.cards.get(forMemberId)??0 : undefined,
+      railClock: stationFor(targetPlace) ? this.streets().clock : undefined,
       bag: forMemberId ? [...(this.purchases.get(forMemberId) ?? [])] : undefined,
       npcs: this.snapshotNpcs(targetPlace, now),
       serverNow: now

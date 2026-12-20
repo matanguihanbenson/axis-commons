@@ -9,16 +9,20 @@ export interface Line {
   from:Stop;
   to:Stop;
 }
-const plaza = {id:"park",name:"Liwasan Park",x:38,y:43};
+export const plaza = {id:"park",name:"Liwasan Park",x:38,y:43};
 const east = {id:"east",name:"Civic Square",x:46,y:43};
 const west = {id:"west",name:"West Station",x:15,y:43};
-const terminal = {id:"terminal",name:"Bus Terminal",x:36,y:22};
+export const terminal = {id:"terminal",name:"Bus Terminal",x:36,y:22};
 const gardens = {id:"gardens",name:"West Gardens",x:14,y:25};
 const south = {id:"south",name:"Market Street",x:30,y:47};
 const pier = {id:"pier",name:"Blossom Pier",x:58,y:47};
 const hotel = {id:"hotel",name:"Bay Hotel",x:14,y:47};
 const stopPairs:[Mode,Stop,Stop][]=[
-  ["bus",terminal,gardens],["bus",plaza,west],["bus",hotel,pier],
+  ["bus",terminal,{...gardens,x:15}],["bus",{...plaza,x:39},west],["bus",{...hotel,x:15},{...pier,x:57}],
+  ["bus",{...hotel,x:15},{id:"campus",name:"University Row",x:103,y:47}],
+  ["bus",{id:"campus",name:"University Row",x:103,y:43},west],
+  ["bus",{id:"campus",name:"University Row",x:103,y:47},{id:"market",name:"East Market",x:255,y:47}],
+  ["bus",{id:"market",name:"East Market",x:255,y:43},{id:"campus",name:"University Row",x:103,y:43}],
   ["taxi",plaza,west],["taxi",east,west],["taxi",hotel,south],
   ["taxi",south,pier],["taxi",{id:"clinic",name:"Clinic",x:40,y:47},pier],
   ["taxi",{id:"island",name:"Blossom Island",x:58,y:43},plaza]

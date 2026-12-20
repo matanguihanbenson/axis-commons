@@ -11,7 +11,7 @@ export interface RoadBand {
 }
 export const profiles = {
   taxi: { length: 2.2, cruise: 3.3, acceleration: 1.35, dwell: 4 },
-  bus: { length: 4.7, cruise: 2.55, acceleration: 0.85, dwell: 7 },
+  bus: { length: 4.15, cruise: 2.55, acceleration: 0.85, dwell: 7 },
   ambulance: { length: 2.95, cruise: 4.5, acceleration: 1.85, dwell: 7.5 },
   police: { length: 2.3, cruise: 3.65, acceleration: 1.6, dwell: 3.8 }
 };
@@ -24,10 +24,15 @@ export interface Route {
   terminal: boolean;
 }
 
+// Front and rear bumpers must both fit between zebra stripes.
+export function clearCrossing(road:RoadBand,x:number,kind:VehicleKind) {
+  return road.crossings.every(c=>Math.abs(c-x)>=profiles[kind].length/2+.72);
+}
+
 // Parameterize the bend by longitudinal distance. Unequal knot spacing cannot reverse travel.
 export function laneY(route: Route, x: number): number {
   const { direction, road } = route;
-  const bay = route.terminal && route.stop >= terminal.x && route.stop < terminal.x+terminal.width;
+  const bay = route.terminal && direction===-1 && route.stop >= terminal.x && route.stop < terminal.x+terminal.width;
   const lane = direction === 1 ? road.lastLaneY : road.firstLaneY;
   const edge = bay ? terminal.y + 1.6 : lane + direction * 0.17;
   const u = Math.min(1, Math.max(0, (Math.abs(x - route.stop) - (bay ? 2.4 : 1)) / (bay ? 4.4 : 3)));

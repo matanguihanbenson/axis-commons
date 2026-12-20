@@ -46,8 +46,21 @@ test("both players board one train and arrive on different tiles, with bookings 
   store.setPosition("ana",{x:19,y:33});
   store.setPosition("ben",{x:19,y:34});
   assert.equal(request("ana",{kind:"ride",line:"unknown"}),false);
+  for (const id of ["ana","ben"]) {
+    assert.equal(request(id,ticket),false);
+    assert.ok(request(id,{kind:"enterRail",station:"central"}));
+    assert.equal(request(id,{kind:"loadCard"}),false);
+    store.setPosition(id,{x:7,y:3});
+    assert.equal(request(id,ticket),false);
+    store.setPosition(id,{x:2,y:3});
+    assert.ok(request(id,{kind:"loadCard"}));
+    assert.equal(request(id,{kind:"loadCard"}),false);
+    store.setPosition(id,{x:7,y:3});
+    assert.equal(request(id,{kind:"ride",line:"train/north/quay"}),false);
+  }
   assert.ok(request("ana",ticket));
   assert.ok(request("ana",{kind:"cancelRide"}));
+  assert.equal(world.getSnapshot("station/central","ana").railBalance,5);
   for (const id of ["ana","ben"]) assert.ok(request(id,ticket));
   now+=100;
   world.stepCity(100);
@@ -60,7 +73,9 @@ test("both players board one train and arrive on different tiles, with bookings 
   assert.ok(world.cityFrame().riders.every(r=>r.npc));
   for (const id of ["ana","ben"]) {
     const p=store.getPosition(id)!;
-    assert.ok(Math.abs(p.x-19)+Math.abs(p.y-60)<=1);
+    assert.ok(Math.abs(p.x-7)+Math.abs(p.y-3)<=1);
+    assert.equal(world.getPlace(id),"station/quay");
+    assert.equal(world.getSnapshot("station/quay",id).railBalance,4);
   }
   assert.notDeepEqual(store.getPosition("ana"),store.getPosition("ben"));
   world.disconnect("ana");
@@ -183,16 +198,18 @@ test("a disconnect releases a platform space but reconnect preserves a boarded p
   const book=(id:string,seq:number)=>world.handle(id,{seq,actionId:id+seq,
     intention:{kind:"ride",line:"train/central/north"}}).result.ok;
   for (const id of ["ana","ben"]) {
-    world.join(id);
-    store.setPosition(id,{x:19,y:id==="ana"?33:34});
-    assert.ok(book(id,1));
+    world.join(id,"station/central");
+    store.setPosition(id,{x:2,y:3});
+    assert.ok(world.handle(id,{seq:1,actionId:"load-"+id,intention:{kind:"loadCard"}}).result.ok);
+    store.setPosition(id,{x:7,y:3});
+    assert.ok(book(id,2));
   }
   const riders=()=>world.cityFrame().riders.filter(r=>!r.npc);
   assert.deepEqual(riders().map(r=>r.platformSlot),[0,1]);
   world.disconnect("ana");
   assert.deepEqual(riders().map(r=>r.platformSlot),[1]);
   world.reconnect("ana");
-  assert.ok(book("ana",2));
+  assert.ok(book("ana",3));
   world.stepCity(32100);
   world.disconnect("ben");
   assert.equal(riders().length,1);
@@ -200,7 +217,7 @@ test("a disconnect releases a platform space but reconnect preserves a boarded p
   assert.deepEqual(riders().map(r=>r.vehicle),["train","train"]);
   world.stepCity(16000);
   assert.equal(riders().length,0);
-  assert.ok(store.getPosition("ben")!.y<7);
+  assert.equal(world.getPlace("ben"),"station/north");
 });
 
 test("long trips with shopping can hail a cab from a safe curb along the actual route",()=>{

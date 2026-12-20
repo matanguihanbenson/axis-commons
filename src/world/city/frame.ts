@@ -11,6 +11,7 @@ export interface ActorPose extends Point {
   phase: number;
   callId?:string;
   label?: string;
+  home?:[number,number,number];
   opacity?: number;
   dy?: number;
 }
@@ -43,7 +44,7 @@ export interface CityFrame {
   type:"city";
   clock:number;
   serverNow:number;
-  cars:[number,number,TrafficVehicle["state"],string?][];
+  cars:[number,number,TrafficVehicle["state"],string|undefined,1|-1][];
   actors:ActorPose[];
   calls:CallView[];
   riders:RiderView[];

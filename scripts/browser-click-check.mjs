@@ -176,17 +176,36 @@ async function main(origin) {
         await evaluate("document.querySelector('#rides').click();document.querySelector('#choices button').click()");
         await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
         const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
-        await waitFor(passenger,"arrival at Liwasan Central");
+        await waitFor(()=>received.some(m=>m.place==="station/central") &&
+          evaluate("!document.querySelector('#concourse').hidden"),"entry through the station doors");
+        await sleep(500);
+        await screenshot("rail-counter");
+        assert.equal(await evaluate("document.querySelector('#tapCard').disabled"),true);
+        await evaluate("document.querySelector('#loadCard').click()");
+        await waitFor(()=>received.some(m=>m.railBalance===5),"counter credit");
+        await evaluate("document.querySelector('#tapCard').click()");
+        await waitFor(passenger,"gate at Liwasan Central");
         await sleep(450);
         await screenshot("rail-station");
         await waitFor(()=>passenger()?.vehicle==="train","train boarding");
         await waitFor(()=>city.clock%64000>=9000 && city.clock%64000<14000,"train in motion");
         await screenshot("rail-ride");
         assert.ok(await evaluate("document.querySelector('#rideInfo').textContent.includes('Aboard train')"));
-        await waitFor(()=>!passenger() && received.some(m=>m.members?.some(p=>p.id==="ana" && p.position.y===60)),"arrival at South Quay");
+        await waitFor(()=>received.some(m=>m.place==="station/quay" && m.railBalance===4),"South Quay hall with one fare charged");
+        received.length=0;
+        await evaluate("document.querySelector('#leaveRail').click()");
+        await waitFor(()=>received.some(m=>m.place==="town-square" && m.members?.some(p=>p.id==="ana" && p.position.y===60)),"exit to South Quay");
         await sleep(900);
         await screenshot("rail-arrival");
-        console.log("Rail walk, boarding, ride and arrival passed");
+        console.log("Station entrance, load, tap, boarding and arrival passed");
+        await evaluate("guideEl.value=[...guideEl.options].find(o=>o.text==='Orchard End').value;guideEl.dispatchEvent(new Event('change'))");
+        await waitFor(()=>received.some(m=>m.data?.destination?.y>100),"a route into the new districts");
+        const outer=received.find(m=>m.data?.destination?.y>100).data;
+        await waitFor(()=>Date.now()>=outer.startedAt+outer.stepDurationsMs.reduce((s,t)=>s+t,0) &&
+          evaluate("document.querySelector('#locationName').textContent==='Orchard End'"),"streamed arrival in Orchard End");
+        await sleep(500);
+        await screenshot("orchard");
+        console.log("Cross-district walk passed");
       }
     }
     ws.close();

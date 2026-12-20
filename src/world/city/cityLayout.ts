@@ -6,8 +6,8 @@ export const TRAFFIC_ROADS: readonly RoadBand[] = TOWN_SQUARE_ROADS.map((road) =
   return {
     ...road,
     centerY,
-    firstLaneY: centerY - 0.75,
-    lastLaneY: centerY + 0.75
+    firstLaneY: centerY - 0.94,
+    lastLaneY: centerY + 0.94
   };
 });
 
@@ -15,6 +15,6 @@ export const TRAFFIC_ROADS: readonly RoadBand[] = TOWN_SQUARE_ROADS.map((road) =
 // Transpose once at the boundary to the map and reflect the matching vehicle art.
 export const CROSS_TRAFFIC:RoadBand[] = BOULEVARDS.map(centerY=>({
   id:"cross-avenue-"+centerY, centerY, vertical:true,
-  firstLaneY:centerY+.75,lastLaneY:centerY-.75,crossings:SIDE_CROSSINGS
+  firstLaneY:centerY+.94,lastLaneY:centerY-.94,crossings:SIDE_CROSSINGS
 }));
 export const CITY_ROADS = [...TRAFFIC_ROADS,...CROSS_TRAFFIC];

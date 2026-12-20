@@ -1,3 +1,4 @@
+import { halls } from "./city/station.js";
 import { createCafeMap, createTownSquareMap } from "./map.js";
 import { createTestMembers, InMemoryStore } from "./store.js";
 import { World } from "./world.js";
@@ -15,7 +16,7 @@ export function createTestWorld(
   const townSquareMap = createTownSquareMap();
   const maps = new Map([
     [townSquareMap.id, townSquareMap],
-    [cafeMap.id, cafeMap]
+    [cafeMap.id, cafeMap], ...halls()
   ]);
   const seats = [...cafeMap.seats.values()].map((seat) => ({
     id: seat.id,

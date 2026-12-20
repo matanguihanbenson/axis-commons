@@ -1,6 +1,7 @@
+import { clearCrossing } from "./trafficRoutes.js";
 import type { Point } from "../../protocol.js";
 import { createTownSquareMap, findPath, isWalkable, manhattan } from "../map.js";
-import { BOULEVARDS, MARKET, STATIONS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
+import { DISTRICTS, districtIndex, districtStops, BOULEVARDS, MARKET, STATIONS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
 import { TRAFFIC_ROADS } from "./cityLayout.js";
 import type { ActorPose } from "./frame.js";
 import { LINES, type Line } from "./transit.js";
@@ -10,6 +11,7 @@ export interface Citizen extends Point {
   id:string;
   sprite:string;
   home:Place;
+  unit:number;
   work:Place;
   goal:Place;
   path:Point[];
@@ -27,19 +29,21 @@ export interface Citizen extends Point {
 
 const map=createTownSquareMap();
 const door=new Set([TOWN_SQUARE_CAFE_DOOR.x+","+TOWN_SQUARE_CAFE_DOOR.y]);
-const shops:Place[]=TOWN_SQUARE_BUILDING_FOOTPRINTS.flatMap(b=>{
+const doors:Place[]=TOWN_SQUARE_BUILDING_FOOTPRINTS.flatMap(b=>{
   const point={x:b.x+1,y:b.y+b.depth};
   if (!isWalkable(map,point) || door.has(point.x+","+point.y)) return [];
   return [{...point,activity:["mart","bakery","florist","books","mall"].includes(b.sprite)?"shopping":
     ["office","clinic","post"].includes(b.sprite)?"at work":"visiting "+b.sprite}];
 });
+const neighborhoods=DISTRICTS.map((_,i)=>doors.filter(d=>districtIndex(d)===i));
+const shops=neighborhoods[0];
 const stalls=MARKET.map(s=>({x:s.x+1,y:s.y,activity:"shopping"})).filter(p=>isWalkable(map,p));
 const plazas:Place[]=[...stalls,{x:38,y:39,activity:"resting"},{x:39,y:35,activity:"resting"},
   {x:36,y:22,activity:"commuting"},{x:59,y:36,activity:"resting"}];
-const homes=shops.filter(s=>s.activity==="visiting apartment" || s.activity==="visiting hotel");
+const homes=shops.filter(s=>s.activity==="visiting apartment");
 const offices=shops.filter(s=>s.activity==="at work");
 const spots=[...shops,...plazas,...STATIONS.map(p=>({...p,activity:"commuting"}))];
-const sidewalks=TRAFFIC_ROADS.flatMap(r=>[r.centerY-2,r.centerY+2]);
+const sidewalks=TRAFFIC_ROADS.filter(r=>r.centerY<72).flatMap(r=>[r.centerY-2,r.centerY+2]);
 const access=sidewalks.flatMap(y=>Array.from({length:64},(_,i)=>({x:i+4,y,activity:"walking"}))
   .filter(p=>isWalkable(map,p) && BOULEVARDS.every(x=>Math.abs(x-p.x)>2)));
 
@@ -47,7 +51,7 @@ const access=sidewalks.flatMap(y=>Array.from({length:64},(_,i)=>({x:i+4,y,activi
 // their actual route. Board on the side that travels toward their destination.
 const curbs=TRAFFIC_ROADS.flatMap(road=>[-1,1].map(side=>{
   const y=road.centerY+side*2;
-  const stops=access.filter(p=>p.y===y && !road.crossings.includes(p.x) &&
+  const stops=access.filter(p=>p.y===y && clearCrossing(road,p.x,"taxi") &&
     BOULEVARDS.every(x=>Math.abs(x-p.x)>=4)).map(({x})=>({
       id:"curb-"+x+"-"+y,x,y,name:road.id.split("-")[0]+" block "+Math.ceil(x/8)
     }));
@@ -87,11 +91,14 @@ export function population(random:()=>number, count=68) {
   const pick=<T>(a:T[])=>a[Math.floor(random()*a.length)];
   const list:Citizen[]=[];
   for (let i=0;i<count;i++) {
-    const home={...pick(homes),activity:"home"};
-    const work=pick(offices);
-    const profession=i%9===0?"courier":i%23===0?"pickpocket":"local";
-    const origin= i%3===0 ? pick(access) : pick(spots);
-    const c:Citizen={x:origin.x,y:origin.y,id:"neighbor/"+i,sprite:i%7?"citizen":"elder",home,work,
+    const d=i<68 ? 0 : 1+(i-68)%(DISTRICTS.length-1);
+    const block=neighborhoods[d];
+    const units=d?block.filter(s=>s.activity==="visiting apartment"):homes;
+    const home={...pick(units),activity:"home"};
+    const work=d?{...pick(block),activity:"at work"}:pick(offices);
+    const profession=d?"local":i%9===0?"courier":i%23===0?"pickpocket":"local";
+    const origin=d?pick(block):i%3===0 ? pick(access) : pick(spots);
+    const c:Citizen={x:origin.x,y:origin.y,id:"neighbor/"+i,sprite:i%7?"citizen":"elder",home,work,unit:i+101,
       goal:origin,activity:origin.activity,path:[],direction:{x:1,y:0},profession,
       speed:profession==="courier"?2.45:.92+random()*.63,breakTime:random()*3,
       cashBag:origin.activity==="shopping",fatigue:random()*40,caution:0,busy:false};
@@ -102,12 +109,20 @@ export function population(random:()=>number, count=68) {
 
 function chooseGoal(c:Citizen,random:()=>number) {
   const choose=<T>(a:T[])=>a[Math.floor(random()*a.length)];
+  const district=districtIndex(c.home);
+  if (district) {
+    if (c.activity==="home") return c.work;
+    if (c.cashBag || c.fatigue>52 || random()<.38) return c.home;
+    if (random()<.3) return {...districtStops[district-1],activity:"resting"};
+    return choose(neighborhoods[district]);
+  }
   if (c.profession==="courier") {
+    if (c.fatigue>100) return c.home;
     // Deliver along the current block until the next parcel takes the rider elsewhere.
     const row=access.filter(p=>p.y===c.y && Math.abs(c.x-p.x)>10);
     return row.length && random()<.78?choose(row):choose(access);
   }
-  if (c.profession==="pickpocket") return random()<.55?choose(stalls):choose(access);
+  if (c.profession==="pickpocket") return c.fatigue>90?c.home:random()<.55?choose(stalls):choose(access);
   if (c.cashBag) return c.home;
   if (c.fatigue>52) return choose(plazas);
   if (c.activity==="home") return c.work;
@@ -142,11 +157,11 @@ export function walkCitizen(c:Citizen,dt:number,random:()=>number,book:(line:Lin
       c.activity=c.goal.activity;
       if (c.activity==="shopping") c.cashBag=true;
       if (c.activity==="home" || c.activity==="resting") {c.fatigue=0;c.cashBag=false;}
-      c.breakTime=1.5+random()*6;
+      c.breakTime=c.activity==='home'?14+random()*15:1.5+random()*6;
       return;
     }
     c.goal=chooseGoal(c,random);
-    c.nextRide=c.profession==="local"?planRide(c,c.goal,c.cashBag || c.fatigue>30):undefined;
+    c.nextRide=c.profession==="local" && !districtIndex(c.home)?planRide(c,c.goal,c.cashBag || c.fatigue>30):undefined;
     c.activity="en route";
     route(c,c.nextRide?.from??c.goal);
     return;
@@ -161,7 +176,7 @@ export function walkCitizen(c:Citizen,dt:number,random:()=>number,book:(line:Lin
 
 export function pose(c:Citizen,clock:number):ActorPose {
   const {x,y}=c.direction;
-  return {id:c.id,sprite:c.sprite,x:c.x,y:c.y,phase:clock*c.speed,
+  return {id:c.id,sprite:c.sprite,home:[c.home.x,c.home.y,c.unit],x:c.x,y:c.y,phase:clock*c.speed,
     facing:x-y,dy:x+y,action:c.busy?"wait":c.activity==="escaping"?"escape":
       c.path.length && c.breakTime<=0 ? c.profession==="courier"?"cycle":"walk":c.activity==="resting"?"rest":"idle"};
 }
@@ -180,9 +195,12 @@ export function encounter(person:Citizen,other:Citizen) {
   if (!road || BOULEVARDS.some(x=>Math.abs(x-at)<4) || road.crossings.includes(at) || !isWalkable(map,{x:at,y:curb})) return;
   const side=curb>road.centerY?1 as const:-1 as const;
   const clinic=clinics.find(b=> Math.abs(b.y+1-curb)<=3 && (b.x+1-at)*side>=10);
-  if (crash && (!clinic || road.id==="station-avenue" && side<0)) return;
+  if (crash && !clinic) return;
   const kind=crash?"ambulance" as const:"police" as const;
-  return {kind,at,curb,road:road.id,side,destination:crash?clinic!.x+1:at,
+  const destination=crash?[2,1,0,3].map(dx=>clinic!.x+dx).find(x=>
+    clearCrossing(road,x,kind) && (x-at)*side>=10 && isWalkable(map,{x,y:curb})):at;
+  if (destination===undefined) return;
+  return {kind,at,curb,road:road.id,side,destination,
     reason:crash?"Bicycle collision on a delivery":"Shopping bag taken on the way home"};
 }
 

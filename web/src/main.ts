@@ -7,11 +7,13 @@ import { cafeScene, townSquareScene } from "./scene.js";
 import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
 import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
-import { MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
+import { DISTRICTS, districtIndex, districtStops, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
 import { railway, trainPoint } from "./isometric/railway.js";
+import { concourse } from "./isometric/concourse.js";
+import { stationFor } from "../../src/world/city/station.js";
 import { CityStream } from "./isometric/stream.js";
 import { nearStop } from "../../src/world/city/transit.js";
 import { interactions } from "./isometric/interactions.js";
@@ -153,6 +155,7 @@ let textures: Map<string, PIXI.Texture>;
 let camera:ReturnType<typeof followCamera>|undefined;
 let lastFrame = 0;
 let worldGround: PIXI.Container;
+let hall:ReturnType<typeof concourse>;
 let cafeGround: PIXI.Container;
 let coffee: PIXI.Sprite;
 const exitCafe = document.querySelector<HTMLButtonElement>("#exitCafe")!;
@@ -241,6 +244,7 @@ function nearby(target: Point, radius: number) {
 }
 
 function walkTo(target: Point) {
+  hall?.cancel();
   if (explore.booked) return toast("Finish this trip or cancel your pickup first.");
   explore.cancel();
   requestedStall = isTown() ? stallAt(target)?.id : undefined;
@@ -289,6 +293,7 @@ function setHeldMovementDirection(direction: Direction | null) {
   heldMovementDirection = direction;
   if (direction) {
     explore?.cancel();
+    hall?.cancel();
     tap = direction;
     clearTimeout(chordTimer);
     chordTimer = window.setTimeout(scheduleHeldMovementStep, 32);
@@ -307,8 +312,8 @@ function formatRemaining(ms: number): string {
 function updateLocationLabel(mode?:string) {
   const p = here();
   const station=STATIONS.find(s=>nearStop(p,s));
-  const label = !isTown() ? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
-    station ? station.name : p.x>=41 && p.y>10 && p.y<26 ? "Lantern Fair" : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
+  const label = !isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
+    station ? station.name : districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.x>=41 && p.y>10 && p.y<26 ? "Lantern Fair" : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
   if (locationNameEl.textContent !== label) locationNameEl.textContent = label;
@@ -316,9 +321,9 @@ function updateLocationLabel(mode?:string) {
 
 function render() {
   worldGround.visible = isTown();
-  cafeGround.visible = !isTown();
+  cafeGround.visible = currentPlace===cafeMap.id;
   guide.hidden = !isTown();
-  exitCafe.hidden = isTown();
+  exitCafe.hidden = currentPlace!==cafeMap.id;
   const seat = cafeMap.seats.get(mySeat ?? "");
   coffee.visible = Boolean(seat && self().drink?.status === "delivered");
   if (seat) {
@@ -356,6 +361,7 @@ function drawFrame(now:number) {
   const position = here();
   const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
     completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
+  hall.update(position,moving);
   const frame=townView?cityStream.sample(stamp):undefined;
   const watching=explore.update(position,moving,townView,frame);
   const riders=frame?.riders.filter(r=>r.vehicle && !r.npc)??[];
@@ -370,8 +376,8 @@ function drawFrame(now:number) {
   const {width,height}=app.screen;
   camera = followCamera(camera,{
     ...(aboard || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
-    anchor:aboard ? .52 : watching ? .43 : townView ? .64 : .5,
-    scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/564,height/546)
+    anchor:stationFor(currentPlace) ? .435 : aboard ? .52 : watching ? .43 : townView ? .64 : .5,
+    scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
   },now-lastFrame,reducedMotion);
   const {scale}=camera;
   worldLayer.scale.set(scale);
@@ -385,6 +391,7 @@ function drawFrame(now:number) {
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
   people.traffic(frame,camera,width/scale,height/scale);
+  if (stationFor(currentPlace)) for(const pose of cityStream.sample(stamp)?.actors??[]) people.draw(pose,false);
   for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
   for (const [i,m] of visible.entries()) {
     const p = players[i];
@@ -568,7 +575,7 @@ function switchPlace(place: string, revision?: string): void {
     notice.hidden = true;
     currentPlace = place;
     currentMap = maps.get(place) ?? cafeMap;
-    currentScene = scenes.get(place) ?? currentScene;
+    currentScene = scenes.get(place) ?? cafeScene;
     camera = undefined;
     clearKeyboardIntent();
     movementReadyAt = 0;
@@ -685,6 +692,7 @@ function handlePresence(payload: any): void {
   if (payload.place) {
     switchPlace(String(payload.place), payload.revision ? String(payload.revision) : undefined);
   }
+  hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];
   const me = members.find((item) => item.id === memberId);
   if (me?.position) {
@@ -887,6 +895,10 @@ function connect(): void {
     } catch {
       return;
     }
+    if (payload?.type==="hall") {
+      if (stationFor(currentPlace)) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
+      return;
+    }
     if (payload?.type==="city") {
       if (isTown()) cityStream.receive(payload);
       return;
@@ -944,6 +956,7 @@ window.addEventListener("keydown", (event) => {
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
   if (event.key.toLowerCase() === "e" && !event.repeat && explore) {
     event.preventDefault();
+    if (stationFor(currentPlace)) return hall.interact(here());
     if (explore.interact()) return;
     if (!buy.hidden) buy.click();
     else if (isTown()) explore.nearby(here());
@@ -1161,9 +1174,10 @@ if (joystickBase) {
 
 const destinations: [string, Point, Visit?][] = [
   ["Liwasan Park", TOWN_SQUARE_SPAWN], ["Kape · Enter", TOWN_SQUARE_CAFE_DOOR],
-  ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],
-  ...STATIONS.map(station=>[station.name+" · Rail",station] as [string,Point]),
-  ["Waterfront",{x:36,y:71}],
+  ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],["Taxi rank · Liwasan Park",{x:38,y:43}],
+  ...STATIONS.map(station=>[station.name+" · Rail",station,{tile:station,sprite:"station"}] as [string,Point,Visit]),
+  ["West waterfront",{x:1,y:36}],
+  ...districtStops.map(d=>[d.name,{x:d.x,y:d.y}] as [string,Point]),
   ...LOT_SPECS.map(l => [l.name,{x:l.tiles[0].x-1,y:l.tiles[0].y}] as [string,Point])
 ];
 
@@ -1196,6 +1210,9 @@ async function start() {
   coffee = cafeGround.addChild(new PIXI.Sprite(textures.get("coffee")));
   coffee.anchor.set(.5);
   coffee.setSize(27,23);
+  hall=concourse(textures,dolls,walkTo,send,toast);
+  sceneLayer.addChild(hall.root);
+  hall.sync(currentPlace,0,0);
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
   depthLayer = worldLayer.addChild(new PIXI.Container());
   depthLayer.sortableChildren = true;
@@ -1203,7 +1220,7 @@ async function start() {
   railLayer=worldLayer.addChild(new PIXI.Container());
   rail=railway(railLayer);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform);
-  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,send);
+  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send);
   for (const [sprite,[name]] of Object.entries(landmarks)) {
     if (["train","boat","shelter"].includes(sprite)) continue;
     const target = town.targets.filter(t=>t.sprite===sprite && t.tile.y>=0 && t.tile.y<townSquareMap.height)
@@ -1219,6 +1236,7 @@ async function start() {
       x:(event.clientX-rect.left)*app.screen.width/rect.width,
       y:(event.clientY-rect.top)*app.screen.height/rect.height
     });
+    if (stationFor(currentPlace)) return hall.click(p);
     const chair = !isTown() && cafeScene.seats.find(s => s.position.x === Math.floor(p.x/TILE) && s.position.y === Math.floor(p.y/TILE));
     if (chair) {
       send(chair.id === mySeat ? {kind:"releaseSeat"} : {kind:"claimSeat",seatId:chair.id});
@@ -1226,6 +1244,11 @@ async function start() {
     }
     const station=isTown() && rail.pick(p);
     if (station) return explore.visit(station);
+    if (isTown()) {
+      const taxi=foot({x:38,y:43},true);
+      if(Math.abs(p.x-taxi.x+41)<48 && Math.abs(p.y-taxi.y+97)<24)
+        return explore.visit({sprite:"taxiStand",tile:{x:38,y:43}});
+    }
     const hit = people.pick(p);
     const target = isTown() ? town.pick(p) : undefined;
     if (hit && (!target || hit.z>target.art.zIndex)) {

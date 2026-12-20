@@ -85,21 +85,29 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   const cars = fleet.map(car => {
     const root = layer.addChild(new Container());
     if (car.road.vertical) root.scale.x=-1;
-    const key = (car.kind === "police" ? "policeCar" : car.kind) + (car.direction === 1 ? "" : "Back");
+    const key = car.kind==="police"?"policeCar":car.kind;
     const shadow = root.addChild(new Graphics());
-    const width = (car.length + .59) * (car.kind==='bus' ? 54 : 60);
+    const width = (car.length + .55) * (car.kind==="bus"?52:58);
     shadow.ellipse(0, 0, width*.52, width*.142).fill({color:0x14202c,alpha:.36});
     shadow.rotation = .44;
     const body = root.addChild(new Sprite(frames.get(key)));
     body.anchor.set(.5,.7);
     body.scale.set(width / body.texture.width);
-    if (car.kind==="bus") body.height = width*.64;
+    // Match the wheel axis in each atlas frame to the street's 2:1 projection.
+    const orient=()=>{
+      body.texture=frames.get(key+(car.direction===1?"":"Back"))!;
+      body.scale.set(width/body.texture.width);
+      const slope=car.kind==="bus"?(car.direction===1 ? .42:.43):car.kind==="ambulance" ? .435:.5;
+      body.skew.y=Math.atan(.5-slope);
+      lights.x=width*(car.direction===1 ? .06:-.06);
+    };
     const lights = root.addChild(new Graphics());
     if (car.kind === "ambulance" || car.kind === "police") {
       lights.position.set(width * (car.direction === 1 ? .06 : -.06), body.height * -.46);
       for (const x of [-8,8]) lights.circle(x,0,6).fill(x < 0 ? 0xff533d : 0x8ccfff).circle(x,0,3).fill(0xfff5d6);
     }
-    return { root, car, lights };
+    orient();
+    return { root, car, lights, orient };
   });
   function draw(pose: ActorPose, town: boolean, name?: string, mine = false, call?:StreetCall) {
     const { id, sprite, action, facing, phase } = pose;
@@ -170,8 +178,10 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         const point=platformPoint(rider);
         if (point) waiting.set(rider.npc?rider.id:"member/"+rider.id,point);
       }
-      frame.cars.forEach(([x,y,state,request],i)=>{
-        Object.assign(fleet[i],{x,y,state,request});
+      frame.cars.forEach(([x,y,state,request,direction],i)=>{
+        const turned=fleet[i].direction!==direction;
+        Object.assign(fleet[i],{x,y,state,request,direction});
+        if (turned) cars[i].orient();
       });
       for (const pose of frame.actors) {
         const center = waiting.get(pose.id)??foot(pose,true);
@@ -187,7 +197,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     }
     for (const {root,car,lights} of cars) {
       const center = foot(worldPosition(car),true);
-      root.visible = town && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
+      root.visible = town && car.state!=="depot" && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
       if (!root.visible) continue;
       root.position.copyFrom(center);
       root.zIndex = depthKey(car,5);
@@ -197,12 +207,12 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   function pick(p:Point) {
     const person = hits.filter(({root})=>Math.abs(p.x-root.x)<23 && p.y<root.y && p.y>root.y-77)
       .sort((a,b)=>b.root.zIndex-a.root.zIndex)[0];
-    if (person) return {role:person.pose.sprite,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
+    if (person) return {role:person.pose.sprite,home:person.pose.home,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
     for (const {root,car} of cars) {
       if (!root.visible) continue;
       const x = (p.x-root.x)*root.scale.x;
       if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {
-        return {role:car.kind,call:calls.find(c=>c.vehicle===car.id),
+        return {role:car.kind,home:undefined,call:calls.find(c=>c.vehicle===car.id),
           state:car.state,id:car.id,z:root.zIndex};
       }
     }
