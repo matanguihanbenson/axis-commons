@@ -75,14 +75,16 @@ function createCrosswalk(
 ): PIXI.Graphics {
   const graphics = new PIXI.Graphics();
   const stripes = 6;
+  const roadWidth = endY - startY + 1;
   for (let index = 0; index < stripes; index += 1) {
-    const stripeStartX = x - 0.72 + index * 0.26;
-    const stripeEndX = stripeStartX + 0.13;
+    const stripeCenterY = startY + ((index + 0.5) * roadWidth) / stripes;
+    const stripeHalfLength = 0.55;
+    const stripeHalfWidth = 0.07;
     const corners = [
-      { x: stripeStartX, y: startY },
-      { x: stripeEndX, y: startY },
-      { x: stripeEndX, y: endY + 1 },
-      { x: stripeStartX, y: endY + 1 }
+      { x: x - stripeHalfLength, y: stripeCenterY - stripeHalfWidth },
+      { x: x + stripeHalfLength, y: stripeCenterY - stripeHalfWidth },
+      { x: x + stripeHalfLength, y: stripeCenterY + stripeHalfWidth },
+      { x: x - stripeHalfLength, y: stripeCenterY + stripeHalfWidth }
     ].map((point) => {
       const projected = projectTile(point, mapHeight);
       return { x: projected.x + ISO_HALF_WIDTH, y: projected.y };
