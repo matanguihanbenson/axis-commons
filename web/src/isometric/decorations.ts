@@ -36,19 +36,19 @@ export function createIsoDecoration(
     graphic.rect(-20, -9, 5, 13).fill({ color: 0x45413b });
     graphic.rect(20, -9, 5, 13).fill({ color: 0x45413b });
   } else if (kind === "fountain") {
-    graphic.ellipse(0, 8, 124, 58).fill({ color: 0x1f332d, alpha: 0.24 });
-    graphic.ellipse(0, 2, 118, 54).fill({ color: 0xb8ae95 });
-    graphic.ellipse(0, -2, 108, 48).fill({ color: 0x9b917d });
-    graphic.ellipse(0, -7, 96, 42).fill({ color: 0x4aa7b2 });
-    graphic.ellipse(0, -11, 82, 35).fill({ color: 0x3f939d });
-    graphic.ellipse(0, -16, 58, 24).fill({ color: 0xcfc7af });
-    graphic.ellipse(0, -22, 40, 17).fill({ color: 0x57b8bf });
-    graphic.ellipse(0, -27, 24, 10).fill({ color: 0xdce8e2 });
-    graphic.ellipse(-24, -13, 16, 6).fill({ color: 0xd9ffff, alpha: 0.7 });
-    graphic.ellipse(18, -8, 14, 5).fill({ color: 0xd9ffff, alpha: 0.55 });
-    graphic.ellipse(2, -31, 7, 7).fill({ color: 0xf2f7ef });
-    graphic.ellipse(0, -34, 4, 4).fill({ color: 0x8fd0d8, alpha: 0.8 });
+    graphic.ellipse(0, 14, 136, 64).fill({ color: 0x17231d, alpha: 0.24 });
+    graphic.ellipse(0, 4, 128, 60).fill({ color: 0x9f9580 });
+    graphic.ellipse(0, 4, 128, 60).stroke({ color: 0x5f5646, width: 4, pixelLine: true });
+    graphic.ellipse(0, -2, 112, 52).fill({ color: 0x7f7564 });
+    graphic.ellipse(0, -8, 96, 44).fill({ color: 0x45a7b2 });
+    graphic.ellipse(0, -12, 82, 37).fill({ color: 0x3b939d });
+    graphic.ellipse(0, -16, 26, 13).fill({ color: 0xcfc7af });
+    graphic.ellipse(0, -22, 12, 6).fill({ color: 0xe8f5f0 });
+    graphic.ellipse(-28, -10, 18, 7).fill({ color: 0xcffcff, alpha: 0.65 });
+    graphic.ellipse(22, -6, 16, 6).fill({ color: 0xcffcff, alpha: 0.5 });
+    graphic.ellipse(0, -28, 5, 5).fill({ color: 0xffffff, alpha: 0.85 });
   } else {
+
     graphic.ellipse(0, 2, 27, 10).fill({ color: 0x24382a, alpha: 0.18 });
     graphic.poly([-21, -13, 12, -13, 22, -4, -11, -4], true).fill({ color: 0xa95439 });
     graphic.poly([-21, -19, 12, -19, 22, -10, -11, -10], true).fill({ color: 0xd88b57 });
