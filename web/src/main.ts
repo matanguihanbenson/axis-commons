@@ -1665,6 +1665,7 @@ async function start(): Promise<void> {
   markerLayer.addChild(destinationMarker);
   worldLayer.addChild(sceneLayer, depthLayer, markerLayer);
   app.stage.addChild(worldLayer);
+  (window as any).worldLayer = worldLayer;
   await ensureTextures();
   createTraffic();
   updateSeats();

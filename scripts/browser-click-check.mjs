@@ -116,7 +116,11 @@ async function main() {
     }
     await sleep(500);
 
-    const transform = computeTransform(width, height);
+    const transformResult = await send("Runtime.evaluate", {
+      expression: "({ x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x })",
+      returnByValue: true
+    });
+    const transform = transformResult.result.value;
     const tile = { x: 24, y: 24 };
     const point = scenePoint(tile);
     const clickX = Math.round(transform.x + point.x * transform.scale);

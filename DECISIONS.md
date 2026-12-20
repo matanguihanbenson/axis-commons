@@ -923,3 +923,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/public/assets`
+
+### D-076
+- Date: 20 December 2026
+- Area: Crosswalk rendering
+- Context: Crosswalk stripes were drawn perpendicular to the road instead of along it, so they did not follow the road or its isometric angle.
+- Decision: Draw each crossing as horizontal stripes in tile coordinates so they project along the road, stacked across the road width and kept inside the kerbs.
+- Alternatives considered: Keep vertical stripes; rotate a flat graphic with PIXI after projection.
+- Why: Tile-coordinate geometry already follows the isometric projection and keeps the crossing aligned with the road.
+- Evidence: Browser screenshots at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/renderer.ts`
