@@ -4,6 +4,14 @@ import { purpose, type CallView as StreetCall } from "../../../src/world/city/fr
 
 export type Visit = { tile:Point; sprite:string };
 export const landmarks: Record<string,[string,string,string]> = {
+  fairGate:["Orchard Fair","Explore the fair","The Ferris wheel and carousel are beside the arcade."],
+  zooGate:["Canopy Zoo","Visit the habitats","Follow the garden paths and select an animal to watch it."],
+  elephant:["Elephant grove","Watch the elephants","The calf follows the adult through the shade."],
+  panda:["Bamboo grove","Watch the pandas","The smaller panda has come out to explore."],
+  giraffe:["Giraffe lookout","Watch the giraffes","The pair are moving along the tree line."],
+  zebra:["Zebra meadow","Watch the zebras","Compare the stripes on the two zebras."],
+  flamingo:["Flamingo lagoon","Watch the flamingos","Look for their long legs in the shallows."],
+  penguin:["Penguin cove","Watch the penguins","The youngest penguin stays near the water."],
   tower:["Skyview Tower","See the skyline","Use + to return to street level."],
   mall:["Liwasan Mall","Try an outfit","Choose a look for your next walk."],
   cinema:["Star Cinema","Watch a short","A boat slips under the old bridge. A blossom lands on deck."],
@@ -13,7 +21,7 @@ export const landmarks: Record<string,[string,string,string]> = {
   arcade:["Arcade","Play a round","Find the star behind one of three doors."],
   carousel:["Carousel","Light the carousel","The horses are ready for the evening fair."],
   gate:["Lantern Gate","Light the lanterns","Follow the lanterns to the fair."],
-  wheel:["Ferris wheel","Take in the view","The waterfront stretches past the last office tower."],
+  wheel:["Ferris wheel","Take in the view","See the lanterns, carousel and gardens of Orchard Fair."],
   playground:["Playground","Play a round","Find the star behind one of three doors."],
   office:["Harbor Offices","See the skyline","The plaza is just below the west windows."],
   hotel:["Bay Hotel","See the skyline","You can see the railway from the roof."],

@@ -223,7 +223,7 @@ test("isometric projection places 2:1 tiles and picks their centers", () => {
 test("two-way streets maintain spacing and vehicles return through a depot", () => {
   const fleet = createTraffic(TRAFFIC_ROADS, TOWN_SQUARE_WIDTH);
   assert.equal(TRAFFIC_ROADS.length, TOWN_SQUARE_ROADS.length);
-  assert.equal(TOWN_SQUARE_HEIGHT, 288);
+  assert.equal(TOWN_SQUARE_HEIGHT, 360);
   assert.ok(new Set(fleet.map(v => v.cruise)).size > 15);
   let turns = 0;
   for (let t = 0; t < 120000; t += 80) {

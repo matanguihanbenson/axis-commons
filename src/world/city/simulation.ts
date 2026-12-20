@@ -1,11 +1,12 @@
+import { sendIdle } from "./navigation.js";
 import { HallVisits } from "./station.js";
 import type { Point } from "../../protocol.js";
 import { TOWN_SQUARE_WIDTH } from "../townSquareLayout.js";
 import { CITY_ROADS } from "./cityLayout.js";
-import { createTraffic, stepTraffic } from "./traffic.js";
+import { createTraffic, stepTraffic, worldPosition } from "./traffic.js";
 import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from "./dispatch.js";
 import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
-import { departure, trainAt, type Line } from "./transit.js";
+import { departure, trainAt, trains, railSign, type Line } from "./transit.js";
 import type { ActorPose, CityFrame } from "./frame.js";
 
 interface Booking {
@@ -27,7 +28,7 @@ export class City {
   private serial=0;
   clock=0;
 
-  constructor(private random:()=>number=Math.random,count=143) {
+  constructor(private random:()=>number=Math.random,count=308) {
     this.residents=population(random,count);
   }
 
@@ -102,7 +103,7 @@ export class City {
 
   private riders(arrive:(id:string,at:Point)=>void) {
     this.halls.advance(this.clock);
-    const train=trainAt(this.clock/1000);
+    const services=trains.map((id,i)=>({id,...trainAt(this.clock/1000,i)})).filter(t=>t.doors);
     for (const [id,b] of this.bookings) {
       const {line,job}=b;
       if (job) {
@@ -115,9 +116,8 @@ export class City {
           resume(b.npc,line.to);
           continue;
         }
-        if (!train.doors) continue;
-        if (!b.vehicle && train.station===line.from.id && train.direction===Math.sign(line.to.y-line.from.y)) b.vehicle="train";
-        if (!b.vehicle || train.station!==line.to.id) continue;
+        if (!b.vehicle) b.vehicle=services.find(t=>t.station===line.from.id && t.direction===railSign(line.from,line.to))?.id;
+        if (!services.some(t=>t.id===b.vehicle && t.station===line.to.id)) continue;
         if (b.npc) {
           this.halls.enter(id,b.npc.sprite,line.to.id,this.clock,true);
           b.vehicle="exit";
@@ -131,15 +131,23 @@ export class City {
   }
 
   // The host calls this only while the town is occupied. Rendering never advances this clock.
-  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point)=>void) {
-    for (let remaining=ms;remaining>0;remaining-=50) {
-      const tick=Math.min(50,remaining),dt=tick/1000;
+  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point)=>void,streetBudget=ms) {
+    // Weather and departures use elapsed time even when the host stalls.
+    // Sample each dwell window to avoid skipping boarding or disembarkation.
+    const streetTime=Math.min(ms,streetBudget);
+    for(let delay=ms-streetTime;delay>0;delay-=3000) {
+      this.clock+=Math.min(3000,delay);
+      this.riders(arrive);
+    }
+    for (let remaining=streetTime;remaining>0;remaining-=100) {
+      const tick=Math.min(100,remaining),dt=tick/1000;
       this.clock+=tick;
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
       for (const c of this.residents) walkCitizen(c,dt,this.random,line=>this.book(c.id,line,c));
       this.encounters();
       for (const job of this.jobs) stepJob(job,this.fleet,dt);
       this.riders(arrive);
+      if(this.clock%2400<tick) sendIdle(this.fleet,Math.floor(this.clock/2400));
       for (let i=this.jobs.length-1;i>=0;i--) {
         const job=this.jobs[i];
         if (job.stage!=="complete") continue;
@@ -169,7 +177,10 @@ export class City {
     }
     const seconds=this.clock/1000;
     return {type:"city",clock:this.clock,serverNow,
-      cars:this.fleet.map(v=>[v.x,v.y,v.state,v.request,v.direction]),
+      cars:this.fleet.map(v=>{
+        const p=worldPosition(v);
+        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),v.journey?.heading,v.journey?.label];
+      }),
       actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
       riders:[...this.bookings.values()].filter(b=>!this.halls.inside(b.id) && (b.npc || visible(b.id))).map(b=>({
         id:b.id,npc:!!b.npc,line:b.line.id,mode:b.line.mode,vehicle:b.vehicle,

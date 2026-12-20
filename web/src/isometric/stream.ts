@@ -28,10 +28,15 @@ export class CityStream {
     const mix=(x:number,y:number)=>x+(y-x)*t;
     const actors=new Map(b.actors.map(p=>[p.id,p]));
     return {...a,clock:mix(a.clock,b.clock),serverNow:target,
-      cars:a.cars.map(([x,y,state,job,direction],i)=>{
+      cars:a.cars.map(([x,y,state,job,direction,vertical,heading,target],i)=>{
         const next=b.cars[i];
-        if (direction!==next[4] || Math.abs(next[0]-x)>8) return [x,y,state,job,direction];
-        return [mix(x,next[0]),mix(y,next[1]),state,job,direction];
+        if (Math.hypot(next[0]-x,next[1]-y)>8 || state==="depot") return a.cars[i];
+        let angle=heading;
+        if (angle!=null && next[6]!=null) {
+          const delta=next[6]-angle;
+          angle+=t*Math.atan2(Math.sin(delta),Math.cos(delta));
+        }
+        return [mix(x,next[0]),mix(y,next[1]),state,job,direction,vertical,angle,target];
       }),
       actors:a.actors.map(p=>{
         const q=actors.get(p.id);

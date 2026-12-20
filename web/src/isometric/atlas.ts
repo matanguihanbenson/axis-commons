@@ -1,3 +1,4 @@
+import { parkFrames } from "./wildlife.js";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { ISOMETRIC_TILE_FILES } from "./tiles.js";
 
@@ -113,5 +114,11 @@ export async function loadCity() {
       frames.set(name,texture);
     })
   ]);
+  parkFrames((key,board)=>{
+    const texture=Texture.from(board);
+    texture.source.scaleMode="nearest";
+    silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
+    frames.set(key,texture);
+  });
   return frames;
 }

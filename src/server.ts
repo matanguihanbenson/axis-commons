@@ -123,7 +123,7 @@ function updateTownClock() {
   let last=Date.now();
   townTick=setInterval(()=>{
     const now=Date.now();
-    if (world.stepCity(Math.max(0,Math.min(500,now-last)))) broadcastPresence();
+    if (world.stepCity(Math.max(0,Math.min(30_000,now-last)),300)) broadcastPresence();
     last=now;
     let packet:string|undefined;
     for (const [socket,{memberId}] of clients) {

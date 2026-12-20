@@ -1,3 +1,5 @@
+import { navigate } from "./navigation.js";
+import { worldPosition } from "./traffic.js";
 import type { TrafficVehicle } from "./traffic.js";
 import { clearCrossing, profiles, type VehicleKind } from "./trafficRoutes.js";
 import { purpose, type ActorPose, type CallView, type Stage } from "./frame.js";
@@ -26,7 +28,7 @@ export interface Job {
 export function pickup(id:string,line:Line,rider:string,sprite:string,player:boolean,reason:string):Job {
   if (line.mode==="train") throw new Error("Rail service uses the station timetable.");
   const curb=curbOf(line.from);
-  const side=line.to.x>line.from.x?1:-1;
+  const side=line.pickupSide??(line.to.x>line.from.x?1:-1);
   const road=TRAFFIC_ROADS.find(r=>r.centerY===curb-side*2 || (line.from.id==="terminal" && r.centerY===27))!;
   return {id,kind:line.mode,road:road.id,side,at:line.from.x,curb,destination:line.to.x,
     rider,sprite,player,line,reason,stage:"waiting",elapsed:0};
@@ -41,9 +43,9 @@ export function report(job:Job) {
 
 export function view(job:Job):CallView {
   const {id,kind,road,at,curb,destination,reason,stage,car}=job;
-  const riding = car && (stage==="leaving" || stage==="unloading");
+  const riding = car && (stage==="leaving" || stage==="unloading")?worldPosition(car):undefined;
   return {id,kind,road,at,curb,destination,reason,stage,vehicle:car?.id,
-    x:riding?car.x:at,y:riding?car.y:curb};
+    x:riding?riding.x:at,y:riding?riding.y:curb};
 }
 
 function assign(call:Job, fleet:TrafficVehicle[]) {
@@ -52,15 +54,35 @@ function assign(call:Job, fleet:TrafficVehicle[]) {
     x>=3 && BOULEVARDS.every(s=>Math.abs(x-s)>=4) && clearCrossing(road,x,call.kind));
   if (stop===undefined) return;
   const distance = (v:TrafficVehicle) => (stop-v.x)*call.side;
-  const car = fleet.filter(v=>v.kind===call.kind && v.direction===call.side && v.road.id===call.road &&
-    v.state!=="depot" && !v.request && (v.stop===stop && !v.served ||
+  let car:TrafficVehicle|undefined = fleet.filter(v=>v.kind===call.kind && v.direction===call.side && v.road.id===call.road &&
+    v.state!=="depot" && !v.journey?.reserved && !v.request && (v.stop===stop && !v.served ||
       v.served && Math.abs(v.x-v.stop)>7 && distance(v)>v.speed*v.speed/(3*profiles[v.kind].acceleration)+1))
     .sort((a,b)=>distance(a)-distance(b))[0];
+  // Compare the nearest direct approach with drivers that can turn in
+  // from a boulevard. A driver committed to a junction must clear it first.
+  let best=car?distance(car):Infinity;
+  let via:TrafficVehicle|undefined;
+  if (best>26 && (car || call.elapsed>.5 || !call.line)) for(const v of fleet) {
+    if (!v.road.vertical || v.request || v.kind!==call.kind || !v.served || v.journey?.reserved ||
+        v.state==="depot" || v.state==="service") continue;
+    const before=(road.centerY-v.x)*v.direction,after=(stop-v.road.centerY)*call.side;
+    const cost=before+after+8;
+    if(before>=10 && after>=7 && cost<best) {best=cost;via=v;}
+  }
+  if(via) {
+    const original=via.journey;
+    via.journey=undefined;
+    if(navigate(via,road,stop,call.side,call.reason)) car=via;
+    else via.journey=original;
+  }
   if (!car) return;
+  if(car.road===road) car.journey=undefined;
   car.request=call.id;
   if (car.state==="service") car.serviceTime=0;
-  car.stop=stop;
-  car.served=false;
+  if(!car.journey) {
+    car.stop=stop;
+    car.served=false;
+  }
   call.car=car;
   call.stage="responding";
   call.elapsed=0;
@@ -93,9 +115,18 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       if (!car || car.state==="service") break;
       if (job.kind==="police") return transition("complete");
       car.request=job.id;
+      if(job.line?.dropSide) {
+        const {to,dropSide}=job.line;
+        const target=TRAFFIC_ROADS.find(r=>r.centerY===to.y-dropSide*2)!;
+        if(!navigate(car,target,to.x,dropSide,to.name)) throw Error("Unreachable curb "+job.line.id);
+      }
       transition("leaving");
       break;
     case "leaving":
+      if(job.line?.dropSide) {
+        if(car?.state==="service") transition("unloading");
+        break;
+      }
       // Leave the terminal on its original curve before steering to the second stop.
       if (!car || Math.abs(car.x-job.at)<7) break;
       if (car.stop!==job.destination) {
@@ -121,7 +152,7 @@ export function streetActors(call:Job): ActorPose[] {
     const t=vehicle ? clamp(vehicle.serviceTime/profiles[kind].dwell) : 1;
     const progress=clamp((t-.1)/.52);
     const end=call.destination;
-    const sidewalk=curb===23?25:curb;
+    const sidewalk=call.line?.to.y??(curb===23?25:curb);
     const aid=kind==="ambulance";
     const door=end+side*(aid?-1.3:kind==="bus"?1.15:0);
     const x=door+(end-door)*progress+(vehicle||aid?0:side*elapsed);

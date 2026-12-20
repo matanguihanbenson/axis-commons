@@ -28,7 +28,7 @@ test("rail foundations stay clear of roads and the shuttle reverses only at a pl
   for (let i=0;i<1280;i++) {
     const train=trainAt(i/10);
     const next=trainAt((i+1)/10);
-    assert.ok(Math.abs(next.y-train.y)<.43);
+    assert.ok(Math.hypot(next.x-train.x,next.y-train.y)<2.15);
     if (train.doors) assert.equal(train.y,STATIONS.find(s=>s.id===train.station)?.y);
     if (train.direction!==next.direction) assert.ok(next.doors);
   }
@@ -214,7 +214,8 @@ test("a disconnect releases a platform space but reconnect preserves a boarded p
   world.disconnect("ben");
   assert.equal(riders().length,1);
   world.reconnect("ben");
-  assert.deepEqual(riders().map(r=>r.vehicle),["train","train"]);
+  assert.ok(riders()[0].vehicle?.startsWith("train"));
+  assert.equal(riders()[1].vehicle,riders()[0].vehicle);
   world.stepCity(16000);
   assert.equal(riders().length,0);
   assert.equal(world.getPlace("ben"),"station/north");

@@ -127,6 +127,7 @@ async function main(origin) {
       for (const sprite of ["police","doctor","medic","nurse","construction-worker","taxi-driver"]) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
+      await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
       await screenshot("park-"+width);
       // Screen-space check relative to the feet at spawn, independent of game projection helpers.
       const dx = width<500 ? 50 : 51;
@@ -145,7 +146,7 @@ async function main(origin) {
         send("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37})));
       await waitFor(()=>sent.length>count,"keyboard tap");
       assert.deepEqual(sent.at(-1).intention.destination,{x:38,y:38});
-      await evaluate("document.querySelector('#guide').value='2';document.querySelector('#guide').dispatchEvent(new Event('change'))");
+      await evaluate("document.querySelector('#guide').value=[...document.querySelectorAll('#guide option')].find(o=>o.text==='BBQ skewer').value;document.querySelector('#guide').dispatchEvent(new Event('change'))");
       await waitFor(()=>evaluate("!document.querySelector('#buy').hidden"),"stall arrival");
       const walk=received.filter(m=>m.data?.stepDurationsMs).at(-1).data;
       const arrival=walk.startedAt+walk.stepDurationsMs.reduce((a,b)=>a+b,0);
@@ -187,7 +188,7 @@ async function main(origin) {
         await waitFor(passenger,"gate at Liwasan Central");
         await sleep(450);
         await screenshot("rail-station");
-        await waitFor(()=>passenger()?.vehicle==="train","train boarding");
+        await waitFor(()=>passenger()?.vehicle?.startsWith("train"),"train boarding");
         await waitFor(()=>city.clock%64000>=9000 && city.clock%64000<14000,"train in motion");
         await screenshot("rail-ride");
         assert.ok(await evaluate("document.querySelector('#rideInfo').textContent.includes('Aboard train')"));
@@ -202,10 +203,26 @@ async function main(origin) {
         await waitFor(()=>received.some(m=>m.data?.destination?.y>100),"a route into the new districts");
         const outer=received.find(m=>m.data?.destination?.y>100).data;
         await waitFor(()=>Date.now()>=outer.startedAt+outer.stepDurationsMs.reduce((s,t)=>s+t,0) &&
-          evaluate("document.querySelector('#locationName').textContent==='Orchard End'"),"streamed arrival in Orchard End");
+          evaluate("document.querySelector('#locationName').textContent==='Orchard Fair'"),"streamed arrival in Orchard End");
         await sleep(500);
         await screenshot("orchard");
         console.log("Cross-district walk passed");
+        for(const [clock,season,weather] of [[370000,"Summer","Rain"],[575000,"Autumn","Rain"],
+          [730000,"Winter","Snow"],[215000,"Spring","Clear"]]) {
+          await evaluate("window.sampleWeatherAt="+clock);
+          await waitFor(()=>evaluate("document.querySelector('#almanac').textContent.endsWith('"+season+" · "+weather+"')"),season+" weather");
+          await sleep(400);
+          await screenshot("fair-"+season.toLowerCase());
+        }
+        await evaluate("delete window.sampleWeatherAt");
+        console.log("Four seasonal render samples passed");
+        await evaluate("guideEl.value=[...guideEl.options].find(o=>o.text==='Bamboo grove').value;guideEl.dispatchEvent(new Event('change'))");
+        await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#choices button')?.textContent==='Watch the pandas'"),"zoo habitat");
+        await evaluate("document.querySelector('#choices button').click()");
+        await sleep(800);
+        assert.match(await evaluate("document.querySelector('#almanac').textContent"),/Spring|Summer|Autumn|Winter/);
+        await screenshot("zoo");
+        console.log("Habitat visit and city clock passed");
       }
     }
     ws.close();
@@ -220,6 +237,15 @@ let web;
 try {
   web = await createServer({
     root: "web", configFile: false, cacheDir: "../node_modules/.vite-browser-test",
+    // Only the isolated visual test can sample another season. The live
+    // city, rider clock and application bundles have no override.
+    plugins:[{
+      name:"season-samples",enforce:"pre",
+      transform(source,id) {
+        if(id.endsWith("/isometric/atmosphere.ts"))
+          return source.replace("climateAt(clock)","climateAt(window.sampleWeatherAt ?? clock)");
+      }
+    }],
     define: { "import.meta.env.VITE_WS_URL": JSON.stringify("ws://127.0.0.1:" + port) },
     server: { host: "127.0.0.1", port: 5188, strictPort: false, hmr: false },
     logLevel: "error"

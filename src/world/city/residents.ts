@@ -1,7 +1,7 @@
 import { clearCrossing } from "./trafficRoutes.js";
 import type { Point } from "../../protocol.js";
 import { createTownSquareMap, findPath, isWalkable, manhattan } from "../map.js";
-import { DISTRICTS, districtIndex, districtStops, BOULEVARDS, MARKET, STATIONS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
+import { DISTRICTS, districtIndex, districtStops, BOULEVARDS, MARKET, STATIONS, ZOO, FAIR, HABITATS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
 import { TRAFFIC_ROADS } from "./cityLayout.js";
 import type { ActorPose } from "./frame.js";
 import { LINES, type Line } from "./transit.js";
@@ -12,6 +12,7 @@ export interface Citizen extends Point {
   sprite:string;
   home:Place;
   unit:number;
+  parkRegular?:boolean;
   work:Place;
   goal:Place;
   path:Point[];
@@ -38,11 +39,13 @@ const doors:Place[]=TOWN_SQUARE_BUILDING_FOOTPRINTS.flatMap(b=>{
 const neighborhoods=DISTRICTS.map((_,i)=>doors.filter(d=>districtIndex(d)===i));
 const shops=neighborhoods[0];
 const stalls=MARKET.map(s=>({x:s.x+1,y:s.y,activity:"shopping"})).filter(p=>isWalkable(map,p));
+const attractions:Place[]=[ZOO,FAIR,...HABITATS.map(h=>({x:h.x+2,y:h.y})),{x:33,y:99},{x:39,y:99},{x:35,y:104}]
+  .map(p=>({...p,activity:"sightseeing"}));
 const plazas:Place[]=[...stalls,{x:38,y:39,activity:"resting"},{x:39,y:35,activity:"resting"},
   {x:36,y:22,activity:"commuting"},{x:59,y:36,activity:"resting"}];
 const homes=shops.filter(s=>s.activity==="visiting apartment");
 const offices=shops.filter(s=>s.activity==="at work");
-const spots=[...shops,...plazas,...STATIONS.map(p=>({...p,activity:"commuting"}))];
+const spots=[...shops,...plazas,...STATIONS.slice(0,3).map(p=>({...p,activity:"commuting"}))];
 const sidewalks=TRAFFIC_ROADS.filter(r=>r.centerY<72).flatMap(r=>[r.centerY-2,r.centerY+2]);
 const access=sidewalks.flatMap(y=>Array.from({length:64},(_,i)=>({x:i+4,y,activity:"walking"}))
   .filter(p=>isWalkable(map,p) && BOULEVARDS.every(x=>Math.abs(x-p.x)>2)));
@@ -91,15 +94,15 @@ export function population(random:()=>number, count=68) {
   const pick=<T>(a:T[])=>a[Math.floor(random()*a.length)];
   const list:Citizen[]=[];
   for (let i=0;i<count;i++) {
-    const d=i<68 ? 0 : 1+(i-68)%(DISTRICTS.length-1);
+    const d=i<84 ? 0 : i<108 ? districtIndex(ZOO) : 1+(i-108)%(DISTRICTS.length-1);
     const block=neighborhoods[d];
     const units=d?block.filter(s=>s.activity==="visiting apartment"):homes;
     const home={...pick(units),activity:"home"};
     const work=d?{...pick(block),activity:"at work"}:pick(offices);
     const profession=d?"local":i%9===0?"courier":i%23===0?"pickpocket":"local";
-    const origin=d?pick(block):i%3===0 ? pick(access) : pick(spots);
+    const origin=d===districtIndex(ZOO)?pick(attractions):d?pick([...block,...block.filter(p=>Math.abs(p.y-districtStops[d-1].y)<12)]):i%3===0 ? pick(access) : pick(spots);
     const c:Citizen={x:origin.x,y:origin.y,id:"neighbor/"+i,sprite:i%7?"citizen":"elder",home,work,unit:i+101,
-      goal:origin,activity:origin.activity,path:[],direction:{x:1,y:0},profession,
+      parkRegular:i>=84 && i<108,goal:origin,activity:origin.activity,path:[],direction:{x:1,y:0},profession,
       speed:profession==="courier"?2.45:.92+random()*.63,breakTime:random()*3,
       cashBag:origin.activity==="shopping",fatigue:random()*40,caution:0,busy:false};
     list.push(c);
@@ -110,7 +113,13 @@ export function population(random:()=>number, count=68) {
 function chooseGoal(c:Citizen,random:()=>number) {
   const choose=<T>(a:T[])=>a[Math.floor(random()*a.length)];
   const district=districtIndex(c.home);
+  if (c.parkRegular && c.fatigue<86) return choose(attractions);
+  if (c.profession==="local" && c.activity==="home" && random()<.22) {
+    const dest=choose(STATIONS.filter(s=>districtIndex(s)!==district && Math.abs(s.x-c.x)+Math.abs(s.y-c.y)<155));
+    return {...dest,activity:"sightseeing"};
+  }
   if (district) {
+    if(district===districtIndex(ZOO) && !c.cashBag && c.fatigue<50 && random()<.72) return choose(attractions);
     if (c.activity==="home") return c.work;
     if (c.cashBag || c.fatigue>52 || random()<.38) return c.home;
     if (random()<.3) return {...districtStops[district-1],activity:"resting"};
@@ -161,7 +170,7 @@ export function walkCitizen(c:Citizen,dt:number,random:()=>number,book:(line:Lin
       return;
     }
     c.goal=chooseGoal(c,random);
-    c.nextRide=c.profession==="local" && !districtIndex(c.home)?planRide(c,c.goal,c.cashBag || c.fatigue>30):undefined;
+    c.nextRide=c.profession==="local" && (districtIndex(c.goal)!==districtIndex(c) || !districtIndex(c.home))?planRide(c,c.goal,c.cashBag || c.fatigue>30):undefined;
     c.activity="en route";
     route(c,c.nextRide?.from??c.goal);
     return;

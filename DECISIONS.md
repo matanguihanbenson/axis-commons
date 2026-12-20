@@ -1171,3 +1171,47 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/traffic.ts, dispatch.ts, residents.ts and web/src/isometric/depots.ts
+
+### D-098
+- Date: 20 December 2026
+- Area: Connected region and attractions
+- Context: The owner wanted more land, a busier town and dedicated visitor areas.
+- Decision: Extend D-096 to a 360 × 360 v8 map with 25 districts. Keep eight-tile streaming blocks. Put the fair and six zoo habitats beside Orchard End station. Assign 308 residents to local addresses and visits.
+- Why: The attractions are walkable from a single shared station. Moving the wheel into a fair gives it an entrance, paths, nearby activities and visitors.
+- Evidence: Reachability checks for all district squares and entrances, walkable viewing tiles, wheel location and browser visits.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, src/world/city/residents.ts and web/src/isometric/wildlife.ts
+
+### D-099
+- Date: 20 December 2026
+- Area: Regional Skyline rail
+- Context: The three original stops left most districts off the rail network.
+- Decision: Extend D-095 with a continuous double-track route through all districts. Use 27 halls and thirteen three-car trains. Keep the single-credit fare, cancellations and free card loading. The local route takes 16 seconds per hop including the station dwell.
+- Why: A timed through service lets the two players travel together and follow the same train around bends. The winding line prioritizes coverage and avoids transfers at the cost of long end-to-end rides.
+- Evidence: All ordered station pairs, curve continuity, platforms, a shared train crossing districts and arrival in a hall.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/railPath.ts, src/world/city/transit.ts and web/src/isometric/railway.ts
+
+### D-100
+- Date: 20 December 2026
+- Area: Street navigation
+- Context: The previous fleet could only reverse through depots on the same street.
+- Decision: Extend D-097. Reserve intersections for the duration of a turn. Choose a connecting boulevard and approach the destination from the correct side. Retain local drivers and add through services from Liwasan Park.
+- Why: Drivers need a safe exit lane before turning. Position and heading in the shared frame let a rider follow their driver across street changes.
+- Evidence: Bus and taxi curb arrivals, turn continuity, signal, queue and multiplayer checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/navigation.ts, traffic.ts, dispatch.ts and tests/connected.test.ts
+
+### D-101
+- Date: 20 December 2026
+- Area: Daylight and seasons
+- Context: The owner requested a shared changing environment and seasonal weather.
+- Decision: Use the D-090 to D-093 shared city simulation clock. Set a four-minute game day, one day per season, with daylight transitions, night lighting and six forecast intervals per day. Respect reduced motion.
+- Why: Both players see the same conditions. A shorter calendar makes it possible to observe every season during one local test without an external service.
+- Evidence: Clock, daylight, weather, season and annual repetition checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/climate.ts and web/src/isometric/atmosphere.ts

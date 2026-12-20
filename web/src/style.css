@@ -488,3 +488,6 @@ ul {
 @media (max-width:550px) {
   #concourse:not([hidden]) {grid-template-columns:1fr 1fr;bottom:.45rem;font-size:.8rem}
 }
+#almanac { letter-spacing:.045em; font-size:.65rem; }
+#choices select { background:#ffeabd; color:#183935; border-radius:.65rem; font:inherit; padding:.62rem; width:100%; }
+@media(max-width:650px) { #almanac { font-size:.58rem; } }

@@ -4,7 +4,7 @@ import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH } from "../../../src/world/townSquareLayout.js";
 import { projectWorldPoint, depthKey } from "./projection.js";
 import { CITY_ROADS, CROSS_TRAFFIC, TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
-import { avenueGreen, createTraffic, worldPosition } from "../../../src/world/city/traffic.js";
+import { avenueGreen, createTraffic } from "../../../src/world/city/traffic.js";
 import { platformPoint } from "./railway.js";
 import { facingRow } from "./wardrobe.js";
 import type { loadDolls } from "./dolls.js";
@@ -107,7 +107,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       for (const x of [-8,8]) lights.circle(x,0,6).fill(x < 0 ? 0xff533d : 0x8ccfff).circle(x,0,3).fill(0xfff5d6);
     }
     orient();
-    return { root, car, lights, orient };
+    return { root, car, lights, orient, target:"" };
   });
   function draw(pose: ActorPose, town: boolean, name?: string, mine = false, call?:StreetCall) {
     const { id, sprite, action, facing, phase } = pose;
@@ -178,10 +178,25 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         const point=platformPoint(rider);
         if (point) waiting.set(rider.npc?rider.id:"member/"+rider.id,point);
       }
-      frame.cars.forEach(([x,y,state,request,direction],i)=>{
+      frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target],i)=>{
+        const view=cars[i];
+        // Select the closest compass frame and blend the remaining angle
+        // from the projected tangent, keeping the wheels over the curve.
+        let spin=0;
+        if(heading!=null) {
+          const dx=Math.cos(heading),dy=Math.sin(heading);
+          vertical=Number(Math.abs(dy)>Math.abs(dx));
+          direction=(vertical?dy:dx)>0?1:-1;
+          const angle=Math.atan2((dx+dy)*.5,dx-dy);
+          const base=Math.atan2(direction*.5,vertical?-direction:direction);
+          spin=Math.atan2(Math.sin(angle-base),Math.cos(angle-base))*.62;
+        }
+        view.target=target??"";
+        view.root.rotation=spin;
+        view.root.scale.x=vertical?-1:1;
         const turned=fleet[i].direction!==direction;
         Object.assign(fleet[i],{x,y,state,request,direction});
-        if (turned) cars[i].orient();
+        if (turned) view.orient();
       });
       for (const pose of frame.actors) {
         const center = waiting.get(pose.id)??foot(pose,true);
@@ -196,7 +211,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       red.visible=!green.visible;
     }
     for (const {root,car,lights} of cars) {
-      const center = foot(worldPosition(car),true);
+      const center = foot(car,true);
       root.visible = town && car.state!=="depot" && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
       if (!root.visible) continue;
       root.position.copyFrom(center);
@@ -208,12 +223,12 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const person = hits.filter(({root})=>Math.abs(p.x-root.x)<23 && p.y<root.y && p.y>root.y-77)
       .sort((a,b)=>b.root.zIndex-a.root.zIndex)[0];
     if (person) return {role:person.pose.sprite,home:person.pose.home,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
-    for (const {root,car} of cars) {
+    for (const {root,car,target} of cars) {
       if (!root.visible) continue;
       const x = (p.x-root.x)*root.scale.x;
       if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {
         return {role:car.kind,home:undefined,call:calls.find(c=>c.vehicle===car.id),
-          state:car.state,id:car.id,z:root.zIndex};
+          target,state:car.state,id:car.id,z:root.zIndex};
       }
     }
   }
@@ -225,7 +240,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const index=fleet.findIndex(c=>c.id===id);
     if (index<0) return;
     const [x,y]=frame.cars[index];
-    return worldPosition({...fleet[index],x,y});
+    return {x,y};
   }
   return {draw,traffic,pick,get calls(){return calls;},hits,wave,vehicle};
 }

@@ -1,0 +1,113 @@
+import type { TrafficVehicle } from "./traffic.js";
+import { TOWN_SQUARE_BUILDING_FOOTPRINTS as buildings, townSquareBlocked } from "../townSquareLayout.js";
+import { CROSS_TRAFFIC, TRAFFIC_ROADS } from "./cityLayout.js";
+import { clearCrossing, type RoadBand } from "./trafficRoutes.js";
+
+export type Sign=1|-1;
+export interface Turn {road:RoadBand;direction:Sign}
+export interface Journey {
+  turns:Turn[];
+  at:number;
+  label:string;
+  reserved?:boolean;
+  curve?:number;
+  heading?:number;
+}
+export const insideEdge=1.86;
+
+// All avenues cross every boulevard. Test each possible connector and take
+// the shortest legal path that approaches the destination on its curb side.
+export function navigate(car:TrafficVehicle,end:RoadBand,at:number,side:Sign,label:string) {
+  if(car.journey || car.state==="depot" || !clearCrossing(end,at,car.kind)) return false;
+  const turns:Turn[]=[];
+  const origin=car.road;
+  if(origin===end) {
+    if(side!==car.direction || (at-car.x)*side<5) return false;
+  } else {
+    if(!!origin.vertical===!!end.vertical) {
+      const cross=origin.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
+      let best=Infinity,via:RoadBand|undefined;
+      for(const road of cross) {
+        const first=(road.centerY-car.x)*car.direction,last=(at-road.centerY)*side;
+        if(first>=10 && last>=7 && first+last<best) {
+          best=first+last;via=road;
+        }
+      }
+      if (!via) return false;
+      turns.push({road:via,direction:end.centerY>origin.centerY?1:-1});
+    } else if((end.centerY-car.x)*car.direction<10 || (at-origin.centerY)*side<7) return false;
+    turns.push({road:end,direction:side});
+  }
+  car.journey={turns,at,label};
+  car.stop=turns.length?Infinity:at;
+  car.served=turns.length>0;
+  return true;
+}
+
+// Index building addresses by the curb they face. Avoid asking a driver to
+// stop at an intersection, on a zebra crossing, or in front of a wall.
+const addresses=new Map([...TRAFFIC_ROADS,...CROSS_TRAFFIC].map(road=>{
+  const parallel=road.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
+  const list=buildings.flatMap(b=>{
+    const x=b.x+1,y=b.y+1;
+    const at=road.vertical?y:x;
+    const delta=(road.vertical?x:y)-road.centerY;
+    if(Math.abs(delta)>15 || parallel.some(r=>Math.abs(at-r.centerY)<6)) return [];
+    const curb=road.centerY+Math.sign(delta)*2;
+    if(townSquareBlocked.has(road.vertical?curb+","+at:at+","+curb)) return [];
+    const side=(road.vertical?-delta:delta)>0?1 as const:-1 as const;
+    return [{at,side,service:b.sprite,label:b.sprite+" · "+road.id.replaceAll("-"," ")}];
+  });
+  return [road,list] as const;
+}));
+
+// Keep a pool on local streets between calls. Other drivers have a destination
+// and may be diverted to collect a rider or respond to an incident.
+export function sendIdle(fleet:TrafficVehicle[],period:number) {
+  for(const [i,v] of fleet.entries()) {
+    if(!v.roaming || v.journey || v.request || !v.served || v.state!=="cruise" ||
+        Math.abs(v.x-v.stop)<8) continue;
+    const seed=i*7+v.cycle+period;
+    const cross=v.road.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
+    const ahead=cross.filter(r=>(r.centerY-v.x)*v.direction>=11).sort((a,b)=>(a.centerY-b.centerY)*v.direction);
+    for(let i=0;i<ahead.length;i++) {
+      const road=ahead[(i+seed%Math.min(3,ahead.length))%ahead.length];
+      const stops=addresses.get(road)!.filter(s=>(s.at-v.road.centerY)*s.side>=9 &&
+          Math.abs(s.at-v.road.centerY)<78 && clearCrossing(road,s.at,v.kind));
+      if(!stops.length) continue;
+      const preferred=v.kind==="ambulance"?"clinic":v.kind==="bus"?"apartment":v.kind==="taxi"?"hotel":"office";
+      const stop=stops.find(s=>s.service===preferred)??stops[seed%stops.length];
+      if(navigate(v,road,stop.at,stop.side,stop.label)) break;
+    }
+  }
+}
+
+export function junction(car:TrafficVehicle,turn:Turn) {
+  return car.road.vertical?car.road.centerY*1000+turn.road.centerY:turn.road.centerY*1000+car.road.centerY;
+}
+
+export function roundCorner(car:TrafficVehicle,dt:number) {
+  const route=car.journey!,turn=route.turns[0];
+  const a=turn.road.centerY-car.direction*insideEdge;
+  const b=car.direction===1?car.road.lastLaneY:car.road.firstLaneY;
+  const c=turn.direction===1?turn.road.lastLaneY:turn.road.firstLaneY;
+  const d=car.road.centerY+turn.direction*insideEdge;
+  const t=route.curve??0;
+  const tangent=Math.hypot(2*(c-a)*(1-t),2*(d-b)*t);
+  car.speed=Math.min(1.85,car.speed+dt*1.4);
+  const u=Math.min(1,t+dt*car.speed/tangent);
+  car.x=a+(c-a)*u*(2-u);
+  car.y=b+(d-b)*u*u;
+  route.curve=u;
+  const dx=(c-a)*(1-u),dy=(d-b)*u;
+  route.heading=car.road.vertical?Math.atan2(dx,dy):Math.atan2(dy,dx);
+  if(u<1) return;
+  car.road=turn.road;
+  car.direction=turn.direction;
+  car.x=d;
+  car.y=c;
+  car.terminal=car.kind==="bus" && car.road.id==="station-avenue";
+  route.turns.shift();
+  route.reserved=route.curve=route.heading=undefined;
+  if(!route.turns.length) {car.stop=route.at;car.served=false;}
+}

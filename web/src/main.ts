@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { atmosphere } from "./isometric/atmosphere.js";
 import "./style.css";
 import * as PIXI from "pixi.js";
 import type { Direction, Point } from "../../src/protocol.js";
@@ -7,7 +8,7 @@ import { cafeScene, townSquareScene } from "./scene.js";
 import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
 import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
-import { DISTRICTS, districtIndex, districtStops, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
+import { inZoo, inFair, FAIR, ZOO, DISTRICTS, districtIndex, districtStops, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
@@ -145,6 +146,8 @@ let depthLayer: PIXI.Container;
 
 let town: ReturnType<typeof createTown>;
 const cityStream=new CityStream();
+let lamps:PIXI.Graphics;
+let sky:ReturnType<typeof atmosphere>;
 let rail:ReturnType<typeof railway>;
 let railLayer:PIXI.Container;
 const riderPins=new Map<string,PIXI.Text>();
@@ -313,7 +316,7 @@ function updateLocationLabel(mode?:string) {
   const p = here();
   const station=STATIONS.find(s=>nearStop(p,s));
   const label = !isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
-    station ? station.name : districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.x>=41 && p.y>10 && p.y<26 ? "Lantern Fair" : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
+    station ? station.name : inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
   if (locationNameEl.textContent !== label) locationNameEl.textContent = label;
@@ -367,7 +370,7 @@ function drawFrame(now:number) {
   const riders=frame?.riders.filter(r=>r.vehicle && !r.npc)??[];
   const pointFor=(id:string)=>{
     if (!frame) return;
-    if (id==="train") return trainPoint(frame.clock);
+    if (id.startsWith("train")) return trainPoint(frame.clock,id);
     const car=people.vehicle(id,frame);
     return car && foot(car,true);
   };
@@ -383,9 +386,13 @@ function drawFrame(now:number) {
   worldLayer.scale.set(scale);
   worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
   lastFrame = now;
+  const climate=sky(frame?.clock,width,height);
+  lamps.visible=townView && !!climate?.night;
+  lamps.position.copyFrom(worldLayer.position);
+  lamps.scale.copyFrom(worldLayer.scale);
   railLayer.visible=!!frame;
-  if (frame) rail.update(frame.clock);
-  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching);
+  if (frame) rail.update(frame.clock,camera,width/(2*scale),height*.67/scale,!mine && !frame.riders.some(r=>r.id===memberId));
+  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching,climate);
   for (const pin of riderPins.values()) pin.visible=false;
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
@@ -408,7 +415,7 @@ function drawFrame(now:number) {
       }
       pin.visible=true;
       const seat=riders.filter(r=>r.vehicle===ride.vehicle).findIndex(r=>r.id===m.id);
-      pin.position.set(vehicle.x,vehicle.y-(ride.vehicle==="train"?120:172)-seat*39);
+      pin.position.set(vehicle.x,vehicle.y-(ride.vehicle?.startsWith("train")?120:172)-seat*39);
       continue;
     }
     const done = completedWalkSteps(m.stepDurationsMs ?? [],stamp-(m.pathStartedAt ?? 0));
@@ -1174,6 +1181,7 @@ if (joystickBase) {
 
 const destinations: [string, Point, Visit?][] = [
   ["Liwasan Park", TOWN_SQUARE_SPAWN], ["Kape · Enter", TOWN_SQUARE_CAFE_DOOR],
+  ["Canopy Zoo",ZOO],["Orchard Fair · amusement park",FAIR],
   ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],["Taxi rank · Liwasan Park",{x:38,y:43}],
   ...STATIONS.map(station=>[station.name+" · Rail",station,{tile:station,sprite:"station"}] as [string,Point,Visit]),
   ["West waterfront",{x:1,y:36}],
@@ -1216,9 +1224,11 @@ async function start() {
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
   depthLayer = worldLayer.addChild(new PIXI.Container());
   depthLayer.sortableChildren = true;
-  town = createTown(worldGround,depthLayer,textures);
+  lamps=app.stage.addChild(new PIXI.Graphics());
+  town = createTown(worldGround,depthLayer,textures,lamps);
   railLayer=worldLayer.addChild(new PIXI.Container());
   rail=railway(railLayer);
+  sky=atmosphere(app.stage,worldLayer,reducedMotion);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform);
   explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send);
   for (const [sprite,[name]] of Object.entries(landmarks)) {

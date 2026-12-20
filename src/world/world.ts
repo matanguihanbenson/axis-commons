@@ -274,7 +274,7 @@ export class World {
     return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square" || stationFor(this.currentPlaceId(id)));
   }
 
-  stepCity(ms:number) {
+  stepCity(ms:number,streetBudget=ms) {
     if (!this.hasTownPlayers()) return false;
     const city=this.streets();
     const now=this.now();
@@ -294,7 +294,7 @@ export class World {
       const station=STATIONS.find(s=>s.x===point.x && s.y===point.y);
       const arrived=station ? this.transfer(id,hallId(station.id),GATE) : this.transfer(id,"town-square",point);
       changed=changed || arrived;
-    });
+    },streetBudget);
     return changed;
   }
 
