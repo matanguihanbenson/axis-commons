@@ -2015,13 +2015,13 @@ function updateHomesUI(): void {
 
       label.textContent = blueprint.name;
 
-      const meta = document.createElement("span");
-
+            const meta = document.createElement("span");
       meta.className = "blueprint-meta";
-
       meta.textContent = `${blueprint.width} x ${blueprint.height} tiles, free`;
-
-      button.append(preview, label, meta);
+      const build = document.createElement("span");
+      build.className = "blueprint-build";
+      build.textContent = "Build this";
+      button.append(preview, label, meta, build);
 
       button.addEventListener("click", () => {
 

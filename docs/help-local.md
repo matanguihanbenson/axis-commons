@@ -8,7 +8,13 @@ Traffic: taxis and ambulances use the imported directional movement spritesheets
 
 Sitting and standing: click a chair next to you to sit. Click your own seat to stand up. A held seat is reserved for 30 seconds after you disconnect.
 
-Homes: in the town square, stand next to an empty corner lot and open Menu. Pick the lot and use Claim lot. Each player can claim one lot. After claiming, pick Cottage, Townhouse or Shop-house from the blueprint picker. The server builds the house for one hour in five 12-minute stages: foundation, frame, walls, roof and finishing. The lot shows the current stage and time left, and a finished house stays on the lot. If a player does not visit for 14 days, their lot becomes empty again. All lots become empty when the pilot ends.
+Homes: build a house on an empty corner lot in the town square.
+1. Stand next to an empty corner lot and open Menu.
+2. Pick the lot in the Lot list and press Claim lot. Each player can claim one lot. The first valid claim wins; a second claim on the same lot is refused with "That lot is no longer available."
+3. After claiming, the blueprint picker shows Cottage, Townhouse and Shop-house, each with a pixel preview and a name line. Press Build this on the style you want.
+4. The server builds the house for one hour in five 12-minute stages: foundation, frame, walls, roof and finishing. The lot shows the current stage and the minutes left. A late joiner sees the current stage and the time left at once.
+5. When the build finishes, the stage art is replaced by the finished house in the chosen style, with the owner's name. The house is shared public space.
+6. If a player does not visit for 14 days, their lot becomes empty again. All lots become empty when the pilot ends.
 
 Ordering and Cheers: while seated, use the order drink control. After both people at a table have ordered and chosen Cheers, each earns one first-round stamp. Choosing Cheers again does not add a second stamp.
 
