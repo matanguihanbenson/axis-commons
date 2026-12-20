@@ -813,11 +813,7 @@ function createTraffic(): void {
   for (const vehicle of trafficVehicles) {
     const texture = vehicle.kind === "bus" ? tileTexture("bus") : tileTexture(`${vehicle.kind}-${vehicle.heading}-0`);
     const sprite = new PIXI.Sprite(texture);
-    if (vehicle.kind === "bus") {
-      sprite.anchor.set(0.5, 0.5);
-    } else {
-      sprite.anchor.set(0.5, 0.9);
-    }
+    sprite.anchor.set(0.5, 0.9);
     const scale = vehicle.kind === "taxi" ? 0.72 : vehicle.kind === "ambulance" ? 0.82 : 1;
     sprite.scale.set(scale);
     depthLayer.addChild(sprite);
@@ -857,7 +853,10 @@ function updateTraffic(now: number): void {
     car.sprite.position.set(point.x, point.y);
     car.sprite.zIndex = depthKey(pose, 2);
     car.sprite.visible = pose.visible;
-    if (car.vehicle.kind === "bus") car.sprite.rotation = pose.rotation;
+    if (car.vehicle.kind === "bus") {
+      const flip = car.vehicle.lastMoveDirection.x < 0 ? -1 : 1;
+      car.sprite.scale.set(flip, 1);
+    }
     const action = car.vehicle.kind === "taxi" && (pose.state === "pickup" || pose.state === "dropoff")
       ? pose.state
       : null;
