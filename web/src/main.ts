@@ -363,6 +363,7 @@ let reconnectTimer: number | null = null;
 let reconnecting = false;
 
 let members: MemberView[] = [];
+let npcs: any[] = [];
 
 const localPreviewMember: MemberView = {
 
@@ -470,9 +471,32 @@ const actorSprites: Array<{
 
 }> = [];
 
+const npcSprites: Array<{
+  npc: any;
+  root: PIXI.Container;
+  shadow: PIXI.Graphics;
+  avatar: PIXI.Sprite;
+  name: PIXI.Text;
+  overlay: PIXI.Graphics;
+  facing: BaseDirection;
+}> = [];
+
 const baseTextures = new Map<string, PIXI.Texture>();
 
 const lastBaseFacing = new Map<string, BaseDirection>();
+
+function npcRoleColor(role: string): number {
+  const map: Record<string, number> = {
+    "Barista": 0xc07a3a,
+    "Waiter": 0x3a7ac0,
+    "Cashier": 0x7a3ac0,
+    "Taxi driver": 0xc0c03a,
+    "Construction worker": 0xc03a3a,
+    "Architect": 0x3ac07a,
+    "Engineer": 0x7ac0c0
+  };
+  return map[role] ?? 0x888888;
+}
 
 let lastRendererSize = { width: 0, height: 0 };
 
@@ -1577,6 +1601,36 @@ function renderActors(): void {
 
   }
 
+  // NPC sprites
+  for (const ns of npcSprites) {
+    depthLayer.removeChild(ns.root);
+  }
+  npcSprites.length = 0;
+  for (const npc of npcs) {
+    const root = new PIXI.Container();
+    const shadow = new PIXI.Graphics();
+    shadow.ellipse(0, 0, 13, 4).fill({ color: 0x21342e, alpha: 0.3 });
+    const avatar = new PIXI.Sprite(baseTexture("south", 0));
+    avatar.anchor.set(0.5, 0.92);
+    const avatarSize = currentScene.projection === "isometric" ? 56 : 64;
+    avatar.width = avatarSize;
+    avatar.height = avatarSize;
+    // colour per role
+    const roleColor = npcRoleColor(npc.role);
+    avatar.tint = roleColor;
+    const name = new PIXI.Text({
+      text: npc.role,
+      style: { fontFamily: "system-ui, sans-serif", fontSize: 10, fill: 0xfff4df, fontWeight: "600" }
+    });
+    name.anchor.set(0.5, 1);
+    const overlay = new PIXI.Graphics();
+    overlay.position.set(0, -24);
+    root.addChild(shadow, avatar, overlay, name);
+    name.position.set(0, currentScene.projection === "isometric" ? -69 : -64);
+    depthLayer.addChild(root);
+    npcSprites.push({ npc, root, shadow, avatar, name, overlay, facing: "south" });
+  }
+
   updateActorPositions();
 
 }
@@ -1632,6 +1686,52 @@ function updateActorPositions(): void {
     }
 
   }
+
+  // NPC positions
+  for (const ns of npcSprites) {
+    const pos = ns.npc.position;
+    if (!pos) {
+      ns.root.visible = false;
+      continue;
+    }
+    ns.root.visible = true;
+    const worldPoint = currentScene.projection === "isometric"
+      ? projectWorldPoint(pos, currentScene.height)
+      : { x: pos.x * tileSize + tileSize / 2, y: pos.y * tileSize + tileSize - 4 };
+    ns.root.position.set(worldPoint.x, worldPoint.y);
+    ns.root.zIndex = currentScene.projection === "isometric"
+      ? depthKey(pos, 5)
+      : ns.root.y;
+    // idle bob
+    const bob = Math.sin(Date.now() / 400) * 2;
+    ns.avatar.y = bob;
+    // action overlay
+    const ov = ns.overlay;
+    ov.clear();
+    const action = ns.npc.action ?? ns.npc.step?.action;
+    if (action === "carry-cup") {
+      ov.circle(8, -4, 4).fill({ color: 0xffffff });
+    } else if (action === "steam" || action === "pull-coffee") {
+      ov.circle(0, -18, 3).fill({ color: 0xffffff, alpha: 0.7 });
+      ov.circle(4, -22, 2).fill({ color: 0xffffff, alpha: 0.5 });
+    } else if (action === "hammer") {
+      ov.rect(6, -10, 2, 8).fill({ color: 0x8a6a3a });
+    } else if (action === "look-plan" || action === "check") {
+      ov.rect(-6, -12, 12, 8).fill({ color: 0xe8d9a0 });
+    }
+    // facing from step
+    const step = ns.npc.step;
+    if (step && step.tile) {
+      const dx = step.tile.x - pos.x;
+      const dy = step.tile.y - pos.y;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        ns.facing = dx > 0 ? "east" : "west";
+      } else if (dy !== 0) {
+        ns.facing = dy > 0 ? "south" : "north";
+      }
+    }
+  }
+  depthLayer.sortChildren();
 
 }
 
@@ -1815,11 +1915,39 @@ function render(): void {
 
   renderActors();
 
+  updateNpcHint();
+
   layoutView();
 
 }
 
 
+
+function updateNpcHint(): void {
+  const help = document.querySelector<HTMLElement>("#movementHelp");
+  if (!help) return;
+  const defaultText = "Focus the world, then hold arrows or WASD. Space stops. Click or tap a tile to walk there.";
+  if (!myPosition || npcs.length === 0) {
+    help.textContent = defaultText;
+    return;
+  }
+  let nearest: any = null;
+  let best = 2;
+  for (const npc of npcs) {
+    const pos = npc.position;
+    if (!pos) continue;
+    const d = Math.abs(pos.x - myPosition.x) + Math.abs(pos.y - myPosition.y);
+    if (d <= 1 && d < best) {
+      best = d;
+      nearest = npc;
+    }
+  }
+  if (nearest) {
+    help.textContent = `${nearest.role ?? "NPC"}: ${nearest.id}`;
+  } else {
+    help.textContent = defaultText;
+  }
+}
 
 function updatePresent(): void {
 
@@ -2667,6 +2795,9 @@ function handlePresence(payload: any): void {
   orbitPairs = Array.isArray(payload.orbitPairs) ? payload.orbitPairs : orbitPairs;
 
   lots = Array.isArray(payload.lots) ? payload.lots : [];
+  npcs = Array.isArray(payload.npcs) ? payload.npcs : [];
+  (window as any).__npcs = npcs;
+  (window as any).__npcTiles = npcs.map((n: any) => ({ id: n.id, role: n.role, position: n.position }));
 
   plans = Array.isArray(payload.plans) ? payload.plans : plans;
 

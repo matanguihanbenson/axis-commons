@@ -275,6 +275,10 @@ export class World {
         occupied.add(`${position.x},${position.y}`);
       }
     }
+    for (const npc of this.npcs.values()) {
+      if (npc.placeId !== placeId) continue;
+      occupied.add(`${npc.position.x},${npc.position.y}`);
+    }
 
     const queue: Point[] = [{ ...origin }];
     const visited = new Set<string>();
@@ -631,6 +635,10 @@ export class World {
       if (otherPosition) {
         occupied.add(`${otherPosition.x},${otherPosition.y}`);
       }
+    }
+    for (const npc of this.npcs.values()) {
+      if (npc.placeId !== placeId) continue;
+      occupied.add(`${npc.position.x},${npc.position.y}`);
     }
 
     const validation = validateMove(
