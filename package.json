@@ -16,7 +16,8 @@
     "playtest:local": "node scripts/playtest-local.mjs",
     "start": "node dist/src/server.js",
     "test": "npm run build && node --test dist/tests/**/*.test.js",
-    "check:decisions": "node scripts/check-decisions.mjs"
+    "check:decisions": "node scripts/check-decisions.mjs",
+    "check:browser": "node scripts/browser-click-check.mjs"
   },
   "dependencies": {
     "pixi.js": "8.24.0",

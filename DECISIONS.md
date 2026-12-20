@@ -875,3 +875,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending.
 - Source: `web/src/isometric/traffic.ts`, `web/src/isometric/busTerminal.ts`, `src/world/townSquareLayout.ts`, `web/src/main.ts`, `tests/core.test.ts`, `docs/city-visual-spec.md`
+
+### D-072
+- Date: 20 December 2026
+- Area: Click-to-tile mapping
+- Context: Clicks on the isometric map were shifted about three tiles up-left because the client subtracted the camera's vertical offset a second time after the camera transform already included it.
+- Decision: Remove the extra vertical offset from the click-to-tile conversion. Map screen coordinates through the world layer transform only, so the picked tile matches the tile under the pointer.
+- Alternatives considered: Keep the offset and adjust pickTile instead; change the camera offset.
+- Why: The world layer transform already accounts for the camera offset; applying it again double-corrected every click.
+- Evidence: Browser check clicks (24,24), (20,27) and (28,30) and confirms the server walk destination equals the clicked tile at 1280 px and 320 px.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/main.ts`, `scripts/browser-click-check.mjs`
+
+### D-073
+- Date: 20 December 2026
+- Area: Isometric alignment
+- Context: Buildings, the bus terminal, crosswalks, lot outlines, and the fountain were drawn one half-tile off from their ground tiles.
+- Decision: Anchor building roots at the top vertex of their first tile, offset crosswalk, bus terminal, and lot outline geometry by half a tile width, and center the fountain on its own tile.
+- Alternatives considered: Recompute every polygon in tile-center coordinates; scale the whole scene.
+- Why: Ground sprites use tile bounding boxes, while raised geometry must start at the tile's top vertex to line up with those boxes.
+- Evidence: Visual comparison before and after the change; existing projection round-trip tests still pass.
+- Status: agent's call, pending owner
+- Outcome: Pending.
+- Source: `web/src/isometric/buildings.ts`, `web/src/isometric/busTerminal.ts`, `web/src/isometric/decorations.ts`, `web/src/isometric/renderer.ts`
