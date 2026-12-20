@@ -30,7 +30,7 @@ async function openTab(url) {
     if (msg.id && pending.has(msg.id)) { const { res, rej } = pending.get(msg.id); pending.delete(msg.id); msg.error ? rej(new Error(msg.error.message)) : res(msg.result); }
   });
   await send("Page.navigate", { url });
-  await sleep(7000);
+  await sleep(10000);
   const r = await send("Runtime.evaluate", { expression: "JSON.stringify(window.__npcTiles || [])", returnByValue: true });
   const tiles = JSON.parse(r.result.value || "[]");
   const shot = await send("Page.captureScreenshot", { format: "png" });

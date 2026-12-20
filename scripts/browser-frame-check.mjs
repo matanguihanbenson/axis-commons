@@ -130,10 +130,16 @@ async function main() {
     }
 
     // playable zoom check after 3 seconds
-    const transformResult = await send("Runtime.evaluate", {
-      expression: "({ x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x, px: window.playerWorldPosition.x, py: window.playerWorldPosition.y })",
-      returnByValue: true
-    });
+    let transformResult = null;
+    for (let i = 0; i < 40; i++) {
+      const r = await send("Runtime.evaluate", {
+        expression: "window.worldLayer ? ({ x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x, px: (window.playerWorldPosition||{x:0,y:0}).x, py: (window.playerWorldPosition||{x:0,y:0}).y }) : null",
+        returnByValue: true
+      });
+      if (r.result.value) { transformResult = r; break; }
+      await sleep(200);
+    }
+    if (!transformResult) throw new Error("worldLayer not ready");
     const t = transformResult.result.value;
     const scale = t.scale;
     const playerWorldX = t.px;

@@ -75,7 +75,7 @@ export const NPC_JOBS: NpcJob[] = [
     placeId: "town-square",
     sprite: "construction-worker",
     steps: [
-      { kind: "walk", tile: { x: 24, y: 24 } },
+      { kind: "walk", tile: { x: 23, y: 24 } },
       { kind: "action", action: "hammer", ms: 700 },
       { kind: "wait", ms: 900 }
     ]
