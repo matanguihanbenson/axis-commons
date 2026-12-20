@@ -1064,7 +1064,23 @@ function layoutView(now = performance.now()): void {
     y = Math.min(0, Math.max(viewportHeight - scaledMapHeight, y));
   }
   if (!cameraInitialized) {
-    worldLayer.position.set(x, y);
+    const centerPoint = currentScene.projection === "isometric"
+      ? projectWorldPoint(
+          { x: (currentMap.width - 1) / 2, y: (currentMap.height - 1) / 2 },
+          currentMap.height
+        )
+      : {
+          x: (currentMap.width - 1) * TILE / 2 + TILE / 2,
+          y: (currentMap.height - 1) * TILE / 2 + TILE / 2
+        };
+    const centerPaddedY = centerPoint.y + (currentScene.projection === "isometric" ? ISO_VERTICAL_OFFSET : 0);
+    let startX = viewportWidth / 2 - centerPoint.x * scale;
+    let startYPosition = viewportHeight / 2 - centerPaddedY * scale;
+    if (scaledMapWidth <= viewportWidth) startX = (viewportWidth - scaledMapWidth) / 2;
+    else startX = Math.min(0, Math.max(viewportWidth - scaledMapWidth, startX));
+    if (scaledMapHeight <= viewportHeight) startYPosition = (viewportHeight - scaledMapHeight) / 2;
+    else startYPosition = Math.min(0, Math.max(viewportHeight - scaledMapHeight, startYPosition));
+    worldLayer.position.set(startX, startYPosition);
     cameraInitialized = true;
   } else {
     const elapsed = Math.max(0, now - lastCameraUpdateAt);
