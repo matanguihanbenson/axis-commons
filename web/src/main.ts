@@ -1271,7 +1271,7 @@ function applyResult(result: any): void {
         heldMovementDirection = null;
         clearMovementTimer();
       } else {
-        movementReadyAt = Date.now() + 80;
+        movementReadyAt = Date.now() + 40;
         scheduleHeldMovementStep();
       }
     }
@@ -1337,15 +1337,15 @@ function applyResult(result: any): void {
       ? data.stepDurationsMs[0]
       : data.stepMs;
     movementReadyAt = (typeof data.startedAt === "number" ? data.startedAt : Date.now()) +
-      (typeof stepDuration === "number" ? stepDuration : 0) + 80;
+      (typeof stepDuration === "number" ? stepDuration : 0) + 40;
     scheduleHeldMovementStep();
   } else if (pendingAction.movementBarrier) {
     movementPending = false;
-    movementReadyAt = (typeof data.nextMoveAt === "number" ? data.nextMoveAt : Date.now()) + 80;
+    movementReadyAt = (typeof data.nextMoveAt === "number" ? data.nextMoveAt : Date.now()) + 40;
     scheduleHeldMovementStep();
   } else if (resultKind === "walk" && Array.isArray(data.stepDurationsMs)) {
     movementReadyAt = (typeof data.startedAt === "number" ? data.startedAt : Date.now()) +
-      data.stepDurationsMs.reduce((sum: number, duration: number) => sum + duration, 0) + 80;
+      data.stepDurationsMs.reduce((sum: number, duration: number) => sum + duration, 0) + 40;
     scheduleHeldMovementStep();
   } else if (resultKind === "join" || resultKind === "reconnect") {
     scheduleHeldMovementStep();
@@ -1459,8 +1459,19 @@ canvas.addEventListener("keyup", (event) => {
     updateKeyboardMovement();
   }
 });
+window.addEventListener("keyup", (event) => {
+  const key = event.key.toLowerCase();
+  if (pressedKeys.delete(key)) {
+    updateKeyboardMovement();
+  }
+});
 canvas.addEventListener("blur", clearKeyboardIntent);
 window.addEventListener("blur", clearKeyboardIntent);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearKeyboardIntent();
+  }
+});
 
 document.querySelector("#sit")?.addEventListener("click", () => {
   send({ kind: "claimSeat", seatId: seatSelect.value });
