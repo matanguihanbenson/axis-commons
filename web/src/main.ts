@@ -813,7 +813,11 @@ function createTraffic(): void {
   for (const vehicle of trafficVehicles) {
     const texture = vehicle.kind === "bus" ? tileTexture("bus") : tileTexture(`${vehicle.kind}-${vehicle.heading}-0`);
     const sprite = new PIXI.Sprite(texture);
-    sprite.anchor.set(0.5, 0.9);
+    if (vehicle.kind === "bus") {
+      sprite.anchor.set(0.5, 0.5);
+    } else {
+      sprite.anchor.set(0.5, 0.9);
+    }
     const scale = vehicle.kind === "taxi" ? 0.72 : vehicle.kind === "ambulance" ? 0.82 : 1;
     sprite.scale.set(scale);
     depthLayer.addChild(sprite);
