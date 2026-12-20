@@ -7,6 +7,11 @@ const CHROME =
 const DEBUG_PORT = 9226;
 const BASE_URL = "http://localhost:5173/?member=ana";
 
+const PLAYER_X = 2880;
+const PLAYER_Y = 1664;
+const PLAYER_PADDED_Y = 1848;
+const MIN_PLAYABLE_SCALE = 40 / 56;
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -76,21 +81,28 @@ async function main() {
       mobile: width < 500
     });
     await send("Page.navigate", { url: BASE_URL });
-    for (let i = 0; i < 60; i++) {
-      await sleep(300);
-      const ready = await send("Runtime.evaluate", {
-        expression: "Boolean(Array.isArray(window.firstFrameBuildingBounds) && window.firstFrameBuildingBounds.length > 0)",
+    // wait for intro (1.8s) + buffer so playable zoom is active
+    await sleep(3000);
+    for (let i = 0; i < 25; i++) {
+      const probe = await send("Runtime.evaluate", {
+        expression: "window.worldLayer ? window.worldLayer.scale.x : 0",
         returnByValue: true
       });
-      if (ready.result.value) break;
+      if ((probe.result.value || 0) >= MIN_PLAYABLE_SCALE - 1e-9) break;
+      await sleep(200);
     }
-    await sleep(50);
 
-    const boundsResult = await send("Runtime.evaluate", {
-      expression: "window.firstFrameBuildingBounds",
-      returnByValue: true
-    });
-    const bounds = boundsResult.result.value || [];
+    // first-frame check (snapshot captured at first frame)
+    let bounds = [];
+    for (let i = 0; i < 10; i++) {
+      const r = await send("Runtime.evaluate", {
+        expression: "window.firstFrameBuildingBounds",
+        returnByValue: true
+      });
+      bounds = r.result.value || [];
+      if (bounds.length > 0) break;
+      await sleep(200);
+    }
 
     const MARGIN = 16;
     let worst = null;
@@ -106,23 +118,38 @@ async function main() {
         worst = { id: b.id, left: leftMargin, right: rightMargin, top: topMargin, bottom: bottomMargin, minMargin };
       }
     }
-
     const fitCount = bounds.filter((b) => {
       const lm = b.left; const rm = width - b.right; const tm = b.top; const bm = height - b.bottom;
       return lm >= MARGIN && rm >= MARGIN && tm >= MARGIN && bm >= MARGIN;
     }).length;
-
     if (worst) {
       console.log(`${width}x${height}: ${fitCount}/${bounds.length} buildings fit; worst=${worst.id} margins left=${worst.left.toFixed(1)} right=${worst.right.toFixed(1)} top=${worst.top.toFixed(1)} bottom=${worst.bottom.toFixed(1)}`);
     }
     if (clipped > 0) {
-      for (const b of bounds) {
-        const lm = b.left, rm = width - b.right, tm = b.top, bm = height - b.bottom;
-        if (Math.min(lm, rm, tm, bm) < MARGIN) {
-          console.log(`  CLIPPED ${b.id}: left=${lm.toFixed(1)} top=${tm.toFixed(1)} right=${rm.toFixed(1)} bottom=${bm.toFixed(1)} (viewport ${width}x${height})`);
-        }
-      }
       throw new Error(`Frame check failed at ${width}x${height}: ${clipped} building(s) clipped.`);
+    }
+
+    // playable zoom check after 3 seconds
+    const transformResult = await send("Runtime.evaluate", {
+      expression: "({ x: window.worldLayer.x, y: window.worldLayer.y, scale: window.worldLayer.scale.x, px: window.playerWorldPosition.x, py: window.playerWorldPosition.y })",
+      returnByValue: true
+    });
+    const t = transformResult.result.value;
+    const scale = t.scale;
+    const playerWorldX = t.px;
+    const playerWorldY = t.py;
+    const playerScreenX = t.x + playerWorldX * scale;
+    const playerScreenY = t.y + playerWorldY * scale;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const offsetX = playerScreenX - centerX;
+    const offsetY = playerScreenY - centerY;
+    const scaleOk = scale >= MIN_PLAYABLE_SCALE - 1e-9;
+    const inViewport = playerScreenX >= 0 && playerScreenX <= width && playerScreenY >= 0 && playerScreenY <= height;
+    const centered = Math.abs(offsetX) <= 24 && Math.abs(offsetY) <= 24;
+    console.log(`${width}x${height} @3s: scale=${scale.toFixed(3)} (min ${MIN_PLAYABLE_SCALE.toFixed(3)}) player=(${playerScreenX.toFixed(1)}, ${playerScreenY.toFixed(1)}) centerOffset=(${offsetX.toFixed(1)}, ${offsetY.toFixed(1)}) scaleOk=${scaleOk} inViewport=${inViewport} centered=${centered}`);
+    if (!scaleOk || !inViewport || !centered) {
+      throw new Error(`Playable check failed at ${width}x${height}: scaleOk=${scaleOk} inViewport=${inViewport} centered=${centered}`);
     }
   }
 
