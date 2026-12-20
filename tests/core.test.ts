@@ -180,8 +180,8 @@ test("diagonal move is accepted", () => {
 });
 
 test("walking follows measured pace and diagonal distance", () => {
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 2222);
-  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 3143);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 0 }), 250);
+  assert.equal(walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 }), 354);
 });
 
 test("stopping after a completed tile does not add a second walk delay", () => {
@@ -329,9 +329,9 @@ test("diagonal is not faster than straight", () => {
   store.setPosition("ana", { x: 0, y: 5 });
   now = 1100;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
-  now = 1500;
+  now = 1200;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, false);
-  now = 4243;
+  now = 1454;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 
@@ -433,7 +433,7 @@ test("stop cancels an active walk", () => {
   now = 4000;
   const walked = world.walk("ana", { x: 3, y: 0 }, undefined, now);
   assert.equal(walked.ok, true);
-  now = 6300;
+  now = 4250;
   const stopped = world.stop("ana", now);
   assert.equal(stopped.ok, true);
   assert.deepEqual((stopped.data as { position?: { x: number; y: number } })?.position, { x: 1, y: 0 });
@@ -664,7 +664,7 @@ test("first move starts immediately and the next move respects walking speed", (
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
   now += 100;
   assert.equal(world.move("ana", "down", undefined, now).ok, false);
-  now += 2122;
+  now += 150;
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
 });
 
@@ -674,7 +674,7 @@ test("a diagonal step can start as soon as the prior cardinal step finishes", ()
   world.join("ana", "cafe-corner");
   store.setPosition("ana", { x: 2, y: 2 });
   assert.equal(world.move("ana", "down", undefined, now).ok, true);
-  now += 2222;
+  now += 250;
   assert.equal(world.move("ana", "down-right", undefined, now).ok, true);
 });
 

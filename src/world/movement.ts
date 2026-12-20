@@ -1,7 +1,7 @@
 import type { Point } from "../protocol.js";
 
 export const METERS_PER_WALK_TILE = 2;
-export const WALK_SPEED_METERS_PER_SECOND = 0.9;
+export const WALK_SPEED_METERS_PER_SECOND = 8;
 
 export function walkStepDurationMs(from: Point, to: Point): number {
   const tileDistance = Math.hypot(to.x - from.x, to.y - from.y);
