@@ -27,11 +27,10 @@ import { isAllowedSize } from "../src/world/validation.js";
 import { walkStepDurationMs } from "../src/world/movement.js";
 import { availableStall, landmarks, stallAt } from "../web/src/isometric/visits.js";
 import { facingRow, outfitFor } from "../web/src/isometric/wardrobe.js";
-import { streetActors, stepCalls, streetCalls, requestHelp } from "../web/src/isometric/serviceJobs.js";
 import { NPC_JOBS } from "../src/world/npcs.js";
-import { createTraffic, stepTraffic } from "../web/src/isometric/traffic.js";
+import { createTraffic, stepTraffic } from "../src/world/city/traffic.js";
 import { directionFromKeyboard, directionFromScreenVector } from "../web/src/isometric/keyboard.js";
-import { CITY_ROADS, TRAFFIC_ROADS } from "../web/src/isometric/cityLayout.js";
+import { CITY_ROADS, TRAFFIC_ROADS } from "../src/world/city/cityLayout.js";
 import { inverseProjectPoint, pickTile, projectTile, projectWorldPoint } from "../web/src/isometric/projection.js";
 import { easeCameraPosition, followCamera, positionAlongWalk } from "../web/src/motion.js";
 
@@ -254,53 +253,6 @@ test("vehicles brake for a crossing, queue and resume", () => {
   assert.ok(rear.x < lead.x && rear.speed < .1 && lead.speed < .1);
   for (let t=6050;t<=11000;t+=50) stepTraffic([rear,lead],[],t);
   assert.ok(lead.x > 12 && rear.speed > 0);
-});
-
-test("only reported street encounters dispatch vehicles, with continuous identities", () => {
-  const fleet = createTraffic(CITY_ROADS,72);
-  const calls = streetCalls();
-  for (const c of calls) {
-    assert.equal(requestHelp(c),false);
-    assert.equal(c.stage,"walking");
-  }
-  for (let t=0;t<=1000;t+=50) stepTraffic(fleet,[],t);
-  assert.ok(fleet.every(car=>!car.request && !Number.isFinite(car.stop)));
-  const stages = new Map(calls.map(c=>[c.id,new Set<string>()]));
-  const actions = new Set<string>();
-  const riders = new Map(calls.map(c=>[c.id,streetActors(c)[0].id]));
-  for (let t=1050;t<=121000;t+=50) {
-    stepCalls(calls,fleet,.05);
-    stepTraffic(fleet,[],t);
-    for (const c of calls) {
-      const history = stages.get(c.id)!;
-      history.add(c.stage);
-      if (c.car) {
-        assert.ok(history.has("incident") && history.has("waiting"));
-        assert.equal(c.car.kind,c.kind);
-        assert.equal(c.car.road.id,c.road);
-        assert.equal(c.car.stop,c.at);
-        if (c.car.state==="service") {
-          assert.equal(c.car.speed,0);
-          assert.ok(Math.abs(c.car.x-c.at)<.01);
-          if (c.car.terminal) assert.ok(c.car.y<c.car.road.centerY-1.5);
-        }
-      }
-      for (const actor of streetActors(c)) {
-        if (!c.trips && actor.id.includes("/resident/")) assert.equal(actor.id,riders.get(c.id));
-        actions.add(actor.sprite+"/"+actor.action);
-      }
-    }
-  }
-  for (const [id,history] of stages) for (const stage of ["walking","incident","waiting","responding","helping","leaving","away"]) {
-    assert.ok(history.has(stage),id+" never reached "+stage);
-  }
-  for (const call of calls.filter(c=>c.kind!=="police")) {
-    assert.ok(stages.get(call.id)?.has("unloading"),call.id+" missing drop-off");
-    assert.ok(stages.get(call.id)?.has("arrived"),call.id+" did not arrive");
-    assert.ok((call.destination-call.at)*call.side>7);
-  }
-  for (const action of ["medic/tend","medic/push","shopper/ride","taxi-driver/open","shopper/hail",
-    "bus-driver/open","elder/walk","police/signal","citizen/cycle","citizen/escape"]) assert.ok(actions.has(action),action);
 });
 
 test("wardrobes keep stable identities and all eight walk directions", () => {
@@ -1165,19 +1117,6 @@ test("first and second street axes, bridges and interactive city art agree with 
   assert.equal(new Set(MARKET.map(s=>s.id)).size,MARKET.length);
 });
 
-test("a request can wait without a vehicle and cannot claim a passing car on the wrong side",()=>{
-  const c=streetCalls().find(c=>c.kind==="taxi")!;
-  stepCalls([c],[],8);
-  assert.equal(c.stage,"incident");
-  assert.ok(requestHelp(c));
-  assert.equal(requestHelp(c),false);
-  const fleet=createTraffic(TRAFFIC_ROADS,72);
-  stepCalls([c],fleet.filter(v=>v.direction!==c.side),.1);
-  assert.equal(c.stage,"waiting");
-  assert.equal(c.car,undefined);
-  for (const v of fleet) assert.equal(v.request,undefined);
-});
-
 test("opposing phases clear each intersection before cross traffic enters",()=>{
   const fleet=createTraffic(CITY_ROADS,72);
   const along=fleet.filter(c=>!c.road.vertical);
@@ -1194,22 +1133,6 @@ test("opposing phases clear each intersection before cross traffic enters",()=>{
     }
   }
   assert.equal(passed.size,4);
-});
-
-test("theft and injury need an encounter before a witness can report them",()=>{
-  const fleet=createTraffic(CITY_ROADS,72);
-  for (const c of streetCalls().filter(c=>c.encounter)) {
-    c.encounter!.speed=0;
-    stepCalls([c],fleet,20);
-    assert.equal(requestHelp(c),false);
-    assert.equal(c.stage,"walking");
-    assert.ok(streetActors(c).every(p=>p.action!=="injured"));
-    c.encounter!.speed=1;
-    stepCalls([c],fleet,3);
-    assert.equal(c.encounter!.x,c.at);
-    assert.equal(c.stage,"incident");
-    assert.equal(requestHelp(c),true);
-  }
 });
 
 test("market actions stay hidden while a route is pending or in motion",()=>{

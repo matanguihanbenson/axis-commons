@@ -34,6 +34,13 @@ export const TOWN_SQUARE_ROADS = [
 export const BOULEVARDS = [22,50];
 export const SIDE_CROSSINGS = [4,11,16,21,25,30,34,38,42,47,53,57,62,68];
 export const RAIL_X = 17;
+export const RAIL_HEIGHT = 228;
+export const STATIONS = [
+  {id:"north",name:"North Gardens",x:RAIL_X+2,y:5},
+  {id:"central",name:"Liwasan Central",x:RAIL_X+2,y:33},
+  {id:"quay",name:"South Quay",x:RAIL_X+2,y:60}
+];
+export const RAIL_PIERS = [2, 6, 12, 15, 21, 24, 30, 36, 41, 48, 52, 58, 61, 67];
 export const townSquareTiles: string[][] = Array.from({ length: TOWN_SQUARE_HEIGHT }, (_, y) =>
   Array.from({ length: TOWN_SQUARE_WIDTH }, (_, x) =>
     x < 1 || y < 1 || x >= 71 || y >= 71 || x % 8 === 4 ? "sidewalk" : "grass"));
@@ -90,15 +97,19 @@ shop("cinema", 26, 30);
 shop("museum", 44, 30);
 shop("office", 46, 35);
 shop("arcade", 45, 40);
-shop("hotel", 17, 39);
+shop("hotel", 11, 39);
 shop("apartment", 12, 33);
-shop("station", RAIL_X-1, 32);
+for (const station of STATIONS) {
+  fill(RAIL_X-1,station.y-1,3,3,"platform",true);
+  fill(station.x,station.y-1,2,3,"sidewalk");
+}
+for (const y of RAIL_PIERS) fill(RAIL_X,y,1,1,"pier",true);
 shop("mall", 26, 22);
 shop("tower", 42, 22);
 shop("wheel", 46, 22);
 shop("gate", 42, 13);
 shop("carousel", 46, 13);
-shop("playground", 17, 49);
+shop("playground", 26, 49);
 fill(32, 34, 1, 1, "doorCafe");
 prop("fountain", PARK.x, PARK.y, 225, 3);
 prop("sun", 36, 32, 102);
@@ -141,7 +152,7 @@ for (const x of [59,63,67]) prop("bench",x,35,96);
 const styles = ["florist","books","mart","bakery","dessert","post","apartment","hotel"];
 for (const [row,y] of [3,13,22,32,39,49,59,67].entries()) {
   for (const [i,x] of [5,11,16,26,32,38,44,54,60,66].entries()) {
-    if (y===67 && x===66) continue;
+    if (x===16 || (x===26 && y===49) || (y===67 && x===66)) continue;
     if (y===49 && x===38) {
       prop("flowers",38,50,118);
       prop("bench",40,51,106);

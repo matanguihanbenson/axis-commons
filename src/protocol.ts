@@ -30,6 +30,10 @@ export type Intention =
   | { kind: "cancelPlan"; memberId: string }
   | { kind: "stop" }
   | { kind: "wave" }
+  | { kind: "ride"; line:string }
+  | { kind: "cancelRide" }
+  | { kind: "reportIncident"; callId:string }
+  | { kind: "greet"; actorId:string }
   | { kind: "buy"; stallId: string }
   | { kind: "claimSeat"; seatId: string }
   | { kind: "claimLot"; lotId: string }

@@ -1,4 +1,4 @@
-import { TOWN_SQUARE_BUS_TERMINAL as terminal } from "../../../src/world/townSquareLayout.js";
+import { TOWN_SQUARE_BUS_TERMINAL as terminal } from "../townSquareLayout.js";
 
 export type VehicleKind = "taxi" | "bus" | "ambulance" | "police";
 export interface RoadBand {

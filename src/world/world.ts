@@ -1,3 +1,5 @@
+import { City } from "./city/simulation.js";
+import { LINES, routeById, nearStop } from "./city/transit.js";
 import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol.js";
 import { MARKET, VISIT_TICKETS } from "./townSquareLayout.js";
 import { isWalkable, manhattan, findPath, getExit } from "./map.js";
@@ -86,6 +88,7 @@ export function validateMove(
 }
 
 export class World {
+  private city?:City;
   private readonly lastMoveAt = new Map<string, number>();
   private readonly lastMoveDurationMs = new Map<string, number>();
   private readonly activePaths = new Map<string, {
@@ -241,9 +244,69 @@ export class World {
     return this.memberPlace.get(memberId) ?? this.defaultPlaceId;
   }
 
+  private streets() {
+    return this.city ??= new City();
+  }
+
+  hasTownPlayers() {
+    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square");
+  }
+
+  stepCity(ms:number) {
+    if (!this.hasTownPlayers()) return false;
+    const city=this.streets();
+    const now=this.now();
+    const pedestrians:Point[]=[];
+    for (const id of this.connected) {
+      if (this.currentPlaceId(id)!=="town-square" || city.bookings.get(id)?.vehicle) continue;
+      const path=this.activePaths.get(id);
+      const position=this.store.getPosition(id);
+      if (!position) continue;
+      if (!path) { pedestrians.push(position); continue; }
+      const n=completedWalkSteps(path.stepDurationsMs,now-path.startedAt);
+      pedestrians.push(n ? path.waypoints[n-1] : path.start);
+      if (path.waypoints[n]) pedestrians.push(path.waypoints[n]);
+    }
+    let changed=false;
+    city.step(ms,pedestrians,(id,point)=>{
+      const free=this.findAvailableSpawn(this.currentMap(id),"town-square",id,point);
+      if (!free) return;
+      this.store.setPosition(id,free);
+      this.activePaths.delete(id);
+      changed=true;
+    });
+    return changed;
+  }
+
+  cityFrame() {
+    return this.streets().snapshot(this.now(),id=>this.connected.has(id) && this.currentPlaceId(id)==="town-square");
+  }
+
+  private streetAction(id:string|null,intent:Extract<ClientEnvelope["intention"],
+    {kind:"ride"|"cancelRide"|"reportIncident"|"greet"}>): ServerResult {
+    if (!id || !this.connected.has(id) || this.currentPlaceId(id)!=="town-square")
+      return fail("Join the town before using street services.");
+    const city=this.streets();
+    if (intent.kind==="cancelRide") return city.cancel(id)?ok({cancelled:true}):fail("Only a waiting trip can be cancelled.");
+    if (intent.kind==="reportIncident") return city.report(intent.callId)?ok({reported:true}):fail("This incident has already been handled.");
+    if (intent.kind==="greet") {
+      if (!city.residents.some(c=>c.id===intent.actorId) && this.npcs.get(intent.actorId)?.placeId!=="town-square" &&
+          !city.jobs.some(j=>j.car?.id+"/staff"===intent.actorId && j.stage==="helping")) return fail("That person has moved on.");
+      city.greet(intent.actorId);
+      return ok({waved:true});
+    }
+    const line=routeById.get(intent.line);
+    const position=this.store.getPosition(id);
+    if (!line || !position || this.inTransit(id,this.now()) || !nearStop(position,line.from))
+      return fail("Walk to the pickup point first. No ride was booked.");
+    if (!city.book(id,line)) return fail("You already have a trip. Cancel it before choosing another.");
+    return ok({line:line.id});
+  }
+
   private occupied(placeId: string, memberId: string): Set<string> {
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
+      if (this.city?.bookings.get(member.id)?.vehicle) continue;
       if (member.id === memberId || !this.connected.has(member.id) || this.currentPlaceId(member.id) !== placeId) {
         continue;
       }
@@ -358,7 +421,16 @@ export class World {
     let activeMember = memberId;
     let result: ServerResult;
 
-    switch (envelope.intention.kind) {
+    const booked=activeMember && this.city?.bookings.get(activeMember);
+    if (booked && ["walk","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
+      result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
+    } else switch (envelope.intention.kind) {
+      case "ride":
+      case "cancelRide":
+      case "reportIncident":
+      case "greet":
+        result=this.streetAction(activeMember,envelope.intention);
+        break;
       case "join": {
         activeMember = envelope.intention.memberId;
         result = this.join(activeMember);
@@ -589,6 +661,7 @@ export class World {
     }
     this.activePaths.delete(memberId);
     this.purchases.delete(memberId);
+    this.city?.cancel(memberId,true);
     this.connected.add(memberId);
     const initialStepDuration = walkStepDurationMs({ x: 0, y: 0 }, { x: 1, y: 1 });
     this.lastMoveAt.set(memberId, this.now() - initialStepDuration);
@@ -745,7 +818,14 @@ export class World {
     const completed = active ? completedWalkSteps(active.stepDurationsMs, now - active.startedAt) : 0;
     const next = active?.waypoints[completed];
     const origin = next ?? position;
-    const path = findPath(map, origin, destination, this.occupied(placeId, memberId));
+    const occupied=this.occupied(placeId,memberId);
+    // Two people can select the same pickup before either sees the other's walk.
+    if (placeId==="town-square" && occupied.has(destination.x+","+destination.y) &&
+        LINES.some(({from})=>from.x===destination.x && from.y===destination.y)) {
+      const alternate=this.findAvailableSpawn(map,placeId,memberId,destination);
+      if (alternate && nearStop(alternate,destination)) destination=alternate;
+    }
+    const path = findPath(map, origin, destination, occupied);
     if (!path) return fail("That path is blocked. Choose an open tile or a marked crossing.");
     let start = origin;
     let startedAt = now;
@@ -1027,6 +1107,7 @@ export class World {
       this.store.setMemberSeat(memberId, null);
     }
     this.stop(memberId, now);
+    this.city?.cancel(memberId);
     this.connected.delete(memberId);
   }
 

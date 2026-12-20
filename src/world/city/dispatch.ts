@@ -1,0 +1,161 @@
+import type { TrafficVehicle } from "./traffic.js";
+import { profiles, type VehicleKind } from "./trafficRoutes.js";
+import { purpose, type ActorPose, type CallView, type Stage } from "./frame.js";
+import { curbOf, type Line } from "./transit.js";
+import { TRAFFIC_ROADS } from "./cityLayout.js";
+
+export interface Job {
+  id:string;
+  kind:VehicleKind;
+  road:string;
+  side:1|-1;
+  at:number;
+  curb:number;
+  destination:number;
+  reason:string;
+  rider:string;
+  sprite:string;
+  player:boolean;
+  line?:Line;
+  stage:Stage;
+  elapsed:number;
+  car?:TrafficVehicle;
+}
+
+export function pickup(id:string,line:Line,rider:string,sprite:string,player:boolean,reason:string):Job {
+  if (line.mode==="train") throw new Error("Rail service uses the station timetable.");
+  const curb=curbOf(line.from);
+  const side=line.to.x>line.from.x?1:-1;
+  const road=TRAFFIC_ROADS.find(r=>r.centerY===curb-side*2 || (line.from.id==="terminal" && r.centerY===27))!;
+  return {id,kind:line.mode,road:road.id,side,at:line.from.x,curb,destination:line.to.x,
+    rider,sprite,player,line,reason,stage:"waiting",elapsed:0};
+}
+
+export function report(job:Job) {
+  if (job.stage!=="incident") return false;
+  job.stage="waiting";
+  job.elapsed=0;
+  return true;
+}
+
+export function view(job:Job):CallView {
+  const {id,kind,road,at,curb,destination,reason,stage,car}=job;
+  const riding = car && (stage==="leaving" || stage==="unloading");
+  return {id,kind,road,at,curb,destination,reason,stage,vehicle:car?.id,
+    x:riding?car.x:at,y:riding?car.y:curb};
+}
+
+function assign(call:Job, fleet:TrafficVehicle[]) {
+  const distance = (v:TrafficVehicle) => (call.at-v.x)*call.side;
+  const car = fleet.filter(v=>v.kind===call.kind && v.direction===call.side && v.road.id===call.road &&
+    !v.request && v.served && Math.abs(v.x-v.stop)>7 && distance(v)>v.speed*v.speed/(3*profiles[v.kind].acceleration)+1)
+    .sort((a,b)=>distance(a)-distance(b))[0];
+  if (!car) return;
+  car.request=call.id;
+  car.stop=call.at;
+  car.served=false;
+  call.car=car;
+  call.stage="responding";
+  call.elapsed=0;
+}
+
+
+export function cancelJob(job:Job) {
+  if (job.car) {
+    job.car.request=undefined;
+    if (job.car.state!=="service") job.car.served=true;
+  }
+  job.stage="complete";
+}
+
+export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
+  job.elapsed+=dt;
+  const car=job.car;
+  const transition=(stage:Stage)=>{job.stage=stage;job.elapsed=0;};
+  switch(job.stage) {
+    case "incident":
+      if (job.elapsed>=5) report(job);
+      break;
+    case "waiting":
+      assign(job,fleet);
+      break;
+    case "responding":
+      if (car?.state==="service") transition("helping");
+      break;
+    case "helping":
+      if (!car || car.state==="service") break;
+      if (job.kind==="police") return transition("complete");
+      car.request=job.id;
+      transition("leaving");
+      break;
+    case "leaving":
+      // Leave the terminal on its original curve before steering to the second stop.
+      if (!car || Math.abs(car.x-job.at)<7) break;
+      if (car.stop!==job.destination) {
+        car.stop=job.destination;
+        car.served=false;
+      }
+      if (car.state==="service") transition("unloading");
+      break;
+    case "unloading":
+      if (car && car.state!=="service") transition("complete");
+      break;
+  }
+}
+
+const clamp = (t:number) => Math.min(1,Math.max(0,t));
+
+export function streetActors(call:Job): ActorPose[] {
+  const {kind,stage,elapsed,at,curb,car,side,rider:resident,sprite} = call;
+  const notes=purpose[kind];
+  if (stage==="complete") return [];
+  if (stage==="unloading") {
+    const vehicle=call.car;
+    const t=vehicle ? clamp(vehicle.serviceTime/profiles[kind].dwell) : 1;
+    const progress=clamp((t-.1)/.52);
+    const end=call.destination;
+    const sidewalk=curb===23?25:curb;
+    const aid=kind==="ambulance";
+    const door=end+side*(aid?-1.3:kind==="bus"?1.15:0);
+    const x=door+(end-door)*progress+(vehicle||aid?0:side*elapsed);
+    const y=sidewalk+((vehicle?.y??sidewalk)+side*.39-sidewalk)*(1-progress);
+    const opacity=vehicle?clamp(progress*5):clamp(3-elapsed);
+    const poses:ActorPose[]=[{id:resident,sprite,x,y,phase:elapsed,opacity,facing:side,
+      action:aid?"ride":vehicle && progress===1?"wait":"walk",label:aid?"Clinic arrival":"Arrived"}];
+    if (aid && vehicle) {
+      const approach = Math.min(progress,clamp((1-t)/.38));
+      poses.push({id:vehicle.id+"/staff",sprite:"medic",phase:elapsed,action:t<.62?"push":"walk",
+        x:door+(end-door-side*.61)*approach,y:vehicle.y+(sidewalk-vehicle.y)*approach,
+        facing:side,opacity:Math.min(1,t*10,(1-t)*10)});
+    }
+    return call.player ? poses.filter(p=>p.id!==resident) : poses;
+  }
+  const x=at;
+  const active = stage==="helping" && !!car;
+  const t = active ? clamp(car.serviceTime/profiles[kind].dwell) : 0;
+  const door = at + side*(kind==="ambulance"?-1.3:kind==="bus"?1.15:0);
+  const edge = car ? car.y+side*.39 : curb;
+  const boarding = kind==="police" ? 0 : clamp((t-(kind==="ambulance" ? .58 : .28))/.38);
+  const citizen:ActorPose = {
+    id:resident, sprite,
+    phase:elapsed, action:boarding>0?"walk":kind==="taxi"?"hail":"wait",
+    x:x+(door-x)*boarding, y:curb+(edge-curb)*boarding, facing:side,
+    dy:boarding?edge-curb:undefined,
+    opacity:1-clamp((boarding-.78)*5),
+    label:stage==="incident"||stage==="waiting"?notes[1]:stage==="responding"?notes[2]:
+      active && t<.7?notes[3]:undefined
+  };
+  if (kind==="ambulance") citizen.action=boarding>0?"ride":"injured";
+  const actors:ActorPose[] = [];
+  if (!call.player && stage!=="leaving") actors.push(citizen);
+  if (active) {
+    const aid = kind==="ambulance";
+    const approach = Math.min(clamp(t/.24),clamp((1-t)/.32));
+    const crew = {ambulance:"medic",police:"police",taxi:"taxi-driver",bus:"bus-driver"}[kind];
+    actors.push({id:car.id+"/staff",sprite:crew,phase:car.serviceTime,
+      action:t<.24||t>.68 ? aid && t>.68?"push":"walk":aid?"tend":kind==="police"?"signal":"open",
+      x:door + (at-door-side*.61)*approach,y:edge+(curb-edge)*approach,
+      facing:side*(t>.68?1:-1), dy:side*(t>.68?-1:1), opacity:Math.min(1,t*9,(1-t)*9)});
+  }
+  return actors;
+}

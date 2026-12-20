@@ -432,10 +432,42 @@ ul {
 #choices { display:flex; flex-wrap: wrap; gap:.36rem; }
 #choices button { margin-top:.65rem; }
 #visit #dismiss { float:right; background: #23564e; color:#fff3c9; margin-left:.6rem; }
-#app:has(#visit:not([hidden])) #buy, #app:has(#visit:not([hidden])) .move-hint { display:none; }
+#app:has(#visit:not([hidden])) :is(#buy, #rideStatus, .move-hint) { display:none; }
 #app:has(#visit:not([hidden])) #notice { bottom: 15rem; }
 @media (max-width:850px), (pointer:coarse) {
   #visit { bottom: 9rem; }
   .move-hint { display:none; }
   #app:has(#visit:not([hidden])) #notice { bottom: 19rem; }
+}
+#rideStatus {
+  position:absolute;
+  z-index:9;
+  left:50%;
+  bottom:4.2rem;
+  transform:translateX(-50%);
+  color:#fff2d0;
+  padding:.65rem 1rem;
+  border-radius:10px;
+  border:2px solid #ffdf94;
+  background:#173e39f7;
+  font-size:.88rem;
+  max-width:min(34rem,90vw);
+  width:max-content;
+}
+#rideStatus button {
+  background:#ffe2a3;
+  color:#153f3c;
+  border:0;
+  padding:.55rem;
+  margin-left:.65rem;
+  border-radius:6px;
+  font-weight:700;
+  cursor:pointer;
+}
+#visit { max-height:58vh; overflow-y:auto; }
+#app:has(#rideStatus:not([hidden])) .move-hint { display:none; }
+@media (max-width:850px), (pointer:coarse) {
+  #rideStatus { bottom:9rem; }
+  #mapTools { bottom:1rem; right:.55rem; }
+  #mapTools button { padding:.4rem; min-width:36px; }
 }

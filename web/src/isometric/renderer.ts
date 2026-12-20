@@ -1,13 +1,13 @@
 import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import {
-  BOULEVARDS, RAIL_X, SIDE_CROSSINGS, PARK, scenery, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_BUS_TERMINAL,
+  BOULEVARDS, SIDE_CROSSINGS, PARK, scenery, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_BUS_TERMINAL,
   TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH, townSquareTiles
 } from "../../../src/world/townSquareLayout.js";
 import { depthKey, projectWorldPoint } from "./projection.js";
 import type { Visit } from "./visits.js";
 import { opaque } from "./atlas.js";
-import { TRAFFIC_ROADS } from "./cityLayout.js";
+import { TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 
 const project = (p: Point) => projectWorldPoint(p, TOWN_SQUARE_HEIGHT);
 const waterColor = 0x3faac2;
@@ -34,6 +34,7 @@ function sea() {
 function pavement(x: number, y: number) {
   const kind = townSquareTiles[y][x];
   if (["road", "roadMark", "crosswalk", "busTerminal"].includes(kind)) return "asphalt";
+  if (kind==="platform") return "cobblestone";
   if (kind==="boardwalk") return "brick-pavers";
   if (x>=24 && x<31 && y>=30 && y<=42) return x===27 || x===30 ? "brick-pavers":"sidewalk";
   if (x >= 28 && x <= 44 && y >= 30 && y <= 42) {
@@ -158,9 +159,9 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     art.scale.set(width / art.texture.width);
     art.zIndex = depthKey(p, building ? 145 : 4);
     props.push(art);
-    if (sprite!=="train" && sprite!=="boat") shadows.ellipse(center.x + width * .065, center.y, width * .47, width * (building ? .23 : .12))
+    if (sprite!=="boat") shadows.ellipse(center.x + width * .065, center.y, width * .47, width * (building ? .23 : .12))
       .fill({color:0x382f28,alpha:.18});
-    if (sprite!=="train" && sprite!=="boat") shadows.ellipse(center.x, center.y + lift / 3, width * .32, width * .076).fill({color:0x3e3028,alpha:.19});
+    if (sprite!=="boat") shadows.ellipse(center.x, center.y + lift / 3, width * .32, width * .076).fill({color:0x3e3028,alpha:.19});
     if (sprite === "fountain") {
       const spray = depth.addChild(new Container());
       spray.position.copyFrom(art.position);
@@ -177,26 +178,6 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     targets.push({art,tile:p,sprite});
     return art;
   }
-  const viaduct = new Graphics();
-  const start = project({x:RAIL_X,y:12}), end = project({x:RAIL_X,y:46});
-  const tracks = (offset:number, width:number,color:number) => {
-    viaduct.moveTo(start.x,start.y+offset).lineTo(end.x,end.y+offset).stroke({width,color});
-  };
-  for (let y=13;y<=45;y+=4) {
-    const p = project({x:RAIL_X,y});
-    viaduct.rect(p.x-13,p.y-101,26,103).fill(0x7d7476);
-    viaduct.rect(p.x-13,p.y-101,12,103).fill(0xd6cbbb);
-  }
-  tracks(-96,109,0x5d5356);
-  tracks(-108,106,0xdfcdb5);
-  tracks(-108,96,0x766871);
-  for (const o of [-26,26]) {
-    tracks(-108+o,36,0x443946);
-    tracks(-108+o-10,4,0xffecd1);
-    tracks(-108+o+10,4,0xffecd1);
-  }
-  ground.addChild(viaduct);
-  const train = place("train",{x:RAIL_X,y:33},340);
   const boat = place("boat",{x:55.5,y:33},132);
   const bridge = place("bridge",{x:55.5,y:36},334);
   bridge.y+=33;
@@ -209,16 +190,13 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   for (let x = 4; x < TOWN_SQUARE_WIDTH; x += 5) {
     for (const y of [-.88, TOWN_SQUARE_HEIGHT-.1]) place("lamp",{x,y},49);
   }
-  let nextTrain=0;
+
   const sparkles = depth.addChild(new Graphics());
   sparkles.zIndex=20000;
   const lights = new Map<Sprite, Graphics>();
   let burst: {p:Point; start:number; color:number} | undefined;
   return {
     targets,
-    timetable() {
-      return nextTrain===0 ? "The train is at the platform." : "Next train in "+nextTrain+" s.";
-    },
     celebrate(v:Visit) {
       const color = ["pink","flowers","planter"].includes(v.sprite)?0xff91bc:
         ["fountain","boat"].includes(v.sprite)?0x87ffff:v.sprite==="tree"?0xc0f059:0xffdd57;
@@ -256,14 +234,6 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       for (const { root, center } of chunks) {
         root.visible = Math.abs(focus.x - center.x) < halfWidth + 400 && Math.abs(focus.y - center.y) < halfHeight + 205;
       }
-      const phase = (time/1000+5)%19;
-      nextTrain=phase<10 ? Math.ceil(10-phase) : phase<13 ? 0 : Math.ceil(29-phase);
-      const trainY = phase<10 ? 12+21*(1-(1-phase/10)**2) :
-        phase<13 ? 33 : 33+13*((phase-13)/6)**2;
-      const rail = {x:RAIL_X,y:trainY};
-      const railPoint = project(rail);
-      train.position.set(railPoint.x,railPoint.y-40);
-      train.zIndex = depthKey(rail,30);
       const river = {x:55.5,y:35.7+4.86*Math.sin(time/3700)};
       boat.position.copyFrom(project(river));
       boat.zIndex = Math.abs(river.y-36)<1.25 ? bridge.zIndex-1 : depthKey(river,10);
@@ -288,7 +258,6 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
             .fill({color:i%3?burst.color:0xffffff,alpha:1-t});
         }
       }
-      train.alpha *= Math.min(1,phase,19-phase);
       for (const {root,art,streams} of fountains) {
         root.visible = art.visible;
         root.alpha = art.alpha;

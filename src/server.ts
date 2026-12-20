@@ -35,7 +35,7 @@ const ALLOWED_INTENTIONS = new Set([
   "cancelPlan",
   "stop",
   "wave",
-  "buy",
+  "buy", "ride", "cancelRide", "reportIncident", "greet",
   "claimSeat",
   "claimLot",
   "chooseBlueprint",
@@ -80,6 +80,9 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
     case "declinePlan":
     case "cancelPlan":
       return typeof intention.memberId === "string";
+    case "ride": return typeof intention.line==="string";
+    case "reportIncident": return typeof intention.callId==="string";
+    case "greet": return typeof intention.actorId==="string";
     case "buy":
       return typeof intention.stallId === "string";
     case "move":
@@ -107,6 +110,27 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
   }
 }
 
+let townTick:ReturnType<typeof setInterval>|undefined;
+function updateTownClock() {
+  if (!world.hasTownPlayers()) {
+    clearInterval(townTick);
+    townTick=undefined;
+    return;
+  }
+  if (townTick) return;
+  let last=Date.now();
+  townTick=setInterval(()=>{
+    const now=Date.now();
+    if (world.stepCity(Math.max(0,Math.min(500,now-last)))) broadcastPresence();
+    last=now;
+    const packet=JSON.stringify(world.cityFrame());
+    for (const [socket,{memberId}] of clients) {
+      if (memberId && world.isConnected(memberId) && world.getPlace(memberId)==="town-square" &&
+          socket.readyState===WebSocket.OPEN && socket.bufferedAmount<128*1024) socket.send(packet);
+    }
+  },100);
+}
+
 function broadcastPresence(): void {
   for (const [socket, state] of clients.entries()) {
     if (socket.readyState !== WebSocket.OPEN) {
@@ -131,6 +155,7 @@ function broadcastPresence(): void {
     const planRequests = world.getPlanRequestsForMember(state.memberId);
     socket.send(JSON.stringify({ type: "presence", ...snapshot, plans, planRequests }));
   }
+  updateTownClock();
 }
 
 function scheduleWorldAlarm(): void {

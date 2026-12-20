@@ -1,0 +1,58 @@
+import type { Point } from "../../protocol.js";
+import type { Mode } from "./transit.js";
+import type { TrafficVehicle } from "./traffic.js";
+import type { VehicleKind } from "./trafficRoutes.js";
+
+export interface ActorPose extends Point {
+  id: string;
+  sprite: string;
+  action: string;
+  facing: number;
+  phase: number;
+  callId?:string;
+  label?: string;
+  opacity?: number;
+  dy?: number;
+}
+
+
+export type Stage="incident"|"waiting"|"responding"|"helping"|"leaving"|"unloading"|"complete";
+export interface CallView extends Point {
+  id:string;
+  kind:VehicleKind;
+  road:string;
+  at:number;
+  curb:number;
+  destination:number;
+  stage:Stage;
+  reason:string;
+  vehicle?:string;
+}
+
+export interface RiderView {
+  id:string;
+  npc:boolean;
+  line:string;
+  mode:Mode;
+  vehicle?:string;
+  wait:number;
+  platformSlot?:number;
+}
+
+export interface CityFrame {
+  type:"city";
+  clock:number;
+  serverNow:number;
+  cars:[number,number,TrafficVehicle["state"],string?][];
+  actors:ActorPose[];
+  calls:CallView[];
+  riders:RiderView[];
+  waves:string[];
+}
+
+export const purpose = {
+  taxi: ["Shopping finished", "Taxi, please!", "Taxi on the way", "Getting in", "Ride complete"],
+  police: ["Walking home", "Bag stolen!", "Patrol responding", "Taking a report", "Report filed"],
+  ambulance: ["Out for a walk", "Bike accident!", "Medic on the way", "First aid", "To the clinic"],
+  bus: ["Going to work", "Waiting for bus", "Bus approaching", "Boarding", "Trip complete"]
+};

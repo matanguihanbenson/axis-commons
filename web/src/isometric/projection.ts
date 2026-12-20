@@ -22,8 +22,8 @@ export function projectTile(point: TilePoint, mapHeight: number, elevationPx = 0
   };
 }
 
-export function projectWorldPoint(point: TilePoint, mapHeight: number): ScreenPoint {
-  const top = projectTile(point, mapHeight);
+export function projectWorldPoint(point: TilePoint, mapHeight: number, elevationPx = 0): ScreenPoint {
+  const top = projectTile(point, mapHeight, elevationPx);
   return { x: top.x + ISO_HALF_WIDTH, y: top.y + ISO_HALF_HEIGHT };
 }
 

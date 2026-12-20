@@ -1094,3 +1094,36 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: web/src/main.ts, web/src/motion.ts, web/src/isometric/visits.ts and scripts/browser-click-check.mjs
+
+### D-091
+- Date: 20 December 2026
+- Area: Shared town simulation
+- Context: Independent browser clocks gave two visitors different cars, residents and service calls.
+- Decision: Supersede the client-only traffic portions of D-051 and D-089. One in-memory simulation serves the occupied local town. Send the same clock, poses, calls, greetings and passenger state to town members at ten updates per second. Interpolate between snapshots. Keep the existing place boundaries and staff job alarms.
+- Why: A second player can join an active street, see the same calls and ride the same bus. The server stops ticking the street when the town empties.
+- Evidence: Two real WebSockets compare matching snapshots, board together and verify that updates stop in Kape.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/server.ts, src/world/world.ts, src/world/city/simulation.ts and web/src/isometric/stream.ts
+
+### D-092
+- Date: 20 December 2026
+- Area: Rail and passenger travel
+- Context: The old train faded in and out, and props and roadway supports obscured the line.
+- Decision: Supersede the rail layout in D-088 with the v6 map. Use an elevated three-car shuttle between North Gardens, Liwasan Central and South Quay. Reserve off-road supports and show distinct waiting positions on the platform. Extend D-089 with server-validated train, shared bus and individual taxi journeys. Keep emergency vehicles for responders.
+- Why: The same station clock drives the complete train, doors, boarding and arrival. A passenger follows the vehicle and leaves at an available destination tile.
+- Evidence: Map and journey tests, shared bus playtest and a browser trip from Central to South Quay.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, src/world/city/transit.ts, web/src/isometric/railway.ts and web/src/isometric/interactions.ts
+
+### D-093
+- Date: 20 December 2026
+- Area: Resident behavior and dispatch
+- Context: The eight recurring scenes scheduled requests independently of what people were doing.
+- Decision: Replace the scenario schedule in D-089. Track residents across walking, shopping, work, rest, transport and emergency care. Derive trips from destinations and walking costs. Require contact with a shopper carrying a purchase for theft and opposing movement involving a courier for a collision. Dispatch an available vehicle from the correct lane.
+- Why: A shopper can get away or catch a ride. A street can stay quiet. Each incident retains the affected resident and accepts one report.
+- Evidence: Contact, empty street, seeded demand, boarding, assignment and response tests.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/residents.ts, src/world/city/dispatch.ts and tests/transit.test.ts

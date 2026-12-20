@@ -3,11 +3,12 @@ import type { Point } from "../../../src/protocol.js";
 import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH } from "../../../src/world/townSquareLayout.js";
 import { projectWorldPoint, depthKey } from "./projection.js";
-import { CITY_ROADS, CROSS_TRAFFIC, TRAFFIC_ROADS } from "./cityLayout.js";
-import { avenueGreen, createTraffic, stepTraffic, worldPosition } from "./traffic.js";
+import { CITY_ROADS, CROSS_TRAFFIC, TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
+import { avenueGreen, createTraffic, worldPosition } from "../../../src/world/city/traffic.js";
+import { platformPoint } from "./railway.js";
 import { facingRow } from "./wardrobe.js";
 import type { loadDolls } from "./dolls.js";
-import { stepCalls, streetCalls, streetActors, pedestrians, type ActorPose, type StreetCall } from "./serviceJobs.js";
+import type { ActorPose, CallView as StreetCall, CityFrame } from "../../../src/world/city/frame.js";
 
 export interface NpcView {
   id: string;
@@ -60,10 +61,11 @@ function person(layer: Container, name?: string, mine = false) {
 }
 
 export function actors(layer: Container, frames: Map<string,Texture>, reduced: boolean,
-  frameFor:Awaited<ReturnType<typeof loadDolls>>) {
-  const calls = streetCalls();
+  frameFor:Awaited<ReturnType<typeof loadDolls>>, platform:Container) {
+  const waiting=new Map<string,Point>();
+  let calls:StreetCall[]=[];
   const hits: Array<{root:Container; pose:ActorPose; call?:StreetCall}> = [];
-  let clock = 0, previous = 0;
+  let waves:string[]=[];
   const people = new Map<string, ReturnType<typeof person>>();
   const fleet = createTraffic(CITY_ROADS, TOWN_SQUARE_WIDTH);
   const signals: Array<Point & {vertical:boolean; root:Container; red:Graphics; green:Graphics}> = [];
@@ -108,8 +110,11 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     }
     const { root, art } = view;
     root.visible = true;
-    root.position.copyFrom(foot(pose,town));
-    root.zIndex = town ? depthKey(pose, 18) : pose.y;
+    const boarding=waiting.get(id);
+    const parent=boarding?platform:layer;
+    if (root.parent!==parent) parent.addChild(root);
+    root.position.copyFrom(boarding??foot(pose,town));
+    root.zIndex = boarding ? boarding.y : town ? depthKey(pose, 18) : pose.y;
     root.scale.set(town ? 1 : .66);
     root.alpha = pose.opacity ?? 1;
     if (!name && root.alpha > .25) hits.push({root,pose,call});
@@ -123,8 +128,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const detail = view.detail;
     detail.clear();
     if (view.caption.text!==(pose.label ?? "")) view.caption.text = pose.label ?? "";
-    view.caption.visible = !!pose.label;
-    if (view.wavingUntil > performance.now()) {
+    view.caption.visible = !boarding && !!pose.label;
+    if (view.wavingUntil > performance.now() || waves.includes(id)) {
       const x = reduced ? 18 : 18+Math.sin(phase*14)*6;
       detail.moveTo(12,-30).lineTo(x,-57).stroke({color:0xffbe89,width:8});
     }
@@ -152,27 +157,32 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       detail.star(18,-13,4,6*t).fill({color:0xffc44c,alpha:1-t});
     }
   }
-  function traffic(now: number, players: Point[], town: boolean, focus: Point, width: number, height: number) {
-    for (const view of people.values()) view.root.visible = false;
-    hits.length = 0;
-    const dt = previous && town ? Math.min(.2,(now-previous)/1000) : 0;
-    previous = now;
-    clock += dt;
-    if (town) {
-      stepCalls(calls,fleet,dt);
-      stepTraffic(fleet,players,clock*1000);
-      function visible(pose:ActorPose,call?:StreetCall) {
-        const center = foot(pose,true);
-        if (Math.abs(center.x-focus.x) < width*.5+140 && Math.abs(center.y-focus.y) < height*.7+150 &&
-          (pose.opacity ?? 1)>.001) draw(pose,true,undefined,false,call);
+  function traffic(frame:CityFrame|undefined, focus:Point,width:number,height:number) {
+    for (const view of people.values()) view.root.visible=false;
+    hits.length=0;
+    const town=!!frame;
+    const now=frame?.clock??0;
+    calls=frame?.calls??[];
+    waves=frame?.waves??[];
+    waiting.clear();
+    if (frame) {
+      for (const rider of frame.riders) {
+        const point=platformPoint(rider);
+        if (point) waiting.set(rider.npc?rider.id:"member/"+rider.id,point);
       }
-      for (const call of calls) for (const pose of streetActors(call)) visible(pose,call);
-      if (!reduced) for (const p of pedestrians(clock)) visible(p);
+      frame.cars.forEach(([x,y,state,request],i)=>{
+        Object.assign(fleet[i],{x,y,state,request});
+      });
+      for (const pose of frame.actors) {
+        const center = waiting.get(pose.id)??foot(pose,true);
+        if (Math.abs(center.x-focus.x)<width*.5+140 && Math.abs(center.y-focus.y)<height*.7+150 &&
+          (pose.opacity??1)>.001) draw(pose,true,undefined,false,calls.find(c=>c.id===pose.callId));
+      }
     }
     for (const {x,y,vertical,root,red,green} of signals) {
       root.visible=town && Math.abs(root.x-focus.x)<width/2+20 && Math.abs(root.y-focus.y)<height*.68+100;
       if (!root.visible) continue;
-      green.visible=avenueGreen(x,y,clock*1000)!==vertical;
+      green.visible=avenueGreen(x,y,now)!==vertical;
       red.visible=!green.visible;
     }
     for (const {root,car,lights} of cars) {
@@ -192,7 +202,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       if (!root.visible) continue;
       const x = (p.x-root.x)*root.scale.x;
       if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {
-        return {role:car.kind,call:calls.find(c=>c.car===car || c.passenger===car),
+        return {role:car.kind,call:calls.find(c=>c.vehicle===car.id),
           state:car.state,id:car.id,z:root.zIndex};
       }
     }
@@ -201,5 +211,11 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const view = people.get(id);
     if (view) view.wavingUntil = performance.now()+2000;
   }
-  return {draw,traffic,pick,calls,hits,wave};
+  function vehicle(id:string,frame:CityFrame) {
+    const index=fleet.findIndex(c=>c.id===id);
+    if (index<0) return;
+    const [x,y]=frame.cars[index];
+    return worldPosition({...fleet[index],x,y});
+  }
+  return {draw,traffic,pick,get calls(){return calls;},hits,wave,vehicle};
 }

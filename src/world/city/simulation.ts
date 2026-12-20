@@ -1,0 +1,164 @@
+import type { Point } from "../../protocol.js";
+import { TOWN_SQUARE_WIDTH } from "../townSquareLayout.js";
+import { CITY_ROADS } from "./cityLayout.js";
+import { createTraffic, stepTraffic } from "./traffic.js";
+import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from "./dispatch.js";
+import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
+import { departure, trainAt, type Line } from "./transit.js";
+import type { ActorPose, CityFrame } from "./frame.js";
+
+interface Booking {
+  id:string;
+  npc?:Citizen;
+  line:Line;
+  job?:Job;
+  vehicle?:string;
+  platformSlot?:number;
+}
+
+export class City {
+  readonly fleet=createTraffic(CITY_ROADS,TOWN_SQUARE_WIDTH);
+  readonly residents:Citizen[];
+  readonly jobs:Job[]=[];
+  readonly bookings=new Map<string,Booking>();
+  private readonly waves=new Map<string,number>();
+  private serial=0;
+  clock=0;
+
+  constructor(private random:()=>number=Math.random,count=68) {
+    this.residents=population(random,count);
+  }
+
+  book(id:string,line:Line,npc?:Citizen) {
+    if (this.bookings.has(id)) return false;
+    let job:Job|undefined;
+    if (line.mode!=="train") {
+      // Pool bus passengers on the same trip. A cab is exclusive.
+      job=line.mode==="bus"?this.jobs.find(j=>j.line===line && ["waiting","responding"].includes(j.stage)):undefined;
+      if (!job) {
+        if (npc && this.jobs.some(j=>j.line===line && j.stage!=="unloading")) return false;
+        const reason=!npc?"Passenger request":npc.cashBag?"Taking shopping home":
+          npc.goal.activity==="at work"?"Commuting to work":npc.goal.activity==="home"?"Going home":
+          npc.goal.activity==="shopping"?"Heading to the shops":npc.goal.activity==="resting"?"Looking for a rest":"Travelling across town";
+        job=pickup("trip-"+ ++this.serial,line,id,npc?.sprite??"",!npc,reason+" · "+line.to.name);
+        if (npc && job.kind==="taxi" && this.jobs.some(j=>j.kind==="taxi" && j.road===job!.road &&
+            j.side===job!.side && j.stage==="waiting")) return false;
+        this.jobs.push(job);
+      }
+    }
+    let platformSlot:number|undefined;
+    if (line.mode==="train") {
+      const taken=new Set([...this.bookings.values()].filter(b=>!b.vehicle && b.line.from===line.from)
+        .map(b=>b.platformSlot));
+      platformSlot=0;
+      while (taken.has(platformSlot)) platformSlot++;
+    }
+    this.bookings.set(id,{id,npc,line,job,platformSlot});
+    return true;
+  }
+
+  cancel(id:string,reset=false) {
+    const b=this.bookings.get(id);
+    if (!b || b.vehicle && !reset) return false;
+    this.bookings.delete(id);
+    const job=b.job;
+    if (job) {
+      const next=[...this.bookings.values()].find(r=>r.job===job);
+      if (!next) cancelJob(job);
+      else if (job.rider===id) {
+        job.rider=next.id;
+        job.sprite=next.npc?.sprite??"";
+        job.player=!next.npc;
+      }
+    }
+    return true;
+  }
+
+  report(id:string) {
+    const job=this.jobs.find(j=>j.id===id);
+    return !!job && report(job);
+  }
+
+  greet(id:string) {
+    this.waves.set(id,this.clock+2000);
+  }
+
+  private encounters() {
+    const others=this.residents.filter(p=>p.profession!=="local" && !p.caution);
+    for (const c of this.residents) {
+      for (const other of others) {
+        const event=encounter(c,other);
+        if (!event || this.jobs.some(j=>j.road===event.road && j.kind===event.kind)) continue;
+        react(c,other);
+        this.jobs.push({...event,id:"incident-"+ ++this.serial,rider:c.id,sprite:c.sprite,
+          player:false,stage:"incident",elapsed:0});
+        break;
+      }
+    }
+  }
+
+  private riders(arrive:(id:string,at:Point)=>void) {
+    const train=trainAt(this.clock/1000);
+    for (const [id,b] of this.bookings) {
+      const {line,job}=b;
+      if (job) {
+        if (job.car && (job.stage==="leaving" || job.stage==="helping" && job.car.serviceTime>=2.6)) b.vehicle=job.car.id;
+        if (job.stage!=="complete") continue;
+      } else {
+        if (!train.doors) continue;
+        if (!b.vehicle && train.station===line.from.id && train.direction===Math.sign(line.to.y-line.from.y)) b.vehicle="train";
+        if (!b.vehicle || train.station!==line.to.id) continue;
+      }
+      this.bookings.delete(id);
+      if (b.npc) resume(b.npc,line.to);
+      else arrive(id,{x:line.to.x,y:line.to.y});
+    }
+  }
+
+  // The host calls this only while the town is occupied. Rendering never advances this clock.
+  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point)=>void) {
+    for (let remaining=ms;remaining>0;remaining-=50) {
+      const tick=Math.min(50,remaining),dt=tick/1000;
+      this.clock+=tick;
+      if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
+      for (const c of this.residents) walkCitizen(c,dt,this.random,line=>this.book(c.id,line,c));
+      this.encounters();
+      for (const job of this.jobs) stepJob(job,this.fleet,dt);
+      this.riders(arrive);
+      for (let i=this.jobs.length-1;i>=0;i--) {
+        const job=this.jobs[i];
+        if (job.stage!=="complete") continue;
+        if (!job.line) {
+          const c=this.residents.find(p=>p.id===job.rider)!;
+          resume(c,{x:job.destination,y:job.curb},job.kind==="ambulance");
+        }
+        this.jobs.splice(i,1);
+      }
+      for (const [id,until] of this.waves) if (until<=this.clock) this.waves.delete(id);
+      const pedestrians=this.residents.filter(c=>!c.busy && CITY_ROADS.some(r=>
+        Math.abs((r.vertical?c.x:c.y)-r.centerY)<1.8));
+      stepTraffic(this.fleet,[...players,...pedestrians],this.clock);
+    }
+  }
+
+  snapshot(serverNow:number,visible:(id:string)=>boolean=()=>true):CityFrame {
+    const actors:ActorPose[]=this.jobs.flatMap(j=>streetActors(j).map(p=>({...p,callId:j.id})));
+    for (const c of this.residents) {
+      const b=this.bookings.get(c.id);
+      if (!c.busy || b && !b.vehicle && b.job?.rider!==c.id) {
+        const p=pose(c,this.clock/1000);
+        if (b?.job) p.label="Waiting for bus";
+        actors.push(p);
+      }
+    }
+    const seconds=this.clock/1000;
+    return {type:"city",clock:this.clock,serverNow,
+      cars:this.fleet.map(v=>[v.x,v.y,v.state,v.request]),
+      actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
+      riders:[...this.bookings.values()].filter(b=>b.npc || visible(b.id)).map(b=>({
+        id:b.id,npc:!!b.npc,line:b.line.id,mode:b.line.mode,vehicle:b.vehicle,
+        platformSlot:b.vehicle?undefined:b.platformSlot,
+        wait:b.line.mode==="train"&&!b.vehicle?departure(seconds,b.line.from,b.line.to):0
+      }))};
+  }
+}

@@ -1,7 +1,8 @@
 import type { Point } from "../../../src/protocol.js";
-import { MARKET, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
+import { MARKET, STATIONS, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
 import { callStatus, conversation, landmarks, stallAt, type Visit } from "./visits.js";
-import { requestHelp, type StreetCall } from "./serviceJobs.js";
+import type { CallView as StreetCall, CityFrame } from "../../../src/world/city/frame.js";
+import { LINES, departure, routeById, trainAt, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
 import type { actors } from "./actors.js";
 import type { createTown } from "./renderer.js";
 
@@ -9,10 +10,97 @@ type Crowd = ReturnType<typeof actors>;
 type Town = ReturnType<typeof createTown>;
 
 export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, walk:(p:Point)=>void,
-  notify:(message:string)=>void, change:(avatar:string)=>void) {
+  notify:(message:string)=>void, change:(avatar:string)=>void, memberId:string, send:(intent:Record<string,unknown>)=>boolean) {
   const el = (key:string)=>document.getElementById(key)!;
   const panel = el("visit"), message = el("visitText"), choices = el("choices");
   let zoom = 1;
+  let frame:CityFrame|undefined;
+  let planned:Line|undefined;
+  let requested=false;
+  let riding:Line|undefined;
+  let outside=true;
+  let position:Point={x:38,y:38};
+  const status=el("rideStatus"),info=el("rideInfo"),cancelRide=el("cancelRide");
+  function travel(line:Line) {
+    close();
+    if (planned || requested || riding) return notify("You already have a trip.");
+    walk({x:line.from.x,y:line.from.y});
+    planned=line;
+  }
+
+  const timetable=new Map<HTMLButtonElement,Line>();
+  function departures(clock:number) {
+    for (const [entry,line] of timetable) {
+      const eta=departure(clock/1000,line.from,line.to);
+      const text=line.from.name+" → "+line.to.name+" · "+(eta?eta+"s":"Boarding");
+      if (entry.textContent!==text) entry.textContent=text;
+    }
+  }
+  function lines(mode:Mode,station?:string) {
+    const distance=(p:Point)=>Math.hypot(p.x-position.x,p.y-position.y);
+    const choices=LINES.filter(l=>l.mode===mode && (!station || l.from.id===station))
+      .sort((a,b)=>distance(a.from)-distance(b.from));
+    const title=mode==="train"?"Skyline rail":mode==="bus"?"City buses":"Taxi stands";
+    show(title,"Select a route to walk to pickup and board automatically.");
+    for (const line of choices) {
+      const entry=button(line.from.name+" → "+line.to.name,()=>travel(line));
+      if (mode==="train") timetable.set(entry,line);
+    }
+    departures(frame?.clock??0);
+  }
+  function planner() {
+    if (planned || requested || riding) return notify("Your current trip is shown below.");
+    const train=trainAt((frame?.clock??0)/1000);
+    const passengers=frame?.riders.filter(r=>r.vehicle==="train").length??0;
+    show("Ride across town","Skyline rail · "+train.next+" bound · "+passengers+" aboard");
+    button("Train",()=>lines("train"));
+    button("Taxi",()=>lines("taxi"));
+    button("Bus",()=>lines("bus"));
+  }
+  el("rides").onclick=planner;
+  cancelRide.onclick=()=>{
+    if (planned) {
+      planned=undefined;
+      send({kind:"stop"});
+      return;
+    }
+    send({kind:"cancelRide"});
+  };
+  function failed() {
+    requested=false;
+    planned=undefined;
+  }
+  function service(p:Point,moving:boolean,city:CityFrame|undefined) {
+    if (city && timetable.size && city.clock!==frame?.clock) departures(city.clock);
+    frame=city;
+    position=p;
+    const rider=city?.riders.find(r=>!r.npc && r.id===memberId);
+    if (rider) {
+      requested=false;
+      planned=undefined;
+      riding=routeById.get(rider.line);
+    } else if (city && riding) {
+      if (!nearStop(p,riding.from)) notify("Arrived at "+riding.to.name+".");
+      riding=undefined;
+    }
+    if (planned && !moving) {
+      if (!nearStop(p,planned.from)) {
+        planned=undefined;
+        notify("The stop is occupied. Try another path or wait for it to clear.");
+      } else {
+        requested=send({kind:"ride",line:planned.id});
+        planned=undefined;
+      }
+    }
+    status.hidden=!(rider || requested || planned);
+    cancelRide.hidden=!!rider?.vehicle || requested;
+    if (status.hidden) return;
+    const description=planned ? "Walking to "+planned.from.name+" · "+planned.mode :
+      !rider || !riding ? "Requesting pickup…" :
+      rider.vehicle ? "Aboard "+rider.mode+" · "+riding.to.name+" · "+(city?.riders.filter(r=>r.vehicle===rider.vehicle).length??0)+" aboard" :
+      "Waiting for "+rider.mode+" · "+riding.to.name+(rider.wait?" · "+rider.wait+"s":"");
+    if (info.textContent!==description) info.textContent=description;
+  }
   let report:HTMLButtonElement|undefined;
   let watch:StreetCall|undefined;
   let lastCall = -1;
@@ -22,9 +110,11 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   function close() {
     watch = arrival = report = undefined;
     panel.hidden = true;
+    timetable.clear();
     choices.replaceChildren();
   }
   function cancel() {
+    planned=undefined;
     close();
     resting = false;
   }
@@ -51,40 +141,43 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   function follow(c:StreetCall) {
     const street = c.road.split("-")[0];
     const title = street[0].toUpperCase()+street.slice(1)+" Avenue · "+c.kind;
-    show(title,callStatus(c));
+    show(title,c.reason+" · "+callStatus(c));
     el("notice").hidden=true;
     watch=c;
     lastCall=people.calls.indexOf(c);
     button("Next call",nextCall);
     button("Walk there",()=>{
-      const arrived=c.stage==="unloading"||c.stage==="arrived"||c.stage==="away";
+      const arrived=watch?.stage==="unloading"||watch?.stage==="complete";
       walk({x:arrived?c.destination:c.at,y:c.curb===23?(arrived?25:22):c.curb});
     });
     report=button("Report now",()=>{
-      if (!requestHelp(c)) notify(c.stage==="walking" ? "No request yet." : "This call is already logged.");
+      send({kind:"reportIncident",callId:c.id});
     });
   }
   function nextCall() {
-    for (let i=1;i<=people.calls.length;i++) {
-      const c = people.calls[(lastCall+i)%people.calls.length];
-      if (c.stage!=="away") return follow(c);
-    }
-    show("City calls","All trips are complete. Check back in a moment.");
+    if (people.calls.length) return follow(people.calls[(lastCall+1)%people.calls.length]);
+    show("City calls","No open requests. Check back when someone needs a ride or help.");
   }
   el("events").onclick=nextCall;
 
   function examine(hit:NonNullable<ReturnType<Crowd["pick"]>>) {
-    if (hit.call) return follow(hit.call);
-    const vehicle = ["ambulance","taxi","bus","police"].includes(hit.role) && hit.id.includes("-avenue-");
+    if (hit.call) {
+      follow(hit.call);
+      if (hit.call.kind==="bus" || hit.call.kind==="taxi") button("Plan a ride",planner);
+      return;
+    }
+    const vehicle = ["ambulance","taxi","bus","police"].includes(hit.role) && hit.id.includes("-avenue-") && !hit.id.endsWith("/staff");
     const name = hit.role[0].toUpperCase()+hit.role.slice(1).replace("-"," ");
     show(name,vehicle ? hit.state==="yield"?"Waiting for a clear lane.":"On the road. No active call." :
       conversation(hit.role,hit.state));
     if (vehicle) {
-      const call = people.calls.find(c=>c.kind===hit.role && c.stage!=="away");
+      if (hit.role==="taxi" || hit.role==="bus") button("Plan a ride",()=>lines(hit.role as Mode));
+      const call=people.calls.find(c=>c.kind===hit.role);
       if (call) button("Follow a "+hit.role+" call",()=>follow(call));
     } else {
       button("Wave",()=>{
-        people.wave(hit.id);
+        if (outside) send({kind:"greet",actorId:hit.id});
+        else people.wave(hit.id);
         message.textContent=name+" waves back.";
       });
     }
@@ -103,9 +196,6 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (sprite==="lamp") return notify(town.light(v)?"Lamp lit.":"Lamp switched off.");
     if (sprite==="bridge") return walk({x:59,y:36});
     if (sprite==="boat") return walk({x:53,y:36});
-    if (sprite==="train") return walk({x:19,y:33});
-    if (sprite==="station") return notify(town.timetable());
-    if (sprite==="shelter") return follow(people.calls.find(c=>c.kind==="bus"&&c.curb===23)!);
     if (sprite==="clock") return notify(new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}));
     if (sprite==="mall" || sprite==="apartment") {
       show(title,detail);
@@ -142,16 +232,21 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   }
   function visit(v:Visit) {
     const {tile,sprite}=v;
+    if (sprite==="station") return lines("train",STATIONS.find(s=>s.y===tile.y)?.id);
+    if (sprite==="train") return lines("train");
+    if (sprite==="shelter") return lines("bus","terminal");
     const stall = stallAt(tile);
     if (stall) return walk(stall);
     if (sprite==="kape") return walk(TOWN_SQUARE_CAFE_DOOR);
     const info=landmarks[sprite];
     if (!info) return walk(tile);
-    if (sprite==="boat" || sprite==="train") return activate(v);
+    if (sprite==="boat") return activate(v);
     walk({x:Math.round(tile.x),y:Math.max(0,Math.min(71,Math.round(tile.y)))});
     arrival=v;
   }
   function nearby(p:Point) {
+    const line=LINES.find(l=>nearStop(p,l.from));
+    if (line) return line.mode==="train"?lines("train",line.from.id):planner();
     const distance=(v:Point)=>Math.hypot(v.x-p.x,v.y-p.y);
     const hit = people.hits.filter(h=>distance(h.pose)<1.5).sort((a,b)=>distance(a.pose)-distance(b.pose))[0];
     if (hit) return examine({id:hit.pose.id,role:hit.pose.sprite,call:hit.call,state:hit.pose.action,z:hit.root.zIndex});
@@ -160,18 +255,17 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     else notify("Move closer to a person or landmark.");
   }
 
-  function update(p:Point, walking:boolean, outside:boolean) {
+  function update(p:Point, walking:boolean, inTown:boolean, city?:CityFrame) {
+    outside=inTown;
+    service(p,walking,city);
     if (el("mapTools").hidden===outside) el("mapTools").hidden=!outside;
     if (watch) {
+      const id=watch.id;
+      watch=city?.calls.find(c=>c.id===id) ?? {...watch,stage:"complete"};
       if (report) report.hidden=watch.stage!=="incident";
-      const status=callStatus(watch);
-      if (message.textContent!==status) message.textContent=status;
-      if (watch.passenger) return {x:watch.passenger.x,y:watch.passenger.y};
-      if ((watch.stage==="arrived" || watch.stage==="away") && watch.kind!=="police") {
-        return {x:watch.destination,y:watch.curb===23?25:watch.curb};
-      }
-      const car = watch.car;
-      return car && Math.abs(car.x-watch.at)<8 ? {x:(car.x+watch.at)/2,y:car.y} : {x:watch.at,y:watch.curb};
+      const label=watch.reason+" · "+callStatus(watch);
+      if (message.textContent!==label) message.textContent=label;
+      return {x:watch.x,y:watch.y};
     }
     if (arrival && !walking && Math.hypot(p.x-arrival.tile.x,p.y-arrival.tile.y)<3.4) {
       const target=arrival;
@@ -185,7 +279,8 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     choices.querySelector("button")?.click();
     return true;
   }
-  return {visit,nearby,examine,cancel,update,interact,
+  return {visit,nearby,examine,cancel,update,interact,failed,
+    get booked(){return !!riding || requested;},
     get zoom(){return watch?Math.max(zoom,1.45):zoom;},
     get resting(){return resting;}};
 }

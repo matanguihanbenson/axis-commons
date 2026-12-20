@@ -1,6 +1,6 @@
 import { type Point } from "../../../src/protocol.js";
 import { MARKET } from "../../../src/world/townSquareLayout.js";
-import { purpose, type StreetCall } from "./serviceJobs.js";
+import { purpose, type CallView as StreetCall } from "../../../src/world/city/frame.js";
 
 export type Visit = { tile:Point; sprite:string };
 export const landmarks: Record<string,[string,string,string]> = {
@@ -30,7 +30,7 @@ export const landmarks: Record<string,[string,string,string]> = {
   bridge:["Harbor bridge","Cross the inlet","Follow the waterfront path to the pavilion."],
   boat:["Water taxi","Visit the pier","The pier is on the west bank of the inlet."],
   shelter:["Bus terminal","Check the service",""],
-  station:["Liwasan Central","Check departures",""],
+  station:["Rail station","Choose a destination",""],
   train:["City train","Visit the station",""],
   stage:["Bandstand","Start the light show","The string lights glow over the square."],
   fountain:["Liwasan fountain","Make a wish","Your wish ripples across the pool."],
@@ -55,10 +55,10 @@ export function availableStall(position:Point, moving:boolean, requested?:string
 }
 
 export function callStatus(c:StreetCall) {
-  if (c.stage==="away") return "Call completed";
-  if (c.stage==="unloading" || c.stage==="arrived") return c.kind==="ambulance" ? "At the clinic" : "At the destination";
-  if (c.stage==="leaving" && c.passenger) return c.kind==="ambulance" ? "To the clinic" : "In transit";
-  const i = {walking:0,incident:1,waiting:1,responding:2,helping:3,leaving:4,away:4}[c.stage];
+  if (c.stage==="complete") return "Call completed";
+  if (c.stage==="unloading") return c.kind==="ambulance" ? "At the clinic" : "At the destination";
+  if (c.stage==="leaving") return c.kind==="ambulance" ? "To the clinic" : "In transit";
+  const i = {incident:1,waiting:1,responding:2,helping:3}[c.stage];
   return purpose[c.kind][i];
 }
 

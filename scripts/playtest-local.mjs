@@ -26,11 +26,17 @@ class Client {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}`);
     this.pending = null;
     this.messages = [];
+    this.frames = new Map();
     this.seq = 0;
     this.presence = null;
     this.chat = [];
     this.ws.on("message", (raw) => {
       const msg = JSON.parse(String(raw));
+      if (msg.type === "city") {
+        this.frames.set(msg.clock,msg);
+        if (this.frames.size>12) this.frames.delete(this.frames.keys().next().value);
+        return;
+      }
       this.messages.push(msg);
       if (msg.type === "presence") {
         this.presence = msg;
@@ -155,8 +161,39 @@ try {
     "Both players saw one another on distinct nearby spawn tiles; observer saw 3 people; wave solo activity returned ok."
   );
 
+  const sharedFrame=async (check,timeout=10000)=>{
+    const deadline=Date.now()+timeout;
+    do {
+      for (const [clock,frame] of ana.frames) {
+        const peer=ben.frames.get(clock);
+        if (peer && check(frame) && JSON.stringify(peer)===JSON.stringify(frame)) return frame;
+      }
+      await sleep(100);
+    } while (Date.now()<deadline);
+    throw new Error("No matching city frame for Ana and Ben within "+timeout+"ms.");
+  };
+  const frame=await sharedFrame(f=>f.cars.length && f.actors.length);
+  const resident=frame.actors.find(a=>a.id.startsWith("neighbor/"));
+  await ana.request({kind:"greet",actorId:resident.id});
+  await sharedFrame(f=>f.waves.includes(resident.id));
+  record("Shared city",true,"Both sockets saw the same clock, cars, residents, calls and greeting.");
+  await Promise.all([moveTo(ana,{x:38,y:43}),moveTo(ben,{x:39,y:43})]);
+  const route={kind:"ride",line:"bus/park/west"};
+  const tickets=await Promise.all([ana.request(route),ben.request(route)]);
+  if (!tickets.every(r=>r.ok)) throw new Error(JSON.stringify(tickets));
+  const aboard=await sharedFrame(f=>{
+    const a=f.riders.find(r=>r.id==="ana"), b=f.riders.find(r=>r.id==="ben");
+    return a?.vehicle && a.vehicle===b?.vehicle;
+  },150000);
+  await sharedFrame(f=>f.clock>aboard.clock && f.riders.every(r=>r.npc),65000);
+  const arrived=ana.presence.members.filter(m=>["ana","ben"].includes(m.id));
+  record("Ride a shared bus",arrived.length===2 && arrived.every(m=>
+    Math.abs(m.position.x-15)+Math.abs(m.position.y-43)<=1),
+    "Ana and Ben shared one vehicle and arrived near West Station.");
   await enterCafe(ana);
+  ana.frames.clear();
   await enterCafe(ben);
+  record("Town visibility",!ana.frames.size && observer.frames.size>0,"City updates stopped when Ana entered the cafe.");
 
   // 2. Click the same chair simultaneously.
   await moveTo(ana, { x: 0, y: 0 });

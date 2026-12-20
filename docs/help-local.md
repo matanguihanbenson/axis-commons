@@ -14,7 +14,17 @@ Tap an arrow or WASD for one step. Hold to keep walking. Keys follow the screen.
 
 Choose a stall in **Walk to** or click its canopy. Once you arrive, select **Buy** or press E to spend one free park ticket. Each visit starts with four. Open **Menu → Market bag** to see your items. They stay private for the visit and have no real-world value.
 
-Choose **Calls** to follow a taxi request, theft, bicycle accident or bus journey. Choose **Next call** to switch, **Report now** during an incident or **Walk there** to visit the curb. Escape or × returns the view to your character. These street scenes run separately in each browser. Cars yield near marked crossings. They cannot hit your character. System reduced motion pauses traffic, fountain spray and character cycles.
+Choose **Calls** to follow a taxi request, theft, bicycle accident or bus journey. Choose **Next call** to switch, **Report now** during an incident or **Walk there** to visit the curb. Escape or × returns the view to your character. Both players see the same residents, incidents and vehicles. A quiet street can have no calls. Cars yield near marked crossings. They cannot hit your character. Reduced motion limits decorative effects while journeys continue.
+
+## Ride together
+
+Select **Ride**, then **Train**, **Bus** or **Taxi**. Select a route by its pickup and destination. Your character walks to the stop, waits and boards automatically. The camera follows the vehicle to the destination. **Cancel pickup** is available while walking or waiting. Once aboard, you stay until your stop. Rides are free.
+
+- Liwasan Central is west of the park, across the boulevard beyond Market Street. Choose **Walk to → Liwasan Central · Rail** or click the station sign. Press **E** near the lift to see departures. The train runs between North Gardens and South Quay via Central. The time beside each line shows seconds until boarding, measured from now. If you miss a train while walking, you wait for the next one.
+- To travel together, both players can choose **Bus → Liwasan Park → West Station** before pickup. Passengers at the same stop share a bus. The terminal service leaves the covered bay near Station Row.
+- Taxis serve one booking each. Players choose from signed destinations in the ride menu. Traffic and demand affect pickup times. Police and ambulances respond to incidents.
+
+The town clock pauses while everyone is away. Disconnecting while waiting releases that booking. A reconnect during the trip restores your ride or places you at the destination if the vehicle has already arrived.
 
 The town staff and café workers share a server clock. Jobs pause in empty places. People at the clinic, stalls and station wear distinct outfits. The café has a barista, cashier and waiter.
 

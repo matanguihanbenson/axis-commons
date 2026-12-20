@@ -55,6 +55,7 @@ async function main(origin) {
     const pending = new Map();
     const sent = [];
     const received = [];
+    let city;
     function send(method, params = {}) {
       return new Promise((resolve, reject) => {
         const my = ++id;
@@ -76,7 +77,11 @@ async function main(origin) {
       } else if (msg.method === "Network.webSocketFrameSent") {
         try { const entry = JSON.parse(msg.params.response.payloadData); if (entry.intention) sent.push(entry); } catch {}
       } else if (msg.method === "Network.webSocketFrameReceived") {
-        try { received.push(JSON.parse(msg.params.response.payloadData)); } catch {}
+        try {
+          const packet=JSON.parse(msg.params.response.payloadData);
+          if (packet.type==='city') city=packet;
+          else received.push(packet);
+        } catch {}
       }
     });
 
@@ -86,7 +91,7 @@ async function main(origin) {
 
     const evaluate = async expression => (await send("Runtime.evaluate", {expression,returnByValue:true})).result.value;
     async function waitFor(check, description) {
-      const end = Date.now()+60000;
+      const end = Date.now()+95000;
       while (Date.now()<end) {
         if (await check()) return;
         await sleep(150);
@@ -109,6 +114,7 @@ async function main(origin) {
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
       received.length = 0;
       sent.length = 0;
+      city=undefined;
       const page = await send("Page.navigate",{url:origin+"?member=ana"});
       if (page.errorText) throw new Error("Could not open local test page. " + page.errorText);
 
@@ -150,7 +156,7 @@ async function main(origin) {
       console.log(width+"x"+height+" click, tap, walk and purchase passed");
       if (width>500) {
         await evaluate("document.querySelector('#events').click()");
-        await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#visitTitle').textContent.includes('Avenue')"),"street call");
+        await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && /Avenue|City calls/.test(document.querySelector('#visitTitle').textContent)"),"street call");
         await sleep(900);
         await screenshot("call");
         await evaluate("document.querySelector('#dismiss').click()");
@@ -167,6 +173,20 @@ async function main(origin) {
         received.length = 0;
         await evaluate("document.querySelector('#exitCafe').click()");
         await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="town-square"),"leaving Kape");
+        await evaluate("document.querySelector('#rides').click();document.querySelector('#choices button').click()");
+        await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
+        const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
+        await waitFor(passenger,"arrival at Liwasan Central");
+        await sleep(450);
+        await screenshot("rail-station");
+        await waitFor(()=>passenger()?.vehicle==="train","train boarding");
+        await waitFor(()=>city.clock%64000>=9000 && city.clock%64000<14000,"train in motion");
+        await screenshot("rail-ride");
+        assert.ok(await evaluate("document.querySelector('#rideInfo').textContent.includes('Aboard train')"));
+        await waitFor(()=>!passenger() && received.some(m=>m.members?.some(p=>p.id==="ana" && p.position.y===60)),"arrival at South Quay");
+        await sleep(900);
+        await screenshot("rail-arrival");
+        console.log("Rail walk, boarding, ride and arrival passed");
       }
     }
     ws.close();

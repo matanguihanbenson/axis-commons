@@ -1,4 +1,4 @@
-import type { Point } from "../../../src/protocol.js";
+import type { Point } from "../../protocol.js";
 import { laneY, profiles, type RoadBand, type Route, type VehicleKind } from "./trafficRoutes.js";
 export type { RoadBand } from "./trafficRoutes.js";
 
@@ -136,7 +136,7 @@ export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], n
     const vertical = lane[0].road.vertical;
     const crossing = vertical ? along : across;
     const last = lane[0].clock;
-    // Discard suspended-tab time. Split long render frames so braking cannot skip a stop.
+    // Subdivide the host tick so braking cannot skip a stop.
     let seconds = last < 0 ? 0 : Math.max(0, Math.min(0.2, (now - last) / 1000));
     for (const car of lane) car.clock = now;
     while (seconds > 0) {
