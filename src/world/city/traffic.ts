@@ -1,3 +1,5 @@
+import type { Berth } from "./parking.js";
+import { climateAt } from "./climate.js";
 import { insideEdge as junctionEdge, junction, roundCorner, type Journey } from "./navigation.js";
 import { plaza, terminal as busTerminal } from "./transit.js";
 import type { Point } from "../../protocol.js";
@@ -8,6 +10,8 @@ export interface TrafficVehicle extends Route, Point {
   id: string;
   journey?:Journey;
   roaming?:boolean;
+  berth?:Berth;
+  model?:number;
   speed: number;
   cruise: number;
   length: number;
@@ -41,14 +45,17 @@ function approach(road:RoadBand,center:number,sign:number) {
 
 export function createTraffic(roads: readonly RoadBand[], width: number): TrafficVehicle[] {
   const fleet: TrafficVehicle[] = [];
-  const kinds: VehicleKind[] = ["taxi", "ambulance", "taxi", "bus", "police"];
+  const kinds: VehicleKind[] = ["taxi", "police", "taxi", "bus", "police"];
   for (const [r, road] of roads.entries()) {
     for (const direction of [1, -1] as const) {
       const count=road.centerY<72 && !road.vertical ? Math.min(19,Math.floor(width/14)) : 6;
       for (let i = 0; i < count; i++) {
         const seed = i + 7 * r + (direction === 1 ? 3 : 0);
         const station = road.id === "station-avenue";
-        const kind = station ? (["taxi", "bus", "police", "ambulance", "bus"] as const)[i%5] : kinds[(seed + (road.id==="plaza-avenue" ? 2 : 0)) % kinds.length];
+        const kind = road.id==="plaza-avenue" && i===6 ? "bus" : station ? (["taxi", "bus", "police", "taxi", "bus"] as const)[i%5] : kinds[(seed + (road.id==="plaza-avenue" ? 2 : 0)) % kinds.length];
+        // Keep a local bus on each side of the park. Replace excess patrols
+        // and empty cabs with the residents who leave their own garages.
+        if (!station && (kind==="police" && i>2 && i%5!==1 || kind==="taxi" && i%3===2 && (road.vertical || road.centerY>=72))) continue;
         const profile = profiles[kind];
         const terminal = station && kind === "bus";
         const stop = Infinity;
@@ -76,7 +83,7 @@ export function createTraffic(roads: readonly RoadBand[], width: number): Traffi
         const cruise = profile.cruise * (0.86 + seed * 0.117 % 0.29);
 
         fleet.push({
-          ...route, roaming:!!road.vertical || (road.centerY>=72?i%2===0:i%3===2), id: road.id + "-" + direction + "-" + i, width, x, y: laneY(route, x),
+          ...route, roaming:!(road.id==="plaza-avenue" && kind==="bus") && (!!road.vertical || (road.centerY>=72?i%2===0:i%3===2)), id: road.id + "-" + direction + "-" + i, width, x, y: laneY(route, x),
           speed: cruise, cruise, length: profile.length,
           clock: -1, cycle: seed, state: "cruise", served: true, serviceTime: 0
         });
@@ -149,7 +156,7 @@ function lockLimit(car:TrafficVehicle,locks:Map<number,TrafficVehicle>) {
   return limit;
 }
 
-function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number, signal:number) {
+function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number, signal:number, grip:number) {
   if (car.state==="depot") return;
   const profile = profiles[car.kind];
   const sign = car.direction;
@@ -175,7 +182,7 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   for (const other of lane) {
     const ahead = (other.x - car.x) * sign;
     if (ahead <= 0) continue;
-    clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58);
+    clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58 - (1-grip)*.72);
   }
   for (const person of people) {
     if (Math.abs(person.y - car.road.centerY) > 2.28) continue;
@@ -199,12 +206,12 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   }
   const available = Math.max(0, Math.min(distance, clearance));
   const slope = (laneY(car, car.x + 0.05) - laneY(car, car.x - 0.05)) / 0.1;
-  const cruise = car.cruise * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
-  const braking = profile.acceleration * 1.65;
+  const cruise = car.cruise * Math.sqrt(grip) * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
+  const braking = profile.acceleration * 1.65 * grip;
   const turn=car.journey?.turns[0];
   const untilTurn=turn?(turn.road.centerY-car.x)*sign-junctionEdge:Infinity;
   const target = Math.min(cruise,1.7+Math.max(0,untilTurn)*.35, Math.sqrt(2 * braking * available), clearance < distance && clearance<toDepot ? Math.max(0, clearance * 1.55) : Infinity);
-  const delta = Math.max(-braking * dt, Math.min(target - car.speed, profile.acceleration * dt));
+  const delta = Math.max(-braking * dt, Math.min(target - car.speed, profile.acceleration * grip * dt));
   car.speed += delta;
   const travel = Math.min(available, car.speed * dt / Math.hypot(1, slope));
   if (turn && car.journey?.reserved && untilTurn<=travel+.00001) {
@@ -236,11 +243,11 @@ function dispatchDepot(car:TrafficVehicle,fleet:TrafficVehicle[],now:number) {
   car.serviceTime+=Math.min(.2,(now-car.clock)/1000);
   if (car.serviceTime<(car.kind==="bus"?5:2.5)) return;
   // Wait inside the depot until the tail will clear the first stripes.
-  let required=car.length/2+.9;
+  let required=car.length/2+1.65;
   for (const x of car.road.crossings) {
     const distance=Math.abs(x-car.x);
     if (distance<car.length/2+crossingMargin)
-      required=Math.max(required,distance+car.length+crossingMargin+.6);
+      required=Math.max(required,distance+car.length+crossingMargin+1.32);
   }
   if (fleet.some(other=>other.road===car.road && other.direction!==car.direction &&
       other.state!=="depot" && Math.abs(car.x-other.x)<required+other.length/2)) return;
@@ -258,11 +265,12 @@ function dispatchDepot(car:TrafficVehicle,fleet:TrafficVehicle[],now:number) {
   car.state="depart";
 }
 
-export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], now: number) {
+export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now: number, grip=climateAt(now).grip) {
+  const fleet=all.filter(c=>!c.berth || c.state!=="depot");
   const locks=new Map<number,TrafficVehicle>();
   for (const car of fleet) {
     if(car.journey?.curve!==undefined) {
-      roundCorner(car,Math.max(0,Math.min(.2,(now-car.clock)/1000)));
+      roundCorner(car,Math.max(0,Math.min(.2,(now-car.clock)/1000)),grip);
       car.clock=now;
     }
     if(car.journey?.reserved) locks.set(junction(car,car.journey.turns[0]),car);
@@ -274,6 +282,14 @@ export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], n
     if (!lanes.has(key)) lanes.set(key, []);
     lanes.get(key)!.push(car);
   }
+  // A vehicle crossing to a far-side ramp occupies both lanes until
+  // its wheels are clear. Approaching drivers stop behind the driveway.
+  const driveway=fleet.filter(v=>{
+    const b=v.berth;
+    if(!b?.motion) return false;
+    const at=b.motion==="in"?b.destination:b.here;
+    return (at.y-at.road.centerY)*v.direction<0;
+  });
   const byRoad=new Map<RoadBand,TrafficVehicle[]>();
   for(const car of fleet) {
     let row=byRoad.get(car.road);
@@ -303,6 +319,8 @@ export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], n
     const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<2.28);
     const sign=lane[0].direction;
     const stops=signals.get(road)!.map(center=>center*sign-approach(road,center,sign));
+    for(const car of driveway) if(car.road===road && car.direction!==sign)
+      stops.push(car.x*sign-car.length/2-.18);
     const limits=lane.map(v=>{
       if(v.journey?.reserved) return Infinity;
       const front=v.x*sign+v.length/2;
@@ -318,9 +336,9 @@ export function stepTraffic(fleet: TrafficVehicle[], people: readonly Point[], n
       const dt = Math.min(seconds, 1 / 20);
       for (let i=0;i<lane.length;i++) {
         const v=lane[i];
-        if(v.journey?.curve!==undefined) continue;
+        if(v.journey?.curve!==undefined || v.berth?.motion) continue;
         const signal=Math.max(0,limits[i]-sign*v.x);
-        advance(v,lane,nearby,dt,signal);
+        advance(v,lane,nearby,dt,signal,grip);
       }
       seconds -= dt;
     }

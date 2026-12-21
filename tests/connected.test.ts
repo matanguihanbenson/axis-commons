@@ -58,12 +58,12 @@ test("both attractions have walkable entrances and the only wheel belongs to the
 });
 
 test("the shared clock runs through sunset, night, sunrise, rain, snow and four seasons",()=>{
-  const hours=Array.from({length:96},(_,i)=>climateAt(DAY_MS*i/24));
+  const hours=Array.from({length:288},(_,i)=>climateAt(DAY_MS*i/24));
   assert.equal(new Set(hours.map(s=>s.season)).size,4);
   for(const phase of ["Night","Sunrise","Afternoon","Sunset"]) assert.ok(hours.some(s=>s.phase===phase));
   assert.ok(hours.some(s=>s.weather==="Rain"));
   assert.ok(hours.some(s=>s.weather==="Snow"));
-  assert.deepEqual(climateAt(DAY_MS*4),climateAt(0));
+  assert.deepEqual(climateAt(DAY_MS*12),climateAt(0));
   assert.notEqual(hours[4].tint,hours[16].tint);
 });
 

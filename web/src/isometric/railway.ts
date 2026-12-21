@@ -21,7 +21,7 @@ export function platformPoint(rider:RiderView) {
 }
 // Both end cars have a cab. The shuttle changes ends while stopped and never
 // needs a flipped, cropped or teleported sprite to return along the same line.
-function coach(cab:-1|0|1, open:boolean,angle:number) {
+function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
   const canvas=document.createElement("canvas");
   canvas.width=184;
   canvas.height=146;
@@ -57,14 +57,14 @@ function coach(cab:-1|0|1, open:boolean,angle:number) {
   for (let i=0;i<6;i++) {
     const y=-1.49+i*.5;
     side(.56,y,.46,50,31,outline);
-    side(.56,y+.04,.36,53,24,"#31597b");
-    side(.56,y+.04,.11,53,24,"#599db1");
+    side(.56,y+.04,.36,53,24,night?"#fff1a0":"#31597b");
+    side(.56,y+.04,.11,53,24,night?"#cc9452":"#599db1");
     side(.56,y+.04,.36,73,4,"#a0dee0");
     if (i===1 || i===4) {
       side(.56,y-.02,.5,18,67,outline);
       if (!open) {
         side(.56,y+.02,.42,20,63,"#a6c2d2");
-        side(.56,y+.05,.36,51,26,"#29526d");
+        side(.56,y+.05,.36,51,26,night?"#ffdc7c":"#29526d");
         side(.56,y+.2,.04,19,60,outline);
       } else {
         side(.56,y+.03,.4,21,58,"#5d4845");
@@ -259,7 +259,7 @@ export function railway(layer:Container) {
           return {tile:STATIONS[1],sprite:"train"};
       }
     },
-    update(clock:number,focus:Point,w:number,h:number,onFoot:boolean) {
+    update(clock:number,focus:Point,w:number,h:number,onFoot:boolean,night=false) {
       const near=(p:Point,pad:number)=>Math.abs(p.x-focus.x)<w+pad && Math.abs(p.y-focus.y)<h+pad;
       // A street-level player can walk behind the viaduct. Fade only
       // while the deck, roof or lift covers their screen position.
@@ -293,8 +293,8 @@ export function railway(layer:Container) {
           const dir=Math.sign(mirror?p.dx:p.dy);
           const angle=Math.round(Math.atan2((mirror?p.dy:p.dx)*dir,Math.abs(mirror?p.dx:p.dy))*16);
           const cab=index*dir as -1|0|1;
-          const key=[cab,angle,train.doors].join();
-          if (!textures.has(key)) textures.set(key,coach(cab,train.doors,angle/16));
+          const key=[cab,angle,train.doors,night].join();
+          if (!textures.has(key)) textures.set(key,coach(cab,train.doors,angle/16,night));
           sprite.texture=textures.get(key)!;
           sprite.scale.set(mirror?-2:2,2);
           sprite.zIndex=Math.round(sprite.y);

@@ -17,6 +17,8 @@ export const landmarks: Record<string,[string,string,string]> = {
   cinema:["Star Cinema","Watch a short","A boat slips under the old bridge. A blossom lands on deck."],
   museum:["City Museum","View the collection","The brass sun in the square was cast from a retired train bell."],
   books:["Corner Books","Read a page","A sparrow crossed the city on the roof of the last train."],
+  hospital:["General Hospital","Visit emergency reception","Ambulances leave these bays on a call. The emergency team receives patients here."],
+  house:["Garden house","Visit the front door","The family keeps its car in a private garage."],
   clinic:["Community Clinic","Meet the team","The nurse welcomes arrivals. The doctor and medic work by the entrance."],
   arcade:["Arcade","Play a round","Find the star behind one of three doors."],
   carousel:["Carousel","Light the carousel","The horses are ready for the evening fair."],
@@ -64,8 +66,8 @@ export function availableStall(position:Point, moving:boolean, requested?:string
 
 export function callStatus(c:StreetCall) {
   if (c.stage==="complete") return "Call completed";
-  if (c.stage==="unloading") return c.kind==="ambulance" ? "At the clinic" : "At the destination";
-  if (c.stage==="leaving") return c.kind==="ambulance" ? "To the clinic" : "In transit";
+  if (c.stage==="unloading") return c.kind==="ambulance" ? "At the hospital" : "At the destination";
+  if (c.stage==="leaving") return c.kind==="ambulance" ? "To the hospital" : "In transit";
   const i = {incident:1,waiting:1,responding:2,helping:3}[c.stage];
   return purpose[c.kind][i];
 }

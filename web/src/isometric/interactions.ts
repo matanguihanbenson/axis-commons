@@ -116,12 +116,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   }
   let report:HTMLButtonElement|undefined;
   let watch:StreetCall|undefined;
+  let driver:number|undefined;
   let lastCall = -1;
   let resting = false;
   let arrival:Visit|undefined;
   const visits = new Set<string>();
   function close() {
-    watch = arrival = report = undefined;
+    watch = arrival = report = driver = undefined;
     panel.hidden = true;
     timetable.clear();
     choices.replaceChildren();
@@ -151,6 +152,25 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   el("closer").onclick=()=>resize(1.25);
   el("wider").onclick=()=>resize(.8);
 
+  function followDriver(selected?:string) {
+    if(!frame) return;
+    // Follow an existing trip. The camera never starts or changes a journey.
+    const candidates=frame.cars.flatMap(([x,y,state,,,,,,ramp,speed],index)=>{
+      const owner=people.commuter(index);
+      if(!owner || state==="depot" || (selected ? owner.id!==selected : index===driver)) return [];
+      const distance=Math.hypot(x-position.x,y-position.y);
+      const score=distance+(ramp!=null?10:(speed??0)>.5?0:45);
+      return [{...owner,index,score}];
+    }).sort((a,b)=>a.score-b.score);
+    const chosen=candidates[0];
+    if(chosen) {
+      show(chosen.model+" · Private car","Following the driver.");
+      driver=chosen.index;
+    } else show("Private cars","No other drivers are on the road. Check again shortly.");
+    button("Next driver",()=>followDriver());
+    button("Back to me",close);
+  }
+
   function follow(c:StreetCall) {
     const street = c.road.split("-")[0];
     const title = street[0].toUpperCase()+street.slice(1)+" Avenue · "+c.kind;
@@ -159,9 +179,10 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     watch=c;
     lastCall=people.calls.indexOf(c);
     button("Next call",nextCall);
+    button("Watch a driver",()=>followDriver());
     button("Walk there",()=>{
       const arrived=watch?.stage==="unloading"||watch?.stage==="complete";
-      walk({x:arrived?c.destination:c.at,y:c.curb===23?(arrived?25:22):c.curb});
+      walk({x:arrived?c.destination:c.at,y:arrived && c.destinationY!==undefined?c.destinationY:c.curb===23?(arrived?25:22):c.curb});
     });
     report=button("Report now",()=>{
       send({kind:"reportIncident",callId:c.id});
@@ -170,6 +191,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   function nextCall() {
     if (people.calls.length) return follow(people.calls[(lastCall+1)%people.calls.length]);
     show("City calls","No open requests. Check back when someone needs a ride or help.");
+    button("Watch a driver",()=>followDriver());
   }
   el("events").onclick=nextCall;
 
@@ -177,6 +199,11 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (hit.call) {
       follow(hit.call);
       if (hit.call.kind==="bus" || hit.call.kind==="taxi") button("Plan a ride",planner);
+      return;
+    }
+    if("model" in hit && hit.model) {
+      show(hit.model,"A resident’s car. "+(hit.target?"Heading to "+hit.target+".":"Pulling into the garage."));
+      button("Watch this driver",()=>followDriver(hit.id));
       return;
     }
     const vehicle = ["ambulance","taxi","bus","police"].includes(hit.role) && hit.id.includes("-avenue-") && !hit.id.endsWith("/staff");
@@ -188,8 +215,8 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if("target" in hit && hit.target) message.textContent+=" Heading to "+hit.target+".";
     if (hit.home) {
       const [x,y,unit]=hit.home;
-      message.textContent+=" I live in apartment "+unit+" in "+DISTRICTS[districtIndex({x,y})]+".";
-      button("Find apartment",()=>walk({x,y}));
+      message.textContent+=" I live in "+(unit?"apartment "+unit:"a house")+" in "+DISTRICTS[districtIndex({x,y})]+".";
+      button(unit?"Find apartment":"Find house",()=>walk({x,y}));
     }
     if (vehicle) {
       if (hit.role==="taxi" || hit.role==="bus") button("Plan a ride",()=>lines(hit.role as Mode));
@@ -295,6 +322,15 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (!inTown) riding=undefined;
     service(p,walking,city);
     if (el("mapTools").hidden===outside) el("mapTools").hidden=!outside;
+    if(driver!==undefined && city) {
+      const [x,y,state,,,,,destination,ramp]=city.cars[driver];
+      const place=DISTRICTS[districtIndex({x,y})];
+      const label=state==="depot"?"Parked":ramp!=null?"At the garage":state==="yield"?"Giving way":
+        state==="service"?"Parking":destination==="Home"?"Going home":"Going to work";
+      const caption=place+" · "+label;
+      if(message.textContent!==caption) message.textContent=caption;
+      return {x,y};
+    }
     if (watch) {
       const id=watch.id;
       watch=city?.calls.find(c=>c.id===id) ?? {...watch,stage:"complete"};
@@ -317,6 +353,6 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   }
   return {visit,nearby,examine,cancel,update,interact,failed,
     get booked(){return !!riding || requested;},
-    get zoom(){return watch?Math.max(zoom,1.45):zoom;},
+    get zoom(){return driver!==undefined?Math.max(zoom,1.75):watch?Math.max(zoom,1.45):zoom;},
     get resting(){return resting;}};
 }

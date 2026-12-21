@@ -34,7 +34,7 @@ const doors:Place[]=TOWN_SQUARE_BUILDING_FOOTPRINTS.flatMap(b=>{
   const point={x:b.x+1,y:b.y+b.depth};
   if (!isWalkable(map,point) || door.has(point.x+","+point.y)) return [];
   return [{...point,activity:["mart","bakery","florist","books","mall"].includes(b.sprite)?"shopping":
-    ["office","clinic","post"].includes(b.sprite)?"at work":"visiting "+b.sprite}];
+    ["office","clinic","hospital","post"].includes(b.sprite)?"at work":"visiting "+b.sprite}];
 });
 const neighborhoods=DISTRICTS.map((_,i)=>doors.filter(d=>districtIndex(d)===i));
 const shops=neighborhoods[0];
@@ -190,8 +190,6 @@ export function pose(c:Citizen,clock:number):ActorPose {
       c.path.length && c.breakTime<=0 ? c.profession==="courier"?"cycle":"walk":c.activity==="resting"?"rest":"idle"};
 }
 
-// Each clinic faces an avenue. The ambulance needs enough road left to brake at its entrance.
-const clinics = TOWN_SQUARE_BUILDING_FOOTPRINTS.filter(b=>b.sprite==="clinic");
 export function encounter(person:Citizen,other:Citizen) {
   if (person===other || person.busy || other.busy || person.caution>0 || other.caution>0 ||
       person.profession!=="local" || other.profession==="local" || Math.hypot(person.x-other.x,person.y-other.y)>.46) return;
@@ -203,12 +201,11 @@ export function encounter(person:Citizen,other:Citizen) {
   const road=TRAFFIC_ROADS.find(r=>Math.abs(r.centerY-curb)===2);
   if (!road || BOULEVARDS.some(x=>Math.abs(x-at)<4) || road.crossings.includes(at) || !isWalkable(map,{x:at,y:curb})) return;
   const side=curb>road.centerY?1 as const:-1 as const;
-  const clinic=clinics.find(b=> Math.abs(b.y+1-curb)<=3 && (b.x+1-at)*side>=10);
-  if (crash && !clinic) return;
   const kind=crash?"ambulance" as const:"police" as const;
-  const destination=crash?[2,1,0,3].map(dx=>clinic!.x+dx).find(x=>
-    clearCrossing(road,x,kind) && (x-at)*side>=10 && isWalkable(map,{x,y:curb})):at;
-  if (destination===undefined) return;
+  // A through ambulance needs space to enter from a hospital or a boulevard
+  // before braking, then leave the scene for the receiving ward.
+  if(crash && (at<13 || at>58 || ![45,55].includes(road.centerY) && (at<33 || at>39))) return;
+  const destination=crash?(side===1?64:7):at;
   return {kind,at,curb,road:road.id,side,destination,
     reason:crash?"Bicycle collision on a delivery":"Shopping bag taken on the way home"};
 }

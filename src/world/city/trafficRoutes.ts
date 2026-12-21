@@ -10,6 +10,7 @@ export interface RoadBand {
   crossings: readonly number[];
 }
 export const profiles = {
+  private: { length: 2.28, cruise: 3.68, acceleration: 1.52, dwell: 2.8 },
   taxi: { length: 2.2, cruise: 3.3, acceleration: 1.35, dwell: 4 },
   bus: { length: 4.15, cruise: 2.55, acceleration: 0.85, dwell: 7 },
   ambulance: { length: 2.95, cruise: 4.5, acceleration: 1.85, dwell: 7.5 },
@@ -17,7 +18,7 @@ export const profiles = {
 };
 
 export interface Route {
-  kind: VehicleKind;
+  kind: VehicleKind | 'private';
   road: RoadBand;
   direction: 1 | -1;
   stop: number;
@@ -25,7 +26,7 @@ export interface Route {
 }
 
 // Front and rear bumpers must both fit between zebra stripes.
-export function clearCrossing(road:RoadBand,x:number,kind:VehicleKind) {
+export function clearCrossing(road:RoadBand,x:number,kind:Route['kind']) {
   return road.crossings.every(c=>Math.abs(c-x)>=profiles[kind].length/2+.72);
 }
 

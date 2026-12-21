@@ -22,7 +22,7 @@ import { availableStall, landmarks, stallAt, type Visit } from "./isometric/visi
 import { loadDolls } from "./isometric/dolls.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
-import { drawLots } from "./isometric/lots.js";
+import { drawLots, updateHouseGate } from "./isometric/lots.js";
 import { pickTile } from "./isometric/projection.js";
 import { directionFromKeyboard, directionFromOrthographicVector, directionFromScreenVector } from "./isometric/keyboard.js";
 import { blueprintArt, paintPixelGrid } from "./pixelArt.js";
@@ -385,19 +385,21 @@ function drawFrame(now:number) {
   const {scale}=camera;
   worldLayer.scale.set(scale);
   worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
+  const elapsedFrame=Math.max(0,now-lastFrame);
   lastFrame = now;
   const climate=sky(frame?.clock,width,height);
   lamps.visible=townView && !!climate?.night;
   lamps.position.copyFrom(worldLayer.position);
   lamps.scale.copyFrom(worldLayer.scale);
   railLayer.visible=!!frame;
-  if (frame) rail.update(frame.clock,camera,width/(2*scale),height*.67/scale,!mine && !frame.riders.some(r=>r.id===memberId));
-  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching,climate);
+  if (frame) rail.update(frame.clock,camera,width/(2*scale),height*.67/scale,!mine && !frame.riders.some(r=>r.id===memberId),climate?.night);
+  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching,climate,frame);
   for (const pin of riderPins.values()) pin.visible=false;
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
-  people.traffic(frame,camera,width/scale,height/scale);
+  if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame);
+  people.traffic(frame,camera,width/scale,height/scale,climate);
   if (stationFor(currentPlace)) for(const pose of cityStream.sample(stamp)?.actors??[]) people.draw(pose,false);
   for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
   for (const [i,m] of visible.entries()) {
@@ -1181,7 +1183,8 @@ if (joystickBase) {
 
 const destinations: [string, Point, Visit?][] = [
   ["Liwasan Park", TOWN_SQUARE_SPAWN], ["Kape · Enter", TOWN_SQUARE_CAFE_DOOR],
-  ["Canopy Zoo",ZOO],["Orchard Fair · amusement park",FAIR],
+  ["West General Hospital",{x:6,y:52}],["East General Hospital",{x:67,y:52}],["Canopy Zoo",ZOO],["Orchard Fair · amusement park",FAIR],
+  ["Hotel parking · underground",{x:9,y:43}],["Garden house · garage",{x:32,y:47}],
   ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],["Taxi rank · Liwasan Park",{x:38,y:43}],
   ...STATIONS.map(station=>[station.name+" · Rail",station,{tile:station,sprite:"station"}] as [string,Point,Visit]),
   ["West waterfront",{x:1,y:36}],

@@ -190,6 +190,10 @@ const styles = ["florist","books","mart","bakery","dessert","post","apartment","
 for (const [row,y] of [3,13,22,32,39,49,59,67].entries()) {
   for (const [i,x] of [5,11,16,26,32,38,44,54,60,66].entries()) {
     if (x===16 || (x===26 && y===49) || (y===67 && x===66)) continue;
+    if (y===49 && (x===5 || x===66)) {
+      shop("hospital",x,y);
+      continue;
+    }
     if (y===49 && x===38) {
       prop("flowers",38,50,118);
       prop("bench",40,51,106);
@@ -208,7 +212,7 @@ for (const [row,y] of [3,13,22,32,39,49,59,67].entries()) {
       prop(seed ? "bench" : "parasol", x+2, y+2, 108);
       prop("flowers",x+3,y,100);
     } else {
-      shop(styles[(seed+Math.floor(row/2))%8], x, y);
+      shop(y===49 && x===32 || y===59 && x===11 || y===3 && x===11 ? "house" : styles[(seed+Math.floor(row/2))%8], x, y);
       prop(seed%3 ? "palm" : "pink",x+3,y+2,164);
     }
     if (y!==22) prop(i%2 ? "lamp" : "planter",x-1,y+2,i%2 ? 53 : 103);
@@ -309,7 +313,7 @@ for (let d=1;d<DISTRICTS.length;d++) {
         prop(seed%2?"flowers":"tree",x+3,y+2,seed%2?95:169);
       }
     } else {
-      shop(seed%4===0?"apartment":local[seed%local.length],x,y);
+      shop(seed%8===4?"house":seed%4===0?"apartment":local[seed%local.length],x,y);
       fill(x,y+3,4,1,"sidewalk");
       for(let k=0;k<4;k++) if(townSquareTiles[y+k][x-1]==="grass") fill(x-1,y+k,1,1,"sidewalk");
       prop(seed%3?"planter":"lamp",x+3,y+1,seed%3?85:51);

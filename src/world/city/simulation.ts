@@ -1,9 +1,10 @@
+import { cityFleet, driverPose, owners, parkStep } from "./parking.js";
+import { climateAt } from "./climate.js";
 import { sendIdle } from "./navigation.js";
 import { HallVisits } from "./station.js";
 import type { Point } from "../../protocol.js";
-import { TOWN_SQUARE_WIDTH } from "../townSquareLayout.js";
 import { CITY_ROADS } from "./cityLayout.js";
-import { createTraffic, stepTraffic, worldPosition } from "./traffic.js";
+import { stepTraffic, worldPosition } from "./traffic.js";
 import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from "./dispatch.js";
 import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
 import { departure, trainAt, trains, railSign, type Line } from "./transit.js";
@@ -19,7 +20,7 @@ interface Booking {
 }
 
 export class City {
-  readonly fleet=createTraffic(CITY_ROADS,TOWN_SQUARE_WIDTH);
+  readonly fleet=cityFleet();
   readonly halls=new HallVisits();
   readonly residents:Citizen[];
   readonly jobs:Job[]=[];
@@ -30,6 +31,7 @@ export class City {
 
   constructor(private random:()=>number=Math.random,count=308) {
     this.residents=population(random,count);
+    if(count) this.residents.push(...owners(this.fleet));
   }
 
   book(id:string,line:Line,npc?:Citizen) {
@@ -90,6 +92,7 @@ export class City {
   private encounters() {
     const others=this.residents.filter(p=>p.profession!=="local" && !p.caution);
     for (const c of this.residents) {
+      if(c.busy) continue;
       for (const other of others) {
         const event=encounter(c,other);
         if (!event || this.jobs.some(j=>j.road===event.road && j.kind===event.kind)) continue;
@@ -142,8 +145,10 @@ export class City {
     for (let remaining=streetTime;remaining>0;remaining-=100) {
       const tick=Math.min(100,remaining),dt=tick/1000;
       this.clock+=tick;
+      const sky=climateAt(this.clock);
+      parkStep(this.fleet,dt,this.clock);
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
-      for (const c of this.residents) walkCitizen(c,dt,this.random,line=>this.book(c.id,line,c));
+      for (const c of this.residents) walkCitizen(c,dt*(1-.22*sky.cover-.055*sky.wet),this.random,line=>this.book(c.id,line,c));
       this.encounters();
       for (const job of this.jobs) stepJob(job,this.fleet,dt);
       this.riders(arrive);
@@ -153,19 +158,20 @@ export class City {
         if (job.stage!=="complete") continue;
         if (!job.line) {
           const c=this.residents.find(p=>p.id===job.rider)!;
-          resume(c,{x:job.destination,y:job.curb},job.kind==="ambulance");
+          resume(c,{x:job.destination,y:job.destinationY??job.curb},job.kind==="ambulance");
         }
         this.jobs.splice(i,1);
       }
       for (const [id,until] of this.waves) if (until<=this.clock) this.waves.delete(id);
       const pedestrians=this.residents.filter(c=>!c.busy && CITY_ROADS.some(r=>
         Math.abs((r.vertical?c.x:c.y)-r.centerY)<1.8));
-      stepTraffic(this.fleet,[...players,...pedestrians],this.clock);
+      stepTraffic(this.fleet,[...players,...pedestrians],this.clock,sky.grip);
     }
   }
 
   snapshot(serverNow:number,visible:(id:string)=>boolean=()=>true):CityFrame {
     const actors:ActorPose[]=this.jobs.flatMap(j=>streetActors(j).map(p=>({...p,callId:j.id})));
+    for(const v of this.fleet) if(v.kind==="private") actors.push(...driverPose(v));
     for (const c of this.residents) {
       if (this.halls.inside(c.id) || c.activity==="home" && !c.busy) continue;
       const b=this.bookings.get(c.id);
@@ -179,7 +185,7 @@ export class City {
     return {type:"city",clock:this.clock,serverNow,
       cars:this.fleet.map(v=>{
         const p=worldPosition(v);
-        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),v.journey?.heading,v.journey?.label];
+        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),v.journey?.heading,v.journey?.label,v.berth?.motion?v.berth.depth:undefined,Math.round(v.speed*10)/10];
       }),
       actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
       riders:[...this.bookings.values()].filter(b=>!this.halls.inside(b.id) && (b.npc || visible(b.id))).map(b=>({

@@ -1,3 +1,12 @@
+import { shutter } from "./garages.js";
+import type { Point } from "../../../src/protocol.js";
+const gates=new WeakMap<PIXI.Container,{owner:string;at:Point;move:ReturnType<typeof shutter>}>();
+export function updateHouseGate(root:PIXI.Container,find:(id:string)=>Point|undefined,ms:number) {
+  const gate=gates.get(root);
+  if(!gate) return;
+  const p=find(gate.owner);
+  gate.move(!!p && Math.hypot(p.x-gate.at.x,p.y-gate.at.y)<3.2,ms);
+}
 import * as PIXI from "pixi.js";
 import type { SceneSpec } from "../scene.js";
 import { LOT_SPECS, lotBounds } from "../../../src/world/homes.js";
@@ -99,6 +108,13 @@ export function drawLots(
       };
       const house = isoHouse(view, houseSpec, scene.height);
       root.addChild(house);
+      if(view.house.state==="finished" && view.owner) {
+        const gate=root.addChild(new PIXI.Container());
+        gate.position.set(center.x-12,center.y+57);
+        gate.scale.set(.88);
+        const at={x:spec.minX+.5,y:spec.minY+.5};
+        gates.set(root,{owner:view.owner,at,move:shutter(gate,"house")});
+      }
       if (view.house.state === "building") {
         const remaining = view.house.stageEndsAt === null
           ? view.house.remainingMs

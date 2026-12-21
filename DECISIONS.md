@@ -1215,3 +1215,36 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/climate.ts and web/src/isometric/atmosphere.ts
+
+### D-102
+- Date: 21 December 2026
+- Area: Calendar and ground conditions
+- Context: The owner specified the month boundaries, slower days and physical effects from precipitation.
+- Decision: Supersede the timing and forecasts in D-101. A representative day per month lasts 24 active minutes and the year lasts 288 minutes. December through February is winter, March through May spring, June through August summer and September through November autumn. A deterministic temperature and precipitation schedule drives a simple water balance, snow retention, melting, evaporation, drainage and grip.
+- Why: The clock stays common to the two clients. Road conditions can change continuously without a weather service.
+- Evidence: Calendar transitions, annual continuity, snow and runoff tests, wet braking and seasonal browser samples.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/climate.ts, traffic.ts, simulation.ts and tests/weather-parking.test.ts
+
+### D-103
+- Date: 21 December 2026
+- Area: Seasonal pixel art and lighting
+- Context: The owner requested clothing, snow, wet roads and night lighting.
+- Decision: Extend D-098 and D-102. Fit coats to the existing walk cycles. Cache precipitation masks and puddles with streamed scenery, project wheel spray and use glass and roof masks on the existing pixel grids. Add running lights and cabin lighting to vehicles.
+- Why: People keep their faces and movement directions. A town visit can show accumulated snow or water even after precipitation ends.
+- Evidence: Browser walk and weather samples, visual checks and reduced motion paths.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/actors.ts, dolls.ts, motorArt.ts, renderer.ts and railway.ts
+
+### D-104
+- Date: 21 December 2026
+- Area: Drivers, parking and hospital bays
+- Context: The owner asked for private vehicles, home parking and ambulances on call.
+- Decision: Supersede the roaming ambulance behavior and fleet counts in D-097, D-098 and D-100. Keep four crews inside two general hospitals between calls. Tie each private car to a driver, a shared underground entrance or house garage and a workplace. Reserve space when crossing an opposing lane. Open a finished player home's shutter when its owner approaches.
+- Why: A parked car can return to the same address after a trip. Dispatch needs available crews and a real receiving bay. A near-side garage entry should not wait on the opposite lane.
+- Evidence: Individual owner and round trip checks, emergency admission from two avenues, crossings, transit and local multiplayer checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/parking.ts, dispatch.ts, navigation.ts, traffic.ts, web/src/isometric/garages.ts and lots.ts

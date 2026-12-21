@@ -1,3 +1,4 @@
+import { admit, launchAmbulance } from "./parking.js";
 import { navigate } from "./navigation.js";
 import { worldPosition } from "./traffic.js";
 import type { TrafficVehicle } from "./traffic.js";
@@ -15,6 +16,7 @@ export interface Job {
   at:number;
   curb:number;
   destination:number;
+  destinationY?:number;
   reason:string;
   rider:string;
   sprite:string;
@@ -44,7 +46,7 @@ export function report(job:Job) {
 export function view(job:Job):CallView {
   const {id,kind,road,at,curb,destination,reason,stage,car}=job;
   const riding = car && (stage==="leaving" || stage==="unloading")?worldPosition(car):undefined;
-  return {id,kind,road,at,curb,destination,reason,stage,vehicle:car?.id,
+  return {id,kind,road,at,curb,destination,destinationY:job.destinationY,reason,stage,vehicle:car?.id,
     x:riding?riding.x:at,y:riding?riding.y:curb};
 }
 
@@ -53,6 +55,18 @@ function assign(call:Job, fleet:TrafficVehicle[]) {
   const stop=call.line ? call.at : [0,-1,1,-2,2,-3,3].map(dx=>call.at+dx).find(x=>
     x>=3 && BOULEVARDS.every(s=>Math.abs(x-s)>=4) && clearCrossing(road,x,call.kind));
   if (stop===undefined) return;
+  if(call.kind==="ambulance") {
+    const car=launchAmbulance(fleet,road,stop,call.side,call.id) ??
+      launchAmbulance(fleet,road,stop,call.side===1?-1:1,call.id);
+    if(!car) return;
+    call.car=car;
+    const bay=car.berth!.destination;
+    call.destination=bay.x;
+    call.destinationY=bay.y;
+    call.stage="responding";
+    call.elapsed=0;
+    return;
+  }
   const distance = (v:TrafficVehicle) => (stop-v.x)*call.side;
   let car:TrafficVehicle|undefined = fleet.filter(v=>v.kind===call.kind && v.direction===call.side && v.road.id===call.road &&
     v.state!=="depot" && !v.journey?.reserved && !v.request && (v.stop===stop && !v.served ||
@@ -115,7 +129,10 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       if (!car || car.state==="service") break;
       if (job.kind==="police") return transition("complete");
       car.request=job.id;
-      if(job.line?.dropSide) {
+      if(job.kind==="ambulance") {
+        const ward=car.berth!.destination;
+        navigate(car,ward.road,ward.x,car.direction,"Emergency department");
+      } else if(job.line?.dropSide) {
         const {to,dropSide}=job.line;
         const target=TRAFFIC_ROADS.find(r=>r.centerY===to.y-dropSide*2)!;
         if(!navigate(car,target,to.x,dropSide,to.name)) throw Error("Unreachable curb "+job.line.id);
@@ -123,7 +140,7 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       transition("leaving");
       break;
     case "leaving":
-      if(job.line?.dropSide) {
+      if(job.kind==="ambulance" || job.line?.dropSide) {
         if(car?.state==="service") transition("unloading");
         break;
       }
@@ -136,7 +153,10 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       if (car.state==="service") transition("unloading");
       break;
     case "unloading":
-      if (car && car.state!=="service") transition("complete");
+      if (car && car.state!=="service") {
+        if(job.kind==="ambulance") admit(car);
+        transition("complete");
+      }
       break;
   }
 }
@@ -152,14 +172,14 @@ export function streetActors(call:Job): ActorPose[] {
     const t=vehicle ? clamp(vehicle.serviceTime/profiles[kind].dwell) : 1;
     const progress=clamp((t-.1)/.52);
     const end=call.destination;
-    const sidewalk=call.line?.to.y??(curb===23?25:curb);
+    const sidewalk=call.destinationY??call.line?.to.y??(curb===23?25:curb);
     const aid=kind==="ambulance";
     const door=end+side*(aid?-1.3:kind==="bus"?1.15:0);
     const x=door+(end-door)*progress+(vehicle||aid?0:side*elapsed);
     const y=sidewalk+((vehicle?.y??sidewalk)+side*.39-sidewalk)*(1-progress);
     const opacity=vehicle?clamp(progress*5):clamp(3-elapsed);
     const poses:ActorPose[]=[{id:resident,sprite,x,y,phase:elapsed,opacity,facing:side,
-      action:aid?"ride":vehicle && progress===1?"wait":"walk",label:aid?"Clinic arrival":"Arrived"}];
+      action:aid?"ride":vehicle && progress===1?"wait":"walk",label:aid?"Hospital arrival":"Arrived"}];
     if (aid && vehicle) {
       const approach = Math.min(progress,clamp((1-t)/.38));
       poses.push({id:vehicle.id+"/staff",sprite:"medic",phase:elapsed,action:t<.62?"push":"walk",

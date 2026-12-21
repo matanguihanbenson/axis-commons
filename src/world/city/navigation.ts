@@ -86,7 +86,7 @@ export function junction(car:TrafficVehicle,turn:Turn) {
   return car.road.vertical?car.road.centerY*1000+turn.road.centerY:turn.road.centerY*1000+car.road.centerY;
 }
 
-export function roundCorner(car:TrafficVehicle,dt:number) {
+export function roundCorner(car:TrafficVehicle,dt:number,grip=1) {
   const route=car.journey!,turn=route.turns[0];
   const a=turn.road.centerY-car.direction*insideEdge;
   const b=car.direction===1?car.road.lastLaneY:car.road.firstLaneY;
@@ -94,7 +94,7 @@ export function roundCorner(car:TrafficVehicle,dt:number) {
   const d=car.road.centerY+turn.direction*insideEdge;
   const t=route.curve??0;
   const tangent=Math.hypot(2*(c-a)*(1-t),2*(d-b)*t);
-  car.speed=Math.min(1.85,car.speed+dt*1.4);
+  car.speed=Math.min(1.85*Math.sqrt(grip),car.speed+dt*1.4*grip);
   const u=Math.min(1,t+dt*car.speed/tangent);
   car.x=a+(c-a)*u*(2-u);
   car.y=b+(d-b)*u*u;

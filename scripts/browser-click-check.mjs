@@ -129,6 +129,13 @@ async function main(origin) {
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
       await screenshot("park-"+width);
+      if(width>500) {
+        await evaluate("window.sampleWeatherAt=5100000");
+        await waitFor(()=>evaluate("document.querySelector('#almanac').textContent.endsWith('Summer · Rain')"),"night rain at the plaza");
+        await sleep(500);
+        await screenshot("plaza-rain");
+        await evaluate("delete window.sampleWeatherAt");
+      }
       // Screen-space check relative to the feet at spawn, independent of game projection helpers.
       const dx = width<500 ? 50 : 51;
       for (const type of ["mousePressed","mouseReleased"]) {
@@ -160,6 +167,11 @@ async function main(origin) {
         await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && /Avenue|City calls/.test(document.querySelector('#visitTitle').textContent)"),"street call");
         await sleep(900);
         await screenshot("call");
+        await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent==='Watch a driver').click()");
+        await waitFor(()=>evaluate("document.querySelector('#visitTitle').textContent.endsWith('Private car')"),"private car camera");
+        await sleep(1300);
+        await screenshot("commute");
+        console.log("Private driver camera passed");
         await evaluate("document.querySelector('#dismiss').click()");
         await evaluate("let guideEl=document.querySelector('#guide');guideEl.value=[...guideEl.options].find(o=>o.text==='Liwasan fountain').value;guideEl.dispatchEvent(new Event('change'))");
         await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#choices button')?.textContent==='Make a wish'"),"fountain action");
@@ -207,12 +219,18 @@ async function main(origin) {
         await sleep(500);
         await screenshot("orchard");
         console.log("Cross-district walk passed");
-        for(const [clock,season,weather] of [[370000,"Summer","Rain"],[575000,"Autumn","Rain"],
-          [730000,"Winter","Snow"],[215000,"Spring","Clear"]]) {
+        for(const [clock,season,weather] of [[5100000,"Summer","Rain"],[10650000,"Autumn","Rain"],
+          [13020000,"Winter","Snow"],[1290000,"Spring","Clear"]]) {
           await evaluate("window.sampleWeatherAt="+clock);
           await waitFor(()=>evaluate("document.querySelector('#almanac').textContent.endsWith('"+season+" · "+weather+"')"),season+" weather");
           await sleep(400);
           await screenshot("fair-"+season.toLowerCase());
+          if(season==="Winter") {
+            await evaluate("window.sampleWeatherAt=14400000");
+            await waitFor(()=>evaluate("document.querySelector('#almanac').textContent.endsWith('Jan · Winter · Snow')"),"midwinter snow cover");
+            await sleep(400);
+            await screenshot("fair-january");
+          }
         }
         await evaluate("delete window.sampleWeatherAt");
         console.log("Four seasonal render samples passed");

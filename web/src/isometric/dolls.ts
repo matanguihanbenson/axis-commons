@@ -22,12 +22,14 @@ async function base(body:string) {
 
 // Build the outfit atlas once, using the base's alpha and shading as a moving mask.
 // Each frame keeps the same footprint and foot anchor, including diagonals.
-function dress(baseFrames:Uint8ClampedArray[], style:Outfit) {
+function dress(baseFrames:Uint8ClampedArray[], style:Outfit, outer:string) {
   const canvas = document.createElement("canvas");
   canvas.width = 6*size;
   canvas.height = 8*size;
   const ctx = canvas.getContext("2d",{willReadFrequently:true})!;
-  const shirt = rgb(style.shirt), pants = rgb(style.trousers);
+  const cold=outer==="winter",rain=outer==="rain";
+  const coat=cold?style.shirt:["#e7a223","#ea5940","#2ca8aa","#eef159"][style.skin];
+  const shirt = rgb(outer?coat:style.shirt), pants = rgb(style.trousers);
   const hair = rgb(style.hair), trim = rgb(style.accent);
   const skin = [[255,204,159],[229,158,111],[186,119,80],[150,87,67]][style.skin];
   for (let d=0;d<8;d++) for (let f=0;f<6;f++) {
@@ -98,6 +100,35 @@ function dress(baseFrames:Uint8ClampedArray[], style:Outfit) {
       rect("#d93637",front-2,5,5,1);
       rect("#d93637",front,3,1,5);
     }
+    if (outer) {
+      const bob=[0,1,0,0,1,0][f];
+      // The same facing and stride drive the hood and the coat hem.
+      rect(ink,12,6+bob,16,3);
+      rect(ink,14,2+bob,12,5);
+      rect(coat,15,3+bob,10,4);
+      rect(coat,13,6+bob,14,2);
+      if(cold) {
+        rect("#fff5cc",18,bob,4,3);
+        rect("#fff5cc",13,6+bob,14,2);
+        rect(ink,13,17,14,11);
+        rect(coat,14,17,12,10);
+        rect(style.accent,13,16,14,3);
+        rect(style.accent,face<0?14:23,18,2,6);
+        for(const h of [21,25]) rect("#33192955",14,h,12,1);
+      } else if(rain) {
+        rect(coat,12,7+bob,2,9);
+        rect(coat,26,7+bob,2,9);
+        if(back) rect(coat,14,6+bob,12,10);
+        rect(ink,12,24,16,4);
+        rect(coat,13,22,14,5);
+        rect("#fff8af",13,25,14,1);
+      }
+      if(!back) rect("#fcdfb0",front,18,1,9);
+      if(style.accessory==="cross") {
+        rect("#ef4548",18,4+bob,5,1);
+        rect("#ef4548",20,2+bob,1,5);
+      }
+    }
   }
   const source = Texture.from(canvas).source;
   source.scaleMode="nearest";
@@ -110,12 +141,12 @@ export async function loadDolls() {
   const [female,male] = await Promise.all([base("female"),base("male")]);
   const bases = {female,male};
   const cache = new Map<string,Texture[]>();
-  return (id:string,role:string,row:number,frame:number) => {
-    const key = id+"/"+role;
+  return (id:string,role:string,row:number,frame:number,outer='') => {
+    const style=outfitFor(id,role);
+    const key=JSON.stringify([style,outer]);
     let atlas = cache.get(key);
     if (!atlas) {
-      const style = outfitFor(id,role);
-      atlas = dress(bases[style.body],style);
+      atlas = dress(bases[style.body],style,outer);
       cache.set(key,atlas);
     }
     return atlas[row*6+frame];

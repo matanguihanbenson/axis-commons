@@ -25,6 +25,7 @@ export interface CallView extends Point {
   at:number;
   curb:number;
   destination:number;
+  destinationY?:number;
   stage:Stage;
   reason:string;
   vehicle?:string;
@@ -44,7 +45,7 @@ export interface CityFrame {
   type:"city";
   clock:number;
   serverNow:number;
-  cars:[number,number,TrafficVehicle["state"],string|undefined,1|-1,number,number?,string?][];
+  cars:[number,number,TrafficVehicle["state"],string|undefined,1|-1,number,number?,string?,number?,number?][];
   actors:ActorPose[];
   calls:CallView[];
   riders:RiderView[];
@@ -54,6 +55,6 @@ export interface CityFrame {
 export const purpose = {
   taxi: ["Shopping finished", "Taxi, please!", "Taxi on the way", "Getting in", "Ride complete"],
   police: ["Walking home", "Bag stolen!", "Patrol responding", "Taking a report", "Report filed"],
-  ambulance: ["Out for a walk", "Bike accident!", "Medic on the way", "First aid", "To the clinic"],
+  ambulance: ["Out for a walk", "Bike accident!", "Medic on the way", "First aid", "To the hospital"],
   bus: ["Going to work", "Waiting for bus", "Bus approaching", "Boarding", "Trip complete"]
 };

@@ -1,3 +1,5 @@
+import { houseArt } from "./houseArt.js";
+import { exposure, motorArt } from "./motorArt.js";
 import { parkFrames } from "./wildlife.js";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { ISOMETRIC_TILE_FILES } from "./tiles.js";
@@ -114,11 +116,39 @@ export async function loadCity() {
       frames.set(name,texture);
     })
   ]);
-  parkFrames((key,board)=>{
+  function add(key:string,board:HTMLCanvasElement) {
     const texture=Texture.from(board);
     texture.source.scaleMode="nearest";
     silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
     frames.set(key,texture);
-  });
+  }
+  parkFrames(add);
+  for(let i=0;i<40;i++) for(const suffix of ["","Back"]) add("auto"+i+suffix,motorArt(i,!!suffix));
+  // Adapt the tall office facade as a hospital ward with a roof cross.
+  const copy=(key:string)=>{
+    const pixels=silhouettes.get(frames.get(key)!)!;
+    const canvas=document.createElement("canvas");
+    canvas.width=pixels.width;canvas.height=pixels.height+6;
+    const ctx=canvas.getContext("2d")!;
+    ctx.putImageData(pixels,0,6);
+    return {canvas,ctx};
+  };
+  const {canvas,ctx}=copy("office");
+  const sign=(x:number,y:number,width:number,height:number,color:string)=>{
+    ctx.fillStyle=color; ctx.fillRect(x,y,width,height);
+  };
+  sign(42,0,27,26,"#342e43"); sign(43,1,25,24,"#ffffdf");
+  sign(46,9,19,7,"#df3849"); sign(52,3,7,19,"#df3849");
+  sign(23,canvas.height-43,66,15,"#26304a");sign(24,canvas.height-42,64,13,"#fff1d7");
+  ctx.fillStyle="#a92f36";ctx.font="bold 12px monospace";ctx.fillText("HOSPITAL",27,canvas.height-32);
+  add("hospital",canvas);
+  add("house",houseArt());
+  for(const name of [...sheets.skyline,...sheets.village,"house","hospital","tree","pink","palm",
+    ...sheets.motors,...Array.from({length:40},(_,i)=>["auto"+i,"auto"+i+"Back"]).flat()]) {
+    const pixels=silhouettes.get(frames.get(name)!)!;
+    const motor=name.startsWith("auto") || sheets.motors.includes(name);
+    if(!motor) add(name+"Snow",exposure(pixels,true,false));
+    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor));
+  }
   return frames;
 }

@@ -15,7 +15,7 @@ export function atmosphere(stage:Container,world:Container,reduced:boolean) {
     const skyState=climateAt(clock);
     const {season,weather,phase,time,tint}=skyState;
     world.tint=tint;
-    const label=[time,phase,season,weather].join(" · ");
+    const label=[time,phase,skyState.month.slice(0,3),season,weather].join(" · ");
     if(caption.textContent!==label) caption.textContent=label;
     const frame=Math.floor(clock/50);
     if(last===frame || reduced) return skyState;

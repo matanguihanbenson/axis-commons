@@ -26,7 +26,11 @@ Select **Ride**, then **Train**, **Bus** or **Taxi**. Select a route by its pick
 
 For the parks, choose **Ride → Train → Liwasan Central → Orchard End**. After leaving the station, choose **Walk to → Canopy Zoo** on the west side or **Walk to → Orchard Fair** on the east side. Select either entrance arch to choose an attraction. At a habitat, choose **Watch** to zoom in and **Back to trail** to restore the view. The wheel, carousel, playground and arcade are inside the fair. The ride menu also has a taxi from Liwasan Park to the zoo stop and a bus to the fair stop. Both use a connecting boulevard and drop you on the sidewalk beside Palm Avenue. Use **Walk to** for the rest of the walk.
 
-The clock beneath the location shows game time, daylight, season and weather. A day takes four active minutes and each season lasts a day. The year repeats after sixteen minutes. Reduced motion keeps the lighting and ground colors while suppressing falling rain, snow, leaves and petals.
+The clock below the location shows the time, light, month, season and weather. One active minute is one game hour. Each game day represents one month. Winter runs from December through February, spring from March through May, summer from June through August and autumn from September through November. A full cycle takes 4 hours 48 minutes of active play. A fresh world starts in March at 08:00. Look for drizzle at 10:00 and rain at noon. Snow builds up over time and melts as conditions warm. Reduced motion suppresses falling particles and tire spray.
+
+Choose **Walk to → West General Hospital** or **East General Hospital** to find the emergency bays. If a bike collision appears in **Calls**, choose **Report now** or wait for a witness. Ambulances stay parked between jobs. A crew collects the patient and takes them to a receiving ward.
+
+Use **Calls → Watch a driver** to follow a private car. Choose **Next driver** to switch cars or **Back to me** to return. Look for **P ↓** near apartments and hotels. Residents walk to their cars, drive to work and return. Select a private car to check its model and destination. Its driver owns the car. You can still book taxis, buses and trains through **Ride**. At a finished player home the garage door opens when the owner approaches and closes when they leave.
 
 The town clock pauses while everyone is away. Disconnecting while waiting releases that booking. A reconnect during the trip restores your ride or places you at the destination if the vehicle has already arrived.
 
