@@ -41,9 +41,9 @@ async function waitForServer(port) {
   throw new Error("Local test server did not start.");
 }
 
-export async function testWorld(options = {}) {
+export async function testWorld(options = {}, nodeArgs = []) {
   const port = await reservePort();
-  const server = spawn(process.execPath, ["dist/src/server.js"], {
+  const server = spawn(process.execPath, [...nodeArgs, "dist/src/server.js"], {
     stdio: "ignore", env: { ...process.env, ...options, PORT: String(port) }
   });
   try {

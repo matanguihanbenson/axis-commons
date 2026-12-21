@@ -192,7 +192,8 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
     }
   }
   const distance = car.served ? Infinity : (car.stop - car.x) * sign;
-  const end=sign===1?car.width-2.5:1.5;
+  // Roll past the entrance until the rear of the longest bus is inside.
+  const end=sign===1?car.width-1:0;
   const toDepot=(end-car.x)*sign;
   let clearance = Math.min(signal,toDepot);
   for (const other of lane) {
@@ -203,7 +204,6 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
     clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58 - (1-grip)*.72);
   }
   for (const person of people) {
-    if (Math.abs(person.y - car.road.centerY) > 2.28) continue;
     const gap = (person.x - car.x) * sign - car.length / 2;
     if (gap < 0 || gap > 12) continue;
     if (car.road.crossings.some(x => Math.abs(x - person.x) < 0.55)) {
@@ -337,7 +337,10 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   for (const lane of lanes.values()) {
     const vertical = lane[0].road.vertical;
     const road=lane[0].road;
-    const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<2.28);
+    // A passenger on the sidewalk at the end of a zebra crossing is
+    // outside the carriageway. The host also supplies the next walking
+    // tile, so an approaching pedestrian still reserves the crossing.
+    const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<1.8);
     const sign=lane[0].direction;
     const stops=signals.get(road)!.map(center=>center*sign-approach(road,center,sign));
     for(const car of driveway) if(car.road===road && car.direction!==sign)

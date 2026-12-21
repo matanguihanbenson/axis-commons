@@ -50,6 +50,7 @@ function streets(detail:boolean) {
     const p=trackAt(d);
     ctx.lineTo(p.x,p.y);
   }
+  ctx.closePath();
   ctx.lineWidth=detail?1.25:1.6;ctx.strokeStyle="#256c74";ctx.stroke();
   ctx.setLineDash([1,2]);ctx.lineWidth=.6;ctx.strokeStyle=cream;ctx.stroke();
   for(const p of STATIONS) {

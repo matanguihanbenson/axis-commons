@@ -18,7 +18,7 @@ import { COAST_START, inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS,
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
-import { railway, trainPoint } from "./isometric/railway.js";
+import { railway, trainPoint, platformPoint } from "./isometric/railway.js";
 import { concourse } from "./isometric/concourse.js";
 import { stationFor } from "../../src/world/city/station.js";
 import { CityStream } from "./isometric/stream.js";
@@ -391,11 +391,13 @@ function drawFrame(now:number) {
     return car && foot(car,true);
   };
   const mine=riders.find(r=>r.id===memberId);
+  const waiting=frame?.riders.find(r=>!r.npc && r.id===memberId && r.platformSlot!==undefined);
+  const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
   camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
-    ...(aboard || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
-    anchor:stationFor(currentPlace) ? .435 : aboard ? .52 : watching ? .43 : townView ? .64 : .5,
+    ...(aboard || deckPoint || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
+    anchor:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : townView ? .64 : .5,
     scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
   },now-lastFrame,reducedMotion);
   const {scale}=camera;
@@ -409,8 +411,9 @@ function drawFrame(now:number) {
   lamps.scale.copyFrom(worldLayer.scale);
   railLayer.visible=!!frame;
   if (frame) rail.update(frame.clock,camera,width/(2*scale),height*.67/scale,!mine && !frame.riders.some(r=>r.id===memberId),climate?.night);
-  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching || !!aboard,climate,frame);
-  for (const pin of riderPins.values()) pin.visible=false;
+  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching || !!aboard,
+    aboard || deckPoint || foot(watching ?? position,true),climate,frame);
+  for (const [id,pin] of riderPins) if(!riders.some(r=>r.id===id && r.vehicle && pointFor(r.vehicle))) pin.visible=false;
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
@@ -465,6 +468,7 @@ function drawFrame(now:number) {
       }
     }
   }
+  people.finish();
   updateLocationLabel(mine?.mode);
   const stall = townView && !explore.booked && !watching && availableStall(position,moving,requestedStall);
   buy.hidden = !stall;
@@ -1238,7 +1242,7 @@ async function start() {
     canvas, width:innerWidth, height:innerHeight, background:0x225653,
     antialias:false, resolution:Math.min(devicePixelRatio || 1, 1.75), autoDensity:true
   });
-  app.ticker.maxFPS = reducedMotion ? 30 : 60;
+  app.ticker.maxFPS = reducedMotion ? 30 : 0;
   const [city,dolls] = await Promise.all([loadCity(),characters]);
   textures = city;
   worldLayer = app.stage.addChild(new PIXI.Container());
@@ -1263,7 +1267,7 @@ async function start() {
   railLayer=worldLayer.addChild(new PIXI.Container());
   rail=railway(railLayer);
   sky=atmosphere(app.stage,worldGround,reducedMotion);
-  people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform);
+  people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform,rail.farPlatform);
   explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send,propertyUI.visit,mode=>phone.open(mode));
   const panelIcon=document.querySelector<HTMLCanvasElement>("#portrait")!.getContext("2d")!;
   panelIcon.imageSmoothingEnabled=false;

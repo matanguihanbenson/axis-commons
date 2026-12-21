@@ -3,7 +3,7 @@ import type { Point } from "../../../src/protocol.js";
 import { COAST_START, DISTRICTS, districtIndex, MARKET, TOWN_SQUARE_HEIGHT, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
 import { callStatus, conversation, landmarks, stallAt, type Visit } from "./visits.js";
 import type { CallView as StreetCall, CityFrame } from "../../../src/world/city/frame.js";
-import { LINES, departure, routeById, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
+import { PLATFORM_MS, LINES, departure, routeById, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
 import type { actors } from "./actors.js";
 import type { createTown } from "./renderer.js";
 
@@ -105,12 +105,14 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
       }
     }
     status.hidden=!(rider || requested || planned);
-    cancelRide.hidden=!!rider?.vehicle || requested;
+    cancelRide.hidden=!!rider?.vehicle || rider?.exitAt!==undefined || requested;
     el("trackTrip").hidden=!rider?.pickup;
     if (status.hidden) return;
     const job=rider?.pickup && city?.calls.find(c=>c.id===rider.pickup!.call);
     const description=planned ? "Walking to "+planned.from.name+" · "+planned.mode :
       !rider || !riding ? "Requesting pickup…" :
+      rider.exitAt!==undefined ? "Lift to "+riding.to.name+" hall" :
+      rider.liftAt!==undefined && city!.clock-rider.liftAt<PLATFORM_MS ? "Taking lift to platform" :
       rider.vehicle ? "Aboard "+rider.mode+" · "+riding.to.name+" · "+(city?.riders.filter(r=>r.vehicle===rider.vehicle).length??0)+" aboard" :
       rider.pickup ? (moving?"Meeting your "+rider.mode:job?.stage==="helping"?"Boarding "+rider.mode:"Waiting for "+rider.mode) :
       "Waiting for "+rider.mode+" · "+riding.to.name+(rider.wait?" · "+rider.wait+"s":"");

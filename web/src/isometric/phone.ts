@@ -3,7 +3,7 @@ import type {Point} from "../../../src/protocol.js";
 import type {CityFrame,RiderView} from "../../../src/world/city/frame.js";
 import type {StreetMode} from "../../../src/world/city/ridePlanner.js";
 import {climateAt} from "../../../src/world/city/climate.js";
-import {trains,trainAt} from "../../../src/world/city/transit.js";
+import {routeById,PLATFORM_MS,trains,trainAt} from "../../../src/world/city/transit.js";
 import {properties,property,type ResidenceView} from "../../../src/world/city/properties.js";
 import {DISTRICTS,districtIndex,districtStops,STATIONS,FAIR,ZOO,BEACH,COAST_START,TOWN_SQUARE_WIDTH,TOWN_SQUARE_HEIGHT as size,
   TOWN_SQUARE_CAFE_DOOR,TOWN_SQUARE_SPAWN,townSquareBlocked} from "../../../src/world/townSquareLayout.js";
@@ -88,7 +88,7 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
     el("bus").setAttribute("aria-pressed",String(mode==="bus"));
     el("booking").hidden=active();
     el("tracking").hidden=!active();
-    el("stopTrip").hidden=pending || !!rider?.vehicle;
+    el("stopTrip").hidden=pending || !!rider?.vehicle || rider?.exitAt!==undefined;
     const h=expanded?820:410;
     if(map.height!==h) map.height=h;
     lastDraw=-1000;
@@ -166,7 +166,7 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
       lastDraw=performance.now();
       const own=city.drivers?.find(d=>d.id===id),auto=own && city.cars[own.index];
       const aboard=rider?.vehicle;
-      const me=aboard ? aboard.startsWith("train")?trainAt(clock/1000,trains.indexOf(aboard)):vehicle(aboard,city)??p:
+      const me=rider?.exitAt!==undefined ? routeById.get(rider.line)?.to??p : aboard ? aboard.startsWith("train")?trainAt(clock/1000,trains.indexOf(aboard)):vehicle(aboard,city)??p:
         auto && auto[2]!=="depot"?{x:auto[0],y:auto[1]}:p;
       const booking=rider?.pickup,index=booking?.driver;
       const pose=index===undefined?undefined:city.cars[index];
@@ -178,6 +178,8 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
         const call=city.calls.find(c=>c.id===booking?.call);
         const progress=aboard?"On board · "+district(me):call?.stage==="helping"?"At your curb · Boarding":
           driver && booking?district(driver)+" · "+Math.ceil(distance(driver,booking.from)*METERS_PER_TILE)+" m from pickup":
+          rider.exitAt!==undefined?"Lift to the hall":
+          rider.liftAt!==undefined && clock-rider.liftAt<PLATFORM_MS?"Lift to the platform":
           rider.mode==="train"?"On the platform":"Looking for a driver";
         const name=["Lina","Benji","Cora","Mateo","Sal","Maya","Jiro","Alma","Pia","Rico","Luis","Bea"];
         label("driverName",type+(index===undefined?"":" #"+(index+1)+" · "+name[index%name.length])+" · "+(selected?.name??(booking?district(booking.to):"Train trip")));

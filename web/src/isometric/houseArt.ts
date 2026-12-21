@@ -2,9 +2,10 @@
 // recessed sash windows and a little porch opening onto the sidewalk.
 export function houseArt() {
   const canvas=document.createElement("canvas");
-  canvas.width=100;
-  canvas.height=106;
+  canvas.width=200;
+  canvas.height=212;
   const ctx=canvas.getContext("2d")!;
+  ctx.scale(2,2);
   const ink="#412e3b";
   function face(color:string,points:number[],outline=true) {
     ctx.beginPath();
@@ -48,7 +49,7 @@ export function houseArt() {
   face("#c89065",[60,100,77,91,77,94,60,103]);
   face("#924139",[54,74,70,65,80,68,62,78]);
   ctx.fillStyle="#ffe699";ctx.fillRect(66,83,2,2);
-  const pixels=ctx.getImageData(0,0,100,106);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
   for(let i=3;i<pixels.data.length;i+=4) pixels.data[i]=pixels.data[i]>128?255:0;
   ctx.putImageData(pixels,0,0);
   return canvas;

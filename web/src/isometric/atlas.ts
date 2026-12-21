@@ -1,6 +1,5 @@
 import { houseArt } from "./houseArt.js";
 import { exposure, motorArt } from "./motorArt.js";
-import { parkFrames } from "./wildlife.js";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { ISOMETRIC_TILE_FILES } from "./tiles.js";
 
@@ -57,13 +56,14 @@ async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture
   });
   // Resolve the source paintings into one fixed pixel grid per model. Resampling at
   // camera scale would change each outline as the model crosses screen pixels.
-  const stride = 174, row = 246;
+  const structures=sheet==="skyline" || sheet==="village" || sheet==="leisure";
+  const stride = structures?294:172, row = structures?372:204;
   const scratch = document.createElement("canvas");
   const buffer = scratch.getContext("2d")!;
   canvas.width = columns * stride;
   canvas.height = rows * row;
   const atlas = new Texture({ source: Texture.from(canvas).source });
-  atlas.source.scaleMode = "nearest";
+  atlas.source.scaleMode = structures?"linear":"nearest";
   bounds.forEach(({ name, left, top, w, h }, index) => {
     const x = index % columns * stride + 3, y = Math.floor(index / columns) * row + 3;
     const frame = ctx.createImageData(w, h);
@@ -78,9 +78,9 @@ async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture
     scratch.width = w;
     scratch.height = h;
     buffer.putImageData(frame, 0, 0);
-    const grid = {skyline:160, village:144,
-      leisure:132, gardens:name==="fountain"?104:72, cafe:80}[sheet];
-    const ratio = Math.min(grid/w, 238/h);
+    const grid = {skyline:286, village:272,
+      leisure:232, gardens:name==="fountain"?160:112, cafe:112}[sheet];
+    const ratio = Math.min(1, grid/w, (row-8)/h);
     const fw = Math.round(w*ratio), fh = Math.round(h*ratio);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(scratch, x, y, fw, fh);
@@ -107,7 +107,8 @@ export function opaque(texture:Texture, u:number, v:number) {
 
 export async function loadCity() {
   const frames = new Map<string, Texture>();
-  await Promise.all([
+  const [wildlife]=await Promise.all([
+    import("./wildlife.js"),
     ...Object.keys(sheets).map(name => loadSheet(name as keyof typeof sheets, frames)),
     ...["grass", "sidewalk", "asphalt", "plaza", "cobblestone", "brick-pavers"].map(async name => {
       const texture = await Assets.load<Texture>(ISOMETRIC_TILE_FILES[name]);
@@ -116,7 +117,7 @@ export async function loadCity() {
     })
   ]);
   const add=addTo.bind(null,frames);
-  parkFrames(add);
+  wildlife.parkFrames(add);
   // Adapt the tall office facade as a hospital ward with a roof cross.
   const copy=(key:string)=>{
     const pixels=silhouettes.get(frames.get(key)!)!;
@@ -143,15 +144,17 @@ export async function loadCity() {
     const pixels=silhouettes.get(frames.get(name)!)!;
     add(name+"Snow",exposure(pixels,true,false));
     if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,false,name));
-    if(["hotel","office","house","hospital","mall"].includes(name))
-      for(let n=1;n<4;n++) add(name+"Lit"+n,exposure(pixels,false,false,name,n));
   }
   return frames;
 }
 
 function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
   const texture=Texture.from(board);
-  texture.source.scaleMode="nearest";
+  texture.source.scaleMode=/^(house|hospital)$|(?:Lit|Snow)$/.test(key) && !key.startsWith("fleet/") && !key.startsWith("auto")?"linear":"nearest";
+  if(key.endsWith("Snow") || key.endsWith("Lit") && key!=="apartmentLit") {
+    frames.set(key,texture);
+    return;
+  }
   silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
   frames.set(key,texture);
 }
@@ -176,7 +179,7 @@ export function apartmentWindows(texture:Texture) {
   canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext("2d")!,image=ctx.createImageData(w,h);
   const result=Texture.from(canvas);
-  result.source.scaleMode="nearest";
+  result.source.scaleMode="linear";
   let last=-1;
   return {texture:result,update(mask:number) {
     if(last===mask) return;

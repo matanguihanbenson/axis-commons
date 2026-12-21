@@ -5,21 +5,24 @@ import { createTownSquareMap, isWalkable } from "../src/world/map.js";
 import { DISTRICTS, STATIONS, FAIR, ZOO, HABITATS, TOWN_SQUARE_WIDTH, TOWN_SQUARE_BUILDING_FOOTPRINTS, districtIndex, inFair, railPiers, townSquareTiles } from "../src/world/townSquareLayout.js";
 import { climateAt, DAY_MS } from "../src/world/city/climate.js";
 import { City } from "../src/world/city/simulation.js";
-import { routeById, departure, HEADWAY, HOP, trains, trainAt } from "../src/world/city/transit.js";
+import { routeById, departure, HEADWAY, HOP, trains, trainAt, LOOP_SLOTS, railSign } from "../src/world/city/transit.js";
 import { stepTraffic, worldPosition } from "../src/world/city/traffic.js";
-import { trackAt, trackLength } from "../src/world/city/railPath.js";
+import { platformSide, trackAt, trackLength } from "../src/world/city/railPath.js";
 
 test("all districts have working platforms on one connected line",()=>{
   assert.equal(new Set(STATIONS.map(districtIndex)).size,DISTRICTS.length);
   for (const from of STATIONS) for(const to of STATIONS) {
     if(from===to) continue;
+    assert.equal(Math.abs(platformSide(from,1)),1);
+    assert.equal(platformSide(from,-1),-platformSide(from,1));
     assert.ok(routeById.get("train/"+from.id+"/"+to.id));
     const eta=departure(9,from,to);
     assert.ok(eta>=0 && eta<HEADWAY);
     const i=trains.findIndex((_,n)=>trainAt(9+eta,n).station===from.id &&
-      trainAt(9+eta,n).direction===Math.sign(STATIONS.indexOf(to)-STATIONS.indexOf(from)));
+      trainAt(9+eta,n).direction===railSign(from,to));
     assert.ok(i>=0);
-    const ticks=Math.abs(STATIONS.indexOf(to)-STATIONS.indexOf(from));
+    const direct=Math.abs(STATIONS.indexOf(to)-STATIONS.indexOf(from));
+    const ticks=Math.min(direct,LOOP_SLOTS-direct);
     assert.equal(trainAt(9+eta+HOP*ticks,i).station,to.id);
   }
   for (const pier of railPiers) assert.equal(townSquareTiles[pier.y][pier.x],"pier");
@@ -27,6 +30,27 @@ test("all districts have working platforms on one connected line",()=>{
     const p=trackAt(s),q=trackAt(s+.5);
     assert.ok(p.x>=0 && p.y>=0 && p.x<TOWN_SQUARE_WIDTH && p.y<TOWN_SQUARE_WIDTH);
     assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<.51);
+  }
+});
+
+test("coaches circulate continuously across the return link in opposite directions",()=>{
+  const first=STATIONS[0],last=STATIONS.at(-1)!;
+  assert.equal(railSign(last,first),1);
+  assert.equal(railSign(first,last),-1);
+  for(const s of [-3.28,0,3.28]) {
+    const a=trackAt(s),b=trackAt(trackLength+s);
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-6);
+  }
+  for(const index of [0,trains.length-1]) {
+    const start=trainAt(0,index);
+    let prev=start;
+    for(let i=1;i<=LOOP_SLOTS*HOP*10;i++) {
+      const v=trainAt(i/10,index);
+      assert.equal(v.direction,start.direction);
+      assert.ok(Math.hypot(v.x-prev.x,v.y-prev.y)<2.2);
+      prev=v;
+    }
+    assert.equal(prev.station,start.station);
   }
 });
 
@@ -98,6 +122,9 @@ test("elapsed time keeps the timetable running even if a live host misses severa
   const arrived:string[]=[];
   for(let i=0;i<10;i++) city.step(5000,[],id=>arrived.push(id),300);
   assert.equal(city.clock,50000);
+  assert.equal(city.bookings.get("ben")?.exitAt!==undefined,true);
+  assert.equal(arrived.length,0);
+  city.step(5000,[],id=>arrived.push(id),300);
   assert.deepEqual(arrived,["ben"]);
 });
 

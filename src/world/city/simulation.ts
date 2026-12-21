@@ -11,7 +11,7 @@ import { stepTraffic, worldPosition } from "./traffic.js";
 import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from "./dispatch.js";
 import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
 import { profiles } from "./trafficRoutes.js";
-import { doorFraction, departure, trainAt, trains, railSign, type Line } from "./transit.js";
+import { PLATFORM_MS, doorFraction, departure, trainAt, trains, railSign, type Line } from "./transit.js";
 import type { ActorPose, CityFrame } from "./frame.js";
 
 function vehiclePath(booking:Booking) {
@@ -36,6 +36,8 @@ interface Booking {
   job?:Job;
   vehicle?:string;
   platformSlot?:number;
+  liftAt?:number;
+  exitAt?:number;
 }
 
 export class City {
@@ -82,13 +84,14 @@ export class City {
       platformSlot=0;
       while (taken.has(platformSlot)) platformSlot++;
     }
-    this.bookings.set(id,{id,npc,line,job,platformSlot});
+    const liftAt=line.mode==="train" && !npc?this.clock:undefined;
+    this.bookings.set(id,{id,npc,line,job,platformSlot,liftAt});
     return true;
   }
 
   cancel(id:string,reset=false) {
     const b=this.bookings.get(id);
-    if (!b || b.vehicle && !reset) return false;
+    if (!b || (b.vehicle || b.exitAt!==undefined) && !reset) return false;
     this.bookings.delete(id);
     const job=b.job;
     if (job) {
@@ -129,7 +132,7 @@ export class City {
 
   private riders(arrive:(id:string,at:Point,line:Line)=>void) {
     this.halls.advance(this.clock);
-    const services=trains.map((id,i)=>({id,...trainAt(this.clock/1000,i)})).filter(t=>t.doors);
+    const services=trains.map((id,i)=>({id,...trainAt(this.clock/1000,i)})).filter(t=>t.doors && t.opening>=.68);
     for (const [id,b] of this.bookings) {
       const {line,job}=b;
       if (job) {
@@ -142,8 +145,17 @@ export class City {
           resume(b.npc,line.to);
           continue;
         }
-        if (!b.vehicle) b.vehicle=services.find(t=>t.station===line.from.id && t.direction===railSign(line.from,line.to))?.id;
-        if (!services.some(t=>t.id===b.vehicle && t.station===line.to.id)) continue;
+        // The gate authorizes access. Nobody can board until the lift and
+        // platform walk finish, even if a train is already at the station.
+        if(b.exitAt===undefined) {
+          b.liftAt??=this.clock;
+          if(this.clock-b.liftAt<PLATFORM_MS) continue;
+          if(!b.vehicle) b.vehicle=services.find(t=>t.station===line.from.id && t.direction===railSign(line.from,line.to))?.id;
+          if(!services.some(t=>t.id===b.vehicle && t.station===line.to.id)) continue;
+          b.exitAt=this.clock;
+          b.vehicle=undefined;
+        }
+        if(this.clock-b.exitAt<PLATFORM_MS) continue;
         if (b.npc) {
           this.halls.enter(id,b.npc.sprite,line.to.id,this.clock,true);
           b.vehicle="exit";
@@ -219,6 +231,7 @@ export class City {
         pickup:b.line.hail && b.job ? {from:b.line.from,to:b.line.to,call:b.job.id,path:vehiclePath(b),
           driver:b.job.car?this.fleet.indexOf(b.job.car):undefined}:undefined,
         platformSlot:b.vehicle?undefined:b.platformSlot,
+        liftAt:b.vehicle?undefined:b.liftAt,exitAt:b.exitAt,
         wait:b.line.mode==="train"&&!b.vehicle?departure(seconds,b.line.from,b.line.to):0
       }))};
   }

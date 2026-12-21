@@ -1,21 +1,37 @@
-import {Container,Graphics,Sprite,Texture} from "pixi.js";
+import {BufferImageSource,Container,Graphics,Sprite,Texture} from "pixi.js";
 import {lampPosts} from "../../../src/world/city/streetLamps.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import {depthKey,projectWorldPoint} from "./projection.js";
 import {blockKey} from "./streaming.js";
 
+// In Pixi's premultiplied source-over pipeline an emitter contributes
+// light but covers none of the surface behind it. Store radiance in RGB
+// with zero coverage to draw lamps and headlights in the same sprite batch.
+function emission(width:number,height:number,value:(x:number,y:number)=>number,g=1,b=1) {
+  const data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const i=4*(y*width+x),k=value(x,y)*255;
+    data[i]=k;data[i+1]=k*g;data[i+2]=k*b;
+  }
+  return new Texture({source:new BufferImageSource({width,height,resource:new Uint8Array(data.buffer),
+    format:"rgba8unorm",alphaMode:"premultiplied-alpha"})});
+}
+
 let soft:Texture|undefined;
 export function glow(root:Container,x:number,y:number,w:number,h:number,color:number,alpha:number) {
   if(!soft) {
-    const disk=document.createElement("canvas");disk.width=96;disk.height=96;
-    const ctx=disk.getContext("2d")!,g=ctx.createRadialGradient(48,48,0,48,48,48);
-    for(const [at,value] of [[0,1],[.23,.66],[.55,.23],[.84,.04],[1,0]]) g.addColorStop(at,"rgba(255,255,255,"+value+")");
-    ctx.fillStyle=g;ctx.fillRect(0,0,96,96);
-    soft=Texture.from(disk);
+    const stops=[[0,1],[.23,.66],[.55,.23],[.84,.04],[1,0]];
+    soft=emission(96,96,(x,y)=>{
+      const d=Math.hypot(x-47.5,y-47.5)/48;
+      if(d>=1) return 0;
+      const j=stops.findIndex(([t])=>t>=d);
+      const [a,left]=stops[j-1],[b,right]=stops[j];
+      return left+(right-left)*(d-a)/(b-a);
+    });
   }
   const sprite=root.addChild(new Sprite(soft));
   sprite.anchor.set(.5);sprite.position.set(x,y);sprite.setSize(w,h);
-  sprite.tint=color;sprite.alpha=alpha;sprite.blendMode="add";
+  sprite.tint=color;sprite.alpha=alpha;
   return sprite;
 }
 
@@ -23,18 +39,13 @@ export function glow(root:Container,x:number,y:number,w:number,h:number,color:nu
 let cone:Texture|undefined;
 export function headlight(root:Container) {
   if(!cone) {
-    const sheet=document.createElement("canvas");sheet.width=128;sheet.height=64;
-    const ctx=sheet.getContext("2d")!,pixels=ctx.createImageData(128,64);
-    for(let i=0;i<128*64;i++) {
-      const d=(i%128)/127,y=(Math.floor(i/128)-31.5)/(5+27*d);
-      const a=Math.exp(-2.8*y*y)*(1-d)**1.65*Math.min(1,d*15);
-      pixels.data.set([255,241,193,Math.round(248*a)],4*i);
-    }
-    ctx.putImageData(pixels,0,0);
-    cone=Texture.from(sheet);
+    cone=emission(128,64,(x,y)=>{
+      const d=x/127,offset=(y-31.5)/(5+27*d);
+      return Math.exp(-2.8*offset*offset)*(1-d)**1.65*Math.min(1,d*15);
+    },.945,.757);
   }
   const beam=root.addChild(new Sprite(cone));
-  beam.anchor.set(0,.5);beam.blendMode="add";
+  beam.anchor.set(0,.5);
   return beam;
 }
 
@@ -75,9 +86,11 @@ export function streetLights(depth:Container) {
       }
     },
     remove(obj:Container) {active.delete(obj);},
-    update(intensity:number,wet:number) {
+    update(intensity:number,wet:number,focus:{x:number;y:number},w:number,h:number) {
       for(const [root,{pool,lit,reflection}] of active) {
-        lit.visible=pool.visible=root.visible && intensity>0;
+        const near=root.visible && Math.abs(root.x-focus.x)<w+260 && Math.abs(root.y-focus.y)<h+210;
+        root.renderable=near;
+        lit.visible=pool.visible=near && intensity>0;
         if(lit.visible) {lit.alpha=intensity;pool.alpha=intensity*(.42+.15*wet);}
         reflection.visible=pool.visible && wet>.05;
         if(reflection.visible) reflection.alpha=wet*intensity*.55;
@@ -93,7 +106,7 @@ export function siteLights(depth:Container,art:Sprite,sprite:string,building:boo
   const booth=["juice","fruit","grill","blooms","shelter","fairGate","zooGate","stage","carousel","gazebo"].includes(sprite);
   if(!building && !lamp && !fountain && !booth) return;
   const light=depth.addChild(new Container());
-  light.zIndex=art.zIndex+2;
+  light.zIndex=art.zIndex;
   light.position.copyFrom(art.position);
   const w=art.width,h=art.height,col=neon[sprite]??0xffaa50;
   if(lamp) {

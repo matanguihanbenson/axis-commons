@@ -52,35 +52,42 @@ export function doorFraction(elapsed:number,dwell:number) {
   return t*t*(3-2*t);
 }
 
+export const PLATFORM_MS=3000;
 export const DWELL=6;
 export const RUN=10;
 export const HOP=DWELL+RUN;
-const last=STATIONS.length-1;
-export const TRAIN_COUNT=last*2/4;
+// The long non-stop northern link takes the time of five local hops.
+// With 36 time slots the two loops can each dispatch every fourth slot.
+export const LOOP_SLOTS=STATIONS.length+4;
+const perSide=LOOP_SLOTS/4;
+export const TRAIN_COUNT=perSide*2;
 export const HEADWAY=4*HOP;
 export const trains=Array.from({length:TRAIN_COUNT},(_,i)=>i?"train-"+i:"train");
 const order=new Map(STATIONS.map((s,i)=>[s.id,i]));
+const wrap=(n:number,period:number)=>(n%period+period)%period;
 export function railSign(from:Stop,to:Stop) {
-  return Math.sign(order.get(to.id)!-order.get(from.id)!);
+  const forward=wrap(order.get(to.id)!-order.get(from.id)!,LOOP_SLOTS);
+  return forward<=LOOP_SLOTS/2?1:-1;
 }
+const origin=(direction:number)=>direction===1?1:3;
 
-// Trains are evenly spaced along both halves of the same reversing service.
 export function trainAt(seconds:number,index=0) {
-  const phase=(Math.floor(seconds/HOP)+1+index*4)%(last*2);
-  const i=phase<=last?phase:2*last-phase;
-  const direction=phase<last?1:-1;
-  const start=STATIONS[i],next=STATIONS[i+direction];
-  const elapsed=seconds%HOP;
-  const t=Math.max(0,(elapsed-DWELL)/RUN);
+  const direction=index<perSide?1:-1;
+  const slot=wrap(origin(direction)+index*4+direction*Math.floor(seconds/HOP),LOOP_SLOTS);
+  const last=STATIONS.length-1;
+  const i=slot<=last?slot:direction>0?last:0;
+  const next=STATIONS[wrap(i+direction,STATIONS.length)];
+  const duration=(i+direction<0 || i+direction>last?LOOP_SLOTS-last:1)*HOP;
+  const elapsed=seconds%HOP+(slot<=last?0:direction>0?slot-last:LOOP_SLOTS-slot)*HOP;
+  const t=Math.max(0,(elapsed-DWELL)/(duration-DWELL));
   const progress=t*t*(3-2*t);
   const pos=railPosition(i,direction,progress);
-  return {...pos,index:i,direction,progress,station:t===0?start.id:undefined,next:next.name,
-    doors:elapsed<DWELL,opening:doorFraction(elapsed,DWELL),countdown:Math.ceil((elapsed<DWELL?DWELL:HOP)-elapsed)};
+  return {...pos,index:i,direction,progress,station:t===0?STATIONS[i].id:undefined,next:next.name,
+    doors:elapsed<DWELL,opening:doorFraction(elapsed,DWELL),countdown:Math.ceil((elapsed<DWELL?DWELL:duration)-elapsed)};
 }
 
 export function departure(seconds:number,from:Stop,to:Stop) {
-  const i=order.get(from.id)!;
-  const phase=railSign(from,to)>0?i:2*last-i;
-  const elapsed=((seconds-(phase-1)*HOP)%HEADWAY+HEADWAY)%HEADWAY;
+  const direction=railSign(from,to);
+  const elapsed=wrap(seconds-direction*(order.get(from.id)!-origin(direction))*HOP,HEADWAY);
   return elapsed<DWELL?0:Math.ceil(HEADWAY-elapsed);
 }

@@ -90,7 +90,12 @@ export function ocean(ground:Container) {
     return s;
   }
   const edge=band(false),foam=band(true);
-  return (time:number,focusY:number,view:number)=>{
+  return (time:number,focus:{x:number;y:number},width:number,view:number,inlandWater:boolean)=>{
+    const focusY=focus.y;
+    const dx=(focus.x-TOWN_SQUARE_HEIGHT*64)/64,dy=focusY/32-1;
+    const margin=width/128+view/64+2;
+    const x=(dx+dy)/2,y=(dy-dx)/2;
+    basin.visible=inlandWater || x<margin || y<margin || x>TOWN_SQUARE_WIDTH-margin || y>TOWN_SQUARE_HEIGHT-margin;
     const t=time/1000;
     water.tilePosition.x=4*t;
     sparkle.tilePosition.set(-7*t,1.5*t);

@@ -40,6 +40,8 @@ export interface RiderView {
   vehicle?:string;
   wait:number;
   platformSlot?:number;
+  liftAt?:number;
+  exitAt?:number;
 }
 
 export interface CityFrame {

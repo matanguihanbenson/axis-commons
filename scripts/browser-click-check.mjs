@@ -108,13 +108,43 @@ async function main(origin) {
       mkdirSync("dist/checks",{recursive:true});
       writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
     }
+    async function checkRail() {
+      await evaluate("document.querySelector('#openPhone').click();document.querySelector('#skyline').click()");
+      await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
+      const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
+      await waitFor(()=>received.some(m=>m.place==="station/central") &&
+        evaluate("!document.querySelector('#concourse').hidden"),"entry through the station doors");
+      await sleep(500);
+      await screenshot("rail-counter");
+      assert.equal(await evaluate("document.querySelector('#tapCard').disabled"),true);
+      await evaluate("document.querySelector('#loadCard').click()");
+      await waitFor(()=>received.some(m=>m.railBalance===5),"counter credit");
+      await evaluate("document.querySelector('#tapCard').click()");
+      await waitFor(passenger,"gate at Liwasan Central");
+      assert.ok(passenger().liftAt!=null);
+      await sleep(450);
+      await screenshot("rail-station");
+      await waitFor(()=>passenger()?.vehicle?.startsWith("train"),"train boarding");
+      await waitFor(()=>city.clock%64000>=9000 && city.clock%64000<14000,"train in motion");
+      await screenshot("rail-ride");
+      assert.ok(await evaluate("document.querySelector('#rideInfo').textContent.includes('Aboard train')"));
+      await waitFor(()=>passenger()?.exitAt!=null,"South Quay lift");
+      await waitFor(()=>received.some(m=>m.place==="station/quay" && m.railBalance===4),"South Quay hall with one fare charged");
+      received.length=0;
+      await evaluate("document.querySelector('#leaveRail').click()");
+      await waitFor(()=>received.some(m=>m.place==="town-square" && m.members?.some(p=>p.id==="ana" && p.position.y===60)),"exit to South Quay");
+      await sleep(900);
+      await screenshot("rail-arrival");
+      console.log("Station entrance, load, tap, boarding and arrival passed");
+    }
+    const railRun=process.argv.includes("--rail");
     const coastRun=process.argv.includes("--coast");
     const ridesRun=process.argv.includes("--rides");
     const buildingRun=process.argv.includes("--building");
     const nightRun=process.argv.includes("--night");
     const garageRun=process.argv.includes("--garage");
     const layouts=[[1280,800],[360,720]];
-    for (const [width,height] of (coastRun || garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
+    for (const [width,height] of (railRun || coastRun || garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
       await send("Page.navigate",{url:"about:blank"});
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
@@ -134,6 +164,7 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
+      if(railRun) { await checkRail();continue; }
       if(coastRun) {
         await waitFor(()=>evaluate("window.drawCosts?.length>=20"),"20 game frames");
         console.log("Local update cost",await evaluate("({medianMs:window.drawCosts.slice(-20).sort((a,b)=>a-b)[10],frames:window.drawCosts.length,allocatedCars:window.carCount})"));
@@ -144,6 +175,29 @@ async function main(origin) {
         await evaluate("document.getElementById('closePhone').click();window.sampleZoom=2.7");
         await sleep(1200);
         await screenshot("street-detail");
+        const contact=await evaluate(`(()=>{
+          const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+          canvas.width=960;canvas.height=480;ctx.imageSmoothingEnabled=false;
+          ctx.fillStyle="#cce2db";ctx.fillRect(0,0,960,480);
+          for(const [i,role] of ["blue","red","police","medic"].entries()) {
+            for(let d=0;d<8;d++) for(let k=0;k<6;k++) {
+              const t=window.dolls("sample"+i,role,d,k,["","","rain","winter"][i]);
+              const f=t.frame,src=t.source.resource;
+              const pixels=src.getContext("2d").getImageData(f.x,f.y,40,40).data;
+              const bob=[0,1,1,0,1,1][k];
+              const eyes=d===4?[]:d===0?[16,23]:d===1||d===7?[20,26]:[26];
+              for(const eye of eyes) {
+                const x=d>0 && d<4?39-eye:eye;
+                const red=y=>pixels[((y+bob)*40+x)*4];
+                if(red(13)<240 || red(14)>60 || red(15)>60 || red(16)>60)
+                  throw Error("Covered eye "+[role,d,k]);
+              }
+              if(!k) ctx.drawImage(src,f.x,f.y,40,40,d*120,i*120,120,120);
+            }
+          }
+          return canvas.toDataURL();
+        })()`);
+        writeFileSync("dist/checks/facings.png",Buffer.from(contact.split(",")[1],"base64"));
         await evaluate("window.sampleZoom=1;window.sampleCoast=true");
         await sleep(1950);
         await screenshot("pearl-beach");
@@ -195,7 +249,18 @@ async function main(origin) {
           await sleep(500);
           await screenshot(name);
         }
-        if(nightRun) continue;
+        if(nightRun) {
+          await evaluate("window.viewTile={x:41,y:31};window.sampleZoom=2.3");
+          await sleep(1800);
+          await screenshot("clinic-rain");
+          await evaluate("window.viewTile={x:3,y:45};window.sampleZoom=1.55");
+          await sleep(2300);
+          await screenshot("depot-rain");
+          await evaluate("window.viewTile={x:19,y:34};window.sampleZoom=1.3");
+          await sleep(2300);
+          await screenshot("rail-rain");
+          continue;
+        }
       }
       if(garageRun || buildingRun) {
         const click=id=>evaluate("document.getElementById('"+id+"').click()");
@@ -327,31 +392,7 @@ async function main(origin) {
         received.length = 0;
         await evaluate("document.querySelector('#exitCafe').click()");
         await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="town-square"),"leaving Kape");
-        await evaluate("document.querySelector('#openPhone').click();document.querySelector('#skyline').click()");
-        await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
-        const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
-        await waitFor(()=>received.some(m=>m.place==="station/central") &&
-          evaluate("!document.querySelector('#concourse').hidden"),"entry through the station doors");
-        await sleep(500);
-        await screenshot("rail-counter");
-        assert.equal(await evaluate("document.querySelector('#tapCard').disabled"),true);
-        await evaluate("document.querySelector('#loadCard').click()");
-        await waitFor(()=>received.some(m=>m.railBalance===5),"counter credit");
-        await evaluate("document.querySelector('#tapCard').click()");
-        await waitFor(passenger,"gate at Liwasan Central");
-        await sleep(450);
-        await screenshot("rail-station");
-        await waitFor(()=>passenger()?.vehicle?.startsWith("train"),"train boarding");
-        await waitFor(()=>city.clock%64000>=9000 && city.clock%64000<14000,"train in motion");
-        await screenshot("rail-ride");
-        assert.ok(await evaluate("document.querySelector('#rideInfo').textContent.includes('Aboard train')"));
-        await waitFor(()=>received.some(m=>m.place==="station/quay" && m.railBalance===4),"South Quay hall with one fare charged");
-        received.length=0;
-        await evaluate("document.querySelector('#leaveRail').click()");
-        await waitFor(()=>received.some(m=>m.place==="town-square" && m.members?.some(p=>p.id==="ana" && p.position.y===60)),"exit to South Quay");
-        await sleep(900);
-        await screenshot("rail-arrival");
-        console.log("Station entrance, load, tap, boarding and arrival passed");
+        await checkRail();
         await evaluate("window.visitSite('fairGate')");
         await waitFor(()=>received.some(m=>m.data?.destination?.y>100),"a route into the new districts");
         const outer=received.find(m=>m.data?.destination?.y>100).data;
@@ -404,8 +445,9 @@ try {
         // Reach distant scenery in this isolated rendering test without adding a travel menu to the game.
         if(id.endsWith("/isometric/actors.ts")) return source.replace("    for(const post of signals)", "    window.carCount=cars.size; for(const post of signals)");
         if(id.endsWith("/src/main.ts")) return source
+          .replace("  hall=concourse(", "  window.dolls=dolls;hall=concourse(")
           .replace("() => drawFrame(performance.now())","()=>{const at=performance.now();drawFrame(at);(window.drawCosts??=[]).push(performance.now()-at)}")
-          .replace("foot(watching ?? position,true)","foot(window.sampleCoast?{x:170,y:371}:watching ?? position,true)")
+          .replace("foot(watching ?? position,true)","foot(window.viewTile??(window.sampleCoast?{x:170,y:371}:watching ?? position),true)")
           .replace("explore.zoom*Math.max","(window.sampleZoom??explore.zoom)*Math.max").replace("  updateSeats();",`
           window.visitSite=kind=>{
             const hit=town.targets.filter(v=>v.sprite===kind).sort((a,b)=>manhattan(a.tile,here())-manhattan(b.tile,here()))[0];

@@ -2,15 +2,15 @@
 
 [Local controls](help-local.md) · [Playtest](playtest.md) · [Asset prompts](../web/public/assets/city/README.md)
 
-Local implementation for owner review. Decisions D-051, D-068, D-082 through D-101.
+Local implementation for owner review. Decisions D-051, D-068, D-082 through D-119.
 
 ## Ground and depth
 
-The shared town layout spans 360 × 376 tiles in 25 districts. Each tile represents 2 m along a world axis. A 128 × 64 diamond has its center at ((x − y + height) × 64, (x + y + 1) × 32). The browser maps pointer coordinates through the actual scene transform, including canvas scaling. The camera follows the interpolated actor from the first frame. The promenade follows the shore. Every avenue and boulevard ends in a covered depot on land.
+The shared town layout spans 360 × 376 tiles in 25 districts. Each tile represents 2 m along a world axis. A 128 × 64 diamond has its center at ((x − y + height) × 64, (x + y + 1) × 32). The browser maps pointer coordinates through the actual scene transform, including canvas scaling. The camera follows the interpolated actor from the first frame. The promenade follows the shore. Every avenue and boulevard ends in a covered depot on land. Vehicles drive fully inside before reversing during their layover. The near entrance clips the body at its jamb and lintel. At the far end the solid wall and roof occlude the vehicle.
 
 The supplied isometric pack covers the ground. The renderer inverse-projects the camera bounds, builds nearby 8 × 8 blocks with tiles, paint and depth-sorted sprites, and keeps an extra margin ready for travel. It releases distant blocks. Shared textures, the tile index and the collision grid stay in memory. Shops occupy 3 × 3 blocked footprints. The center fountain uses a 3 × 3 base and animated spray and ripples. Players and NPCs use the same 40-pixel art grid and 1.94 world scale. Buildings and tall props fade when they obscure the local player.
 
-Five transparent sheets in `web/public/assets/city/` supply shops, landmarks, attractions, gardens and café furniture. Alpha masks for the visible pixels also handle pointer picking. The loader resolves each frame onto a fixed color grid and uses nearest-neighbor textures. The shared male and female bases in `dolls.ts` have eight headings and six walking frames. Each visible facing produces one strip on demand. The original base sheets remain in the asset archive. An identity selects the body, skin tone, hair, clothing and accessories. Work uniforms override the clothing choices. Construction and finished houses use the modular lot renderer.
+Five transparent sheets in `web/public/assets/city/` supply shops, landmarks, attractions, gardens and café furniture. Alpha masks for the visible pixels also handle pointer picking. The loader preserves hard pixel steps on people and props. Buildings and attractions use a higher-resolution grid and linear filtering to reduce shimmer during camera motion. The shared male and female bases in `dolls.ts` have eight headings and six walking frames. Each visible facing produces one strip on demand. The original base sheets remain in the asset archive. An identity selects the body, skin tone, hair, clothing and accessories. Work uniforms override the clothing choices. Construction and finished houses use the modular lot renderer.
 
 The west side has three elevated stations and two rows of market carts. The museum and offices face the plaza from the east. Orchard Fair and Canopy Zoo flank Orchard End station. The wheel, carousel, arcade and playground share the fairgrounds. The zoo has six walkable viewing areas around animated, fenced animal exhibits. A walkable bridge leads to Blossom Island. Twelve cross streets use marked pedestrian routes. Both axes carry traffic. Junctions alternate phases and check whether the last vehicle has cleared before admitting cross traffic.
 
@@ -35,9 +35,9 @@ While someone is in town, the server sends the same town frame to town clients a
 
 ## Transport
 
-An elevated double track follows five north-south corridors joined by curved viaducts. Distance along the line determines the coach positions. Thirteen three-car trains serve 27 stations in 25 districts. A stop lasts six seconds and the next run takes ten seconds. The service repeats at each platform every 64 seconds. A rider can reach any other station on a single fare without transferring. Supports use blocked ground tiles and distant track spans leave the display list.
+Six north-south corridors and a northern return viaduct form a continuous double-track loop. Coach positions wrap by distance along each track. Nine three-car trains per direction serve 32 stations across 25 districts. Each stop lasts six seconds followed by ten seconds of travel, except for the 74-second express run across the northern edge. The service repeats at each platform every 64 seconds. A rider can reach any other station on a single fare without transferring. Supports use blocked ground tiles and distant track spans leave the display list.
 
-Each station is a separate walkable place. An empty Skycard can be loaded for five credits at the counter. The host checks the completed walk, gate, station, direction and balance before deducting one credit. Cancellation or disconnect before boarding refunds that credit. A boarded passenger reaches the destination hall. The card stays private and persists only for the life of the local server. Commuters use the same fare and load values and keep their identities at the counter and turnstiles.
+Each station is a separate walkable place. An empty Skycard can be loaded for five credits at the counter. The host checks the completed walk, gate, station, direction and balance before deducting one credit. Cancellation or disconnect before boarding refunds that credit. The host reserves three seconds at each end for the lift and the platform walk. Two numbered lifts connect the paid hall to the corresponding track. The camera follows the rider to the platform, aboard the train and down into the destination hall. The card stays private and persists only for the life of the local server. Commuters use the same fare and load values and keep their identities at the counter and turnstiles.
 
 For road service the player selects a destination on the phone. The server plans a curb pickup and a legal journey from the actual location. The browser follows the booked vehicle. The server assigns an available destination tile on arrival. People can share trains and buses. A taxi accepts one request. A local pool serves linear routes. Drivers can also choose a connected street and a safe stopping point. Through services from the park approach the destination on its curb side. A turning driver reserves the junction, waits for earlier traffic and steers along a curve. Host snapshots carry world positions, lane orientation and turn heading.
 
@@ -63,7 +63,7 @@ The server checks completed walks, proximity, floor bounds, occupancy, and the r
 
 ## Night lighting
 
-The ground and unlit sprite surfaces take the sky tint. Separate masks restore lit windows, signs and vehicle cabins. Apartment glass follows awake residents at home. Other window patterns vary by address and hour. The streamed road blocks add poles, soft light on the pavement and wet streaks in rain. Decorative fixtures, markets and the fountain have their own light colors. Station and train lighting follows the same clock. Rail headlights and tail markers swap ends with the direction of travel. The room light switch affects only that room.
+The ground and unlit sprite surfaces take the sky tint. Separate masks restore lit windows, signs and vehicle cabins. Apartment glass follows awake residents at home. The renderer groups adjacent glass pixels into panes so light color stays consistent across a window. Painted trim and roof details are excluded by sprite-specific regions. Static structures use a denser pixel grid with matched texture filtering for their lighting layers. The streamed road blocks add poles, soft light on the pavement and wet streaks in rain. Decorative fixtures, markets and the fountain have their own light colors. Station and train lighting follows the same clock. Rail headlights and tail markers swap ends with the direction of travel. The room light switch affects only that room.
 
 ## Southern shore
 
@@ -75,4 +75,27 @@ The overview distinguishes districts, stations and Pearl Beach. Local view uses 
 
 ## Checks
 
-Run `npm test`, `npm run build:web`, `npm run check:decisions` and `npm run playtest:local`. Use `npm run check:browser` to launch an isolated test world and client. Override `CHROME_PATH` for a different Chromium executable. Screenshots land under `dist/checks`.
+Run `npm test`, `npm run build:web`, `npm run check:decisions` and `npm run playtest:local`. Use `npm run check:browser` to launch an isolated test world and client. Override `CHROME_PATH` for a different Chromium executable. Screenshots land under `dist/checks`. After `npm run build`, run `node scripts/two-player-fps.mjs` and repeat with `--rain`. The two separate 1280 × 800 windows use the same local world. One city bus starts a tile before its regular park pickup for a repeatable trip to Orchard Fair. Each client records post-render ticker intervals for movement, zoom and an occupied bus in motion. Samples in `dist/checks/fps-*.json` include the graphics adapter, world population, average FPS, 95th percentile frame time and worst frame. The weather override runs only on the isolated benchmark host. For the station check, run `node scripts/browser-click-check.mjs --rail`.
+
+### Two-player measurement on 21 December 2026
+
+Local Chromium used the Intel UHD Direct3D 11 adapter. Both headless windows stayed visible at 1280 × 800 and device pixel ratio 1. The city had 628 vehicles. In daylight, the first client received 312 actor poses and 370 vehicles outside depots. At night in rain, the first client received 312 actor poses and 370 vehicles outside depots.
+
+The post-render ticker measures completed game frames per elapsed second, including stalls. It cannot verify physical monitor presentation. These are short samples from one computer. The bus trip includes braking and yielding. Both players rode the same bus through normal traffic after a staged park pickup.
+
+| Conditions | Activity | Player | Seconds | FPS | P95 interval (ms) | Longest interval (ms) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Day | Walk | Ana | 8 | 26.9 | 87.5 | 214.9 |
+| Day | Walk | Ben | 8 | 29.6 | 68.7 | 444.4 |
+| Day | Zoom | Ana | 10.5 | 28.1 | 76.8 | 582.8 |
+| Day | Zoom | Ben | 10.5 | 36.2 | 60 | 136.3 |
+| Day | Bus | Ana | 11 | 41.6 | 44.6 | 93.4 |
+| Day | Bus | Ben | 11 | 39.1 | 46.5 | 137.9 |
+| Rain at night | Walk | Ana | 9.2 | 25.4 | 81.7 | 178.3 |
+| Rain at night | Walk | Ben | 8.1 | 24.9 | 83.9 | 209.5 |
+| Rain at night | Zoom | Ana | 11.6 | 22.9 | 114 | 248 |
+| Rain at night | Zoom | Ben | 11.6 | 25.8 | 103.7 | 236.6 |
+| Rain at night | Bus | Ana | 11 | 25.9 | 80.4 | 302.3 |
+| Rain at night | Bus | Ben | 11 | 22 | 96.1 | 694.8 |
+
+The two windows share one GPU. Frame times still spike under load. A steady 60 FPS would require a 16.7 ms interval.

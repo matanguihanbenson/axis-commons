@@ -1392,3 +1392,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/townSquareLayout.ts, src/world/map.ts, web/src/isometric/coast.ts, renderer.ts, phone.ts and cityMap.ts
+
+### D-117
+- Date: 21 December 2026
+- Area: Two-player performance, character faces and building lighting
+- Context: The owner reported stutter, eyes disappearing in angled poses and flickering lights at the clinic and other buildings.
+- Decision: Record both clients after Pixi renders with a shared, full city. Compare walking, zoom and an occupied bus by day and in night rain. Use separate render groups for static scenery, allocate precipitation by visible block, reuse rain and ripple textures, and keep visible actor batches stable. Paint the open eyes after the ear and hood. Use denser structure textures and stable connected glass panes with exclusions for painted features.
+- Alternatives considered: Timing only JavaScript updates, removing citizens or illuminating all blue and saturated pixels.
+- Why: Real frame intervals reveal stalls that a draw function timer misses. A shared glass mask keeps lighting aligned while room occupancy still controls apartment lights.
+- Evidence: scripts/two-player-fps.mjs, the facing checks in scripts/browser-click-check.mjs and tests/visuals.test.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/actors.ts, dolls.ts, renderer.ts, atlas.ts, facades.ts, atmosphere.ts and scripts/fps-setup.mjs
+
+### D-118
+- Date: 21 December 2026
+- Area: Platform access and continuous rail operation
+- Context: Platforms were disconnected from the station interior and trains reversed at visible ends.
+- Decision: Supersede the shuttle and corridor layout in D-092 and D-099 with two continuous tracks serving 32 stations. Add the eastern corridor, northern return link and nine trains in each direction. Charge the existing single fare. Use host-timed lift and platform walks at both ends of a ride, with numbers corresponding to the departure side.
+- Alternatives considered: Extending the two terminal platforms or changing trains at the end of each corridor.
+- Why: The return track keeps the full train on the line across the seam. Host access times apply to commuters and both players even if a train is already boarding.
+- Evidence: All station pairs, full loops, shared bookings, lift timing, refund boundaries and late ticks in tests/connected.test.ts and tests/transit.test.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, src/world/city/railPath.ts, transit.ts, simulation.ts and web/src/isometric/railway.ts
+
+### D-119
+- Date: 21 December 2026
+- Area: Road depot entrances
+- Context: Drivers appeared to overlap the depot before disappearing.
+- Decision: Continue the approach until the bus tail clears the bay. Project the opening onto the vehicle layer and keep the far wall in front of traffic entering from behind. Reduce light spill as headlights enter the bay. Keep parked sidewalk pedestrians outside the road crossing check, while retaining the next step of a player entering a crossing.
+- Alternatives considered: Removing vehicles at the threshold or fading the whole sprite across the facade.
+- Why: The same opening works in both directions on both street axes, including when the vehicle leaves the depot.
+- Evidence: Depot travel and spacing checks in tests/core.test.ts and the sidewalk and portal geometry checks in tests/visuals.test.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/traffic.ts and web/src/isometric/portals.ts, depots.ts and actors.ts

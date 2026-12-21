@@ -1,7 +1,8 @@
 import { Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { COUNTER, EXIT, FARE, GATE, LOAD, stationFor } from "../../../src/world/city/station.js";
-import { departure, LINES, nearStop, type Line } from "../../../src/world/city/transit.js";
+import { platformSide } from "../../../src/world/city/railPath.js";
+import { railSign, departure, LINES, nearStop, type Line } from "../../../src/world/city/transit.js";
 import type { loadDolls } from "./dolls.js";
 
 export function concourse(textures:Map<string,Texture>,dolls:Awaited<ReturnType<typeof loadDolls>>,
@@ -33,8 +34,15 @@ export function concourse(textures:Map<string,Texture>,dolls:Awaited<ReturnType<
   box(42,121,156,28,ink);box(46,124,148,20,0xc87141);box(44,122,152,5,gold);
   sign("LOAD CARD",120,135,12);
   box(273,66,159,75,ink);box(276,68,153,19,pine);
-  sign("↑  PLATFORMS",352,77,12);
-  for(let j=0;j<6;j++) box(282,91+j*8,141,5,0x879dae);
+  for(const [i,x] of [284,360].entries()) {
+    sign("↑ LIFT "+(i+1),x+28,77,11);
+    for(const dx of [0,29]) {
+      box(x+dx,90,27,48,0x79929e);
+      box(x+dx+3,91,19,45,0xabc7ca);
+      box(x+dx+6,93,4,39,0xdde9dd);
+    }
+    box(x+59,98,4,6,gold);
+  }
   for (const x of [273,327,381,422]) {
     box(x-10,106,21,43,ink);box(x-7,109,15,35,0x7697a1);
     box(x-7,111,15,6,mint);box(x-7,134,15,4,gold);
@@ -98,8 +106,9 @@ export function concourse(textures:Map<string,Texture>,dolls:Awaited<ReturnType<
     if (!hall) return;
     const line=LINES.find(l=>l.id===routes.value)!;
     const eta=departure(Math.max(0,performance.now()-offset)/1000,line.from,line.to);
+    const lift=platformSide(line.from,railSign(line.from,line.to))>0?1:2;
     const label=pending ? pending==="ride"?"Walking to gate":"Walking to counter":
-      !balance?"Load your card first":eta?"Boards in "+eta+"s":"Boarding now";
+      !balance?"Load your card first":"Lift "+lift+" · "+(eta?"Train in "+eta+"s":"Boarding now");
     if (label!==wait.textContent) wait.textContent=label;
     if (moving || !pending) return;
     const kind=pending;

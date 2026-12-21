@@ -1,3 +1,4 @@
+import { windowLight } from "./facades.js";
 import type { VehicleKind } from "../../../src/world/city/trafficRoutes.js";
 import { models } from "../../../src/world/city/parking.js";
 
@@ -139,15 +140,14 @@ export function motorArt(model:number,back:boolean,yaw=0,service?:VehicleKind,do
 
 // Paint the windows and roof trim in the existing sprite grid. No light
 // can spill into the transparent part of a building or onto a passerby.
-export function exposure(source:ImageData, snow:boolean, motor:boolean,name="",pattern=0) {
+export function exposure(source:ImageData, snow:boolean, motor:boolean,name="") {
   const {width:w,height:h,data}=source;
   const canvas=document.createElement("canvas");
   canvas.width=w; canvas.height=h;
   const ctx=canvas.getContext("2d")!;
   const mask=ctx.createImageData(w,h),out=mask.data;
-  const rooms=["apartment","hotel","house","hospital","office","mall"].includes(name);
-  const shop=["books","clinic","mart","dessert","arcade","florist","post","bakery","kape","cinema"].includes(name);
-  for(let x=0;x<w;x++) {
+  if(!motor && !snow) windowLight(source,name,out);
+  else for(let x=0;x<w;x++) {
     let top=h;
     for(let y=0;y<h;y++) {
       const i=(y*w+x)*4;
@@ -159,22 +159,8 @@ export function exposure(source:ImageData, snow:boolean, motor:boolean,name="",p
         if(!lip && (y-top>h*.17 || y>h*.5 || g+r+b<210)) continue;
         out.set([216,240,255,lip?255:162],i);
       } else {
-        const glass=motor?(r===87 && g===130 && b===162 || r===56 && g===83 && b===107 || r===129 && g===184 && b===198):b>=r+14 && g>=r+9 && g>=56 && b>=75 && g>b*.59;
-        const pane=glass && y>h*(motor?.12:rooms?.18:.24) && y<h*(motor?.65:.92);
-        const sign=shop && y>h*.26 && y<h*.7 && Math.max(r,g,b)>168 && Math.max(r,g,b)-Math.min(r,g,b)>74;
-        const warm=!motor && r>148 && g>85 && r-b>65 && y>h*.49;
-        if(!pane && !warm && !sign) continue;
-        if(pane) {
-          const floor=Math.floor((y+Math.abs(x-w*.5)*.4)/14);
-          const index=(Math.floor(x/10)*11+floor*7+pattern*3)%13;
-          if(rooms && name!=="apartment" && index<(name==="office"?3:2)) continue;
-          const neutral=(rooms && index%4===0) || name==="clinic" || name==="hospital";
-          const intensity=Math.min(1,.59+g/415);
-          const color=neutral?[255,227,174]:index%3?[255,182,88]:[255,211,132];
-          out.set([color[0],color[1],color[2],Math.round(intensity*(motor?187:234))],i);
-        } else if(sign) {
-          out.set([1.22*r+14,1.22*g+10,1.22*b+12,176],i);
-        } else out.set([255,Math.min(245,g*1.26),b+29,shop?155:111],i);
+        const glass=r===87 && g===130 && b===162 || r===56 && g===83 && b===107 || r===129 && g===184 && b===198;
+        if(glass && y>h*.12 && y<h*.65) out.set([255,199,110,Math.round(Math.min(1,.59+g/415)*187)],i);
       }
     }
   }

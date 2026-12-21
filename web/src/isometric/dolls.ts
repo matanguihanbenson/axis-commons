@@ -105,13 +105,7 @@ function strip(style:Outfit,d:number,outer:string) {
       box(skin,profile?21:side?15:14,10,profile?8:13,9);
       r(skin,face-3,18,profile?5:6,2);
       r(cheek,face-3,20,profile?4:6,1);
-      for(const eye of profile?[26]:[face-4,face+3]) {
-        r(shadeHair,eye-1,11,3,1);
-        r(ivory,eye-1,13,3,4);
-        r(ink,eye,13,2,4);r("#774047",eye,16,1,1);r("#fffdee",eye,13,1,1);
-        if(long) r(ink,eye-1,12,3,1);
-        r("#eb715caa",eye-1,17,3,1);
-      }
+
       r(lip,face-1,18,2,1);
       if(profile) r(cheek,29,15,1,2);
       if(side) {box(ink,16,13,5,5);r(skin,17,14,3,3);r(cheek,18,15,1,2);}
@@ -123,7 +117,7 @@ function strip(style:Outfit,d:number,outer:string) {
     } else {
       r(shadeHair,14,15,12,5);r(hair,15,8,10,9);
       for(const x of [13,17,22,25]) r("#ffffff22",x,10,1,5);
-      if(side) {r(cheek,26,14,3,4);r(skin,27,14,2,2);}
+
       if(long) {box(ink,15,12,8,10);box(hair,16,13,6,9);r(accent,16,14,6,2);}
     }
     r("#ffdeb54a",14,6,4,2);r("#ffdeb541",19,5,3,1);
@@ -149,6 +143,21 @@ function strip(style:Outfit,d:number,outer:string) {
       if(item==="cross" && !back) {
         r("#d92d42",chest-3,4,6,2);r("#d92d42",chest-1,2,2,6);
       }
+    }
+    // Keep the near eye clear of the ear, fringe and weather hood.
+    // Only the straight back view hides the face completely.
+    if(back && side) {
+      box(ink,23,10,7,10);box(cheek,24,11,5,8);
+      r(skin,25,11,4,7);r(cheek,23,14,2,3);
+    }
+    const eyes=d===4?[]:back || profile?[26]:side?[20,26]:[16,23];
+    for(const eye of eyes) {
+      r(shadeHair,eye-1,11,4,1);
+      r(ivory,eye-1,13,4,4);
+      r(ink,eye,13,3,4);
+      r("#9f6253",eye+1,16,1,1);r("#fffdee",eye,13,1,1);
+      if(long) r(ink,eye-1,12,4,1);
+      r("#eb715caa",eye-1,17,3,1);
     }
     ctx.restore();
   }

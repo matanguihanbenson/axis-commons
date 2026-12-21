@@ -3,25 +3,32 @@ import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { RAIL_HEIGHT, railPiers, STATIONS, TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
 import type { RiderView } from "../../../src/world/city/frame.js";
-import { trainAt, routeById, trains } from "../../../src/world/city/transit.js";
-import { trackAt, trackLength, railSample } from "../../../src/world/city/railPath.js";
+import { PLATFORM_MS, railSign, trainAt, routeById, trains } from "../../../src/world/city/transit.js";
+import { trackAt, trackLength, railSample, platformSide } from "../../../src/world/city/railPath.js";
 import { projectWorldPoint } from "./projection.js";
 
 const pitch=3.28;
 const ink=0x233048;
 const elevated=(p:Point,z=RAIL_HEIGHT)=>projectWorldPoint(p,TOWN_SQUARE_HEIGHT,z);
 export const trainPoint=(clock:number,id="train")=>elevated(trainAt(clock/1000,trains.indexOf(id)),RAIL_HEIGHT+42);
-// A stable space on the boarding side keeps the line from reshuffling when
-// someone else leaves for a different destination.
-export function platformPoint(rider:RiderView) {
-  const slot=rider.platformSlot, stop=routeById.get(rider.line)?.from;
-  if (slot===undefined || !stop) return;
-  const i=slot%11;
-  const offset=Math.ceil(i/2)*(i%2 ? 1 : -1)*.75;
-  return elevated({x:stop.x-2+(slot<11?1.88:2.28),y:stop.y+offset},RAIL_HEIGHT+10);
+// A rider travels in a glass lift from the paid concourse, then walks
+// along the correct side of the station. Reverse that motion on arrival.
+export function platformPoint(rider:RiderView,clock:number) {
+  const slot=rider.platformSlot,line=routeById.get(rider.line);
+  if(slot===undefined || !line) return;
+  const exiting=rider.exitAt!==undefined;
+  const stop=exiting?line.to:line.from;
+  const side=platformSide(stop,railSign(line.from,line.to));
+  const elapsed=Math.min(PLATFORM_MS,Math.max(0,clock-(rider.exitAt??rider.liftAt??clock)));
+  const t=(exiting?PLATFORM_MS-elapsed:elapsed)/PLATFORM_MS;
+  const lift=Math.min(1,t/.64),walk=Math.max(0,(t-.64)/.36);
+  const i=slot%10,offset=Math.ceil((i+1)/2)*(i%2?1:-1)*.72;
+  const p=elevated({x:stop.x-2+side*(2.08+(slot<10?-.17:.13)*walk),
+    y:stop.y+offset*walk+(i%2?.16:-.16)*(1-walk)},10+RAIL_HEIGHT*lift*lift*(3-2*lift));
+  return {...p,side,inLift:lift<1,walking:walk>0 && walk<1,
+    direction:Math.sign(offset)*(exiting?-1:1)};
 }
-// Both end cars have a cab. The shuttle changes ends while stopped and never
-// needs a flipped, cropped or teleported sprite to return along the same line.
+
 function coach(cab:-1|0|1, open:number,angle:number,night:boolean) {
   const canvas=document.createElement("canvas");
   canvas.width=184;
@@ -130,19 +137,16 @@ function drawSpan(start:number,end:number) {
       for(const edge of [-.38,.38]) strip(.042,edge,4,0xe7d5bc,track);
     }
   }
-  for(const edge of [-4.85,trackLength+4.85]) if(edge>=start && edge<=end) {
-    const p=elevated(trackAt(edge));
-    art.rect(p.x-34,p.y-34,68,38).fill(ink);
-    for(let i=0;i<5;i++) art.rect(p.x-29+i*12,p.y-27,10,20).fill(i%2?0xffedb5:0xd54b3e);
-  }
   return art;
 }
 
 export function railway(layer:Container) {
   const columns=layer.addChild(new Container());
   const bridge=layer.addChild(new Container());
-  const spans=Array.from({length:Math.ceil((trackLength+10)/12)},(_,i)=>{
-    const start=i*12-5,end=Math.min(start+12,trackLength+5);
+  columns.enableRenderGroup();
+  bridge.enableRenderGroup();
+  const spans=Array.from({length:Math.ceil(trackLength/12)},(_,i)=>{
+    const start=i*12,end=Math.min(start+12,trackLength);
     return {start,end,center:elevated(trackAt(start+6)),art:undefined as Graphics|undefined};
   });
   const pillars=railPiers.map(pos=>{
@@ -172,17 +176,7 @@ export function railway(layer:Container) {
   }
     const y=station.y;
     const base=project(0,y,0);
-    // A glazed lift connects the platform to the walkable east entrance.
-    const lift=project(1,y+.22,0);
-    piers.rect(lift.x-34,lift.y-z,68,z).fill(ink);
-    piers.rect(lift.x-30,lift.y-z,60,z-4).fill(0x42859a);
-    for (let k=0;k<5;k++) {
-      piers.rect(lift.x-26,lift.y-44*(k+1),20,37).fill(0x95d8d4);
-      piers.rect(lift.x-2,lift.y-44*(k+1),28,37).fill(0x5ea8b1);
-    }
-    piers.rect(lift.x-25,lift.y-60,50,60).fill(ink)
-      .rect(lift.x-21,lift.y-55,19,51).fill(0xbfd5d7).rect(lift.x+2,lift.y-55,19,51).fill(0xbfd5d7);
-    // The street entrance and the lift have the same footprint as the hall.
+    // The hall's paid passage runs beneath the tracks to both lifts.
     const front=project(.12,y+1.36,0);
     const wall=(x:number,w:number,h:number,c:number,b=0)=>{
       const a=front.x+64*x, v=front.y+32*x-b;
@@ -227,14 +221,36 @@ export function railway(layer:Container) {
         .rect(pole.x-12,pole.y-103,24,20).fill(ink)
         .rect(pole.x-8,pole.y-99,16,12).fill(0xffe9ac);
     }
-    const point=project(2.69,y,z-18);
+    for(const side of [-1,1]) {
+      const p=project(2.08*side,y,0);
+      // Keep the glazing outside the station roof and rail bed.
+      const lift=deck;
+      lift.rect(p.x-39,p.y-z-91,78,z+92).fill(ink)
+        .rect(p.x-34,p.y-z-85,68,z+85).fill(0x366273)
+        .rect(p.x-29,p.y-z-83,24,z+82).fill(0x79b4bf);
+      for(let i=0;i<6;i++) lift.rect(p.x-35,p.y-43*i-9,70,5).fill(0x27354a);
+      lift.rect(p.x-40,p.y-z-94,80,9).fill(0xf4ce79);
+      lift.rect(p.x-33,p.y-z-41,66,46).fill(0x182d3d);
+      for(const dx of [-30,2]) {
+        lift.rect(p.x+dx,p.y-z-38,28,40).fill(0x80c8ce);
+        lift.rect(p.x+dx+4,p.y-z-36,5,34).fill(0xc4f4df);
+      }
+      lift.rect(p.x-35,p.y-z+2,70,6).fill(0xffce6b);
+      const number=group.addChild(new Text({text:side>0?"1":"2",style:{fontFamily:"system-ui",fontWeight:"bold",fontSize:25,fill:0xfffae5}}));
+      number.anchor.set(.5);number.position.set(p.x,p.y-z-66);
+      for(const end of [-1,1]) {
+        const at=project(2.08*side,y+end*3.45,z+11);
+        deck.moveTo(at.x-11,at.y+2).lineTo(at.x+11,at.y-9).stroke({color:0xffffe8,width:4});
+      }
+    }
+    const point=project(2.69,y,z-36);
     group.addChild(new Graphics().roundRect(point.x-161,point.y-32,322,64,7).fill(ink)
       .stroke({width:4,color:0xffde86}));
     const label=group.addChild(new Text({text:station.name,style:{fill:0xfff9dd,fontFamily:"system-ui",fontSize:30,fontWeight:"bold"}}));
     label.anchor.set(.5);label.position.copyFrom(point);
     const arrival=group.addChild(new Text({text:"▲",style:{fontSize:26,fill:0xffef8c,stroke:{width:5,color:ink}}}));
     arrival.position.set(base.x+106,base.y+16);
-    const lit=group.addChild(new Container());
+    const lit=group.addChildAt(new Container(),1);
     for(const j of [-4.2,4.2]) {
       const post=project(2.31,y+j,z+10);
       glow(lit,post.x,post.y-95,152,145,0xffba53,.75);
@@ -251,6 +267,8 @@ export function railway(layer:Container) {
     return {group,station,point,piers,deck,lit,lift:project(1,y+.22,0)};
   });
   const textures=new Map<string,Texture>();
+  const farPlatform=layer.addChild(new Container());
+  farPlatform.sortableChildren=true;
   const rolling=layer.addChild(new Container());
   rolling.sortableChildren=true;
   const fleet=trains.map(()=>[ -1,0,1 ].map(index=>{
@@ -265,7 +283,7 @@ export function railway(layer:Container) {
   const platform=layer.addChild(new Container());
   platform.sortableChildren=true;
   return {
-    platform,
+    platform,farPlatform,
     pick(p:Point) {
       for(const {group,station,point,lift} of signs) {
         if(!group.visible) continue;

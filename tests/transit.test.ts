@@ -14,7 +14,7 @@ function seeded(seed:number) {
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 }
 
-test("rail foundations stay clear of roads and the shuttle reverses only at a platform",()=>{
+test("rail foundations stay clear of roads and each train keeps its direction",()=>{
   const map=createTownSquareMap();
   for (const y of RAIL_PIERS) {
     assert.ok(TOWN_SQUARE_ROADS.every(r=>y<r.startY || y>r.endY));
@@ -30,7 +30,7 @@ test("rail foundations stay clear of roads and the shuttle reverses only at a pl
     const next=trainAt((i+1)/10);
     assert.ok(Math.hypot(next.x-train.x,next.y-train.y)<2.15);
     if (train.doors) assert.equal(train.y,STATIONS.find(s=>s.id===train.station)?.y);
-    if (train.direction!==next.direction) assert.ok(next.doors);
+    assert.equal(train.direction,next.direction);
   }
   assert.equal(departure(1,STATIONS[1],STATIONS[2]),0);
   assert.equal(departure(1,STATIONS[1],STATIONS[0]),31);
@@ -64,12 +64,20 @@ test("both players board one train and arrive on different tiles, with bookings 
   for (const id of ["ana","ben"]) assert.ok(request(id,ticket));
   now+=100;
   world.stepCity(100);
+  const rising=world.cityFrame().riders.filter(r=>!r.npc);
+  assert.ok(rising.every(r=>r.liftAt===0 && !r.vehicle));
+  now+=3200;world.stepCity(3200);
   const players=world.cityFrame().riders.filter(r=>!r.npc);
   assert.deepEqual(players.map(r=>r.vehicle),["train","train"]);
   assert.equal(request("ana",{kind:"cancelRide"}),false);
   assert.equal(request("ben",{kind:"move",direction:"up"}),false);
-  now+=15900;
-  assert.ok(world.stepCity(15900));
+  now+=13700;world.stepCity(13700);
+  const down=world.cityFrame().riders.filter(r=>!r.npc);
+  assert.equal(down.length,2);
+  assert.ok(down.every(r=>r.exitAt!==undefined && !r.vehicle));
+  assert.equal(request("ana",{kind:"cancelRide"}),false);
+  now+=3300;
+  assert.ok(world.stepCity(3300));
   assert.ok(world.cityFrame().riders.every(r=>r.npc));
   for (const id of ["ana","ben"]) {
     const p=store.getPosition(id)!;
@@ -210,13 +218,13 @@ test("a disconnect releases a platform space but reconnect preserves a boarded p
   assert.deepEqual(riders().map(r=>r.platformSlot),[1]);
   world.reconnect("ana");
   assert.ok(book("ana",3));
-  world.stepCity(32100);
+  world.stepCity(32900);
   world.disconnect("ben");
   assert.equal(riders().length,1);
   world.reconnect("ben");
   assert.ok(riders()[0].vehicle?.startsWith("train"));
   assert.equal(riders()[1].vehicle,riders()[0].vehicle);
-  world.stepCity(16000);
+  world.stepCity(20000);
   assert.equal(riders().length,0);
   assert.equal(world.getPlace("ben"),"station/north");
 });

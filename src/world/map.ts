@@ -98,7 +98,7 @@ export function createTownSquareMap(): TileMap {
 
   return {
     id: TOWN_SQUARE_ID,
-    revision: "town-square-isometric-v9",
+    revision: "town-square-isometric-v10",
     width,
     height,
     spawn: { ...TOWN_SQUARE_SPAWN },

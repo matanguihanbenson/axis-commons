@@ -51,9 +51,9 @@ export const DISTRICTS=[
   "Windmill Hill","Maple Green","Seaport","Rose Terrace","Pearl Strand"
 ];
 export const districtIndex=(p:Point)=>Math.floor(Math.min(p.y,COAST_START-1)/DISTRICT_SIZE)*DISTRICT_COLUMNS+Math.floor(p.x/DISTRICT_SIZE);
-export const RAIL_COLUMNS=[RAIL_X,96,169,237,313];
+export const RAIL_COLUMNS=[RAIL_X,96,169,237,313,356];
 export const STATIONS = [
-  {id:"north",name:"North Gardens",x:RAIL_X+2,y:5},
+  {id:"north",name:"North Gardens",x:RAIL_X+2,y:13},
   {id:"central",name:"Liwasan Central",x:RAIL_X+2,y:33},
   {id:"quay",name:"South Quay",x:RAIL_X+2,y:60}
 ];
@@ -63,12 +63,17 @@ for (const [i,x] of RAIL_COLUMNS.entries()) {
   const rows=[33,105,181,249,321];
   for(const y of i%2 ? rows.reverse():rows) {
     if(i===0 && y===33) continue;
-    const name=DISTRICTS[districtIndex({x,y})];
+    const name=i===RAIL_COLUMNS.length-1?
+      ["North Cape","Bay Esplanade","Willow East","Copper Docks","Pearl Beach"][Math.floor(y/72)]:
+      DISTRICTS[districtIndex({x,y})];
     STATIONS.push({id:name.toLowerCase().replaceAll(" ","-"),name,x:x+2,y});
   }
 }
-export const RAIL_PIERS = [2, 6, 12, 15, 21, 24, 30, 36, 41, 48, 52, 58, 61, 67];
+export const RAIL_PIERS = [6, 21, 24, 30, 36, 41, 48, 52, 58, 61, 67];
 export const railPiers=RAIL_PIERS.map(y=>({x:RAIL_X,y}));
+for(let x=RAIL_X+9;x<RAIL_COLUMNS.at(-1)!-7;x+=6) {
+  if(BOULEVARDS.every(b=>Math.abs(x-b)>2)) railPiers.push({x,y:2});
+}
 for (const x of RAIL_COLUMNS) for(let y=x===RAIL_X?74:12;y<346;y+=6) {
   if (TOWN_SQUARE_ROADS.some(r=>Math.abs(r.startY+1-y)<=2) ||
     STATIONS.some(s=>x===s.x-2 && Math.abs(s.y-y)<=2)) continue;

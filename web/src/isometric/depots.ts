@@ -1,7 +1,8 @@
 import { Container, Graphics, Text } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { CITY_ROADS } from "../../../src/world/city/cityLayout.js";
-import { TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH } from "../../../src/world/townSquareLayout.js";
+import { halfFacade, yardEnds, doorWidth } from "./portals.js";
+import { TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
 import { LINES } from "../../../src/world/city/transit.js";
 import { projectWorldPoint, depthKey } from "./projection.js";
 import { blockKey } from "./streaming.js";
@@ -18,8 +19,9 @@ function label(root:Container,text:string,y:number,tint:number) {
   title.y=y;
 }
 
-export const yards=CITY_ROADS.flatMap(r=>[1.5,TOWN_SQUARE_WIDTH-2.5].map(end=>({
+export const yards=CITY_ROADS.flatMap(r=>yardEnds.map(end=>({
   point:r.vertical?{x:r.centerY,y:end}:{x:end,y:r.centerY},
+  near:end===yardEnds[0],
   name:r.id==="station-avenue"?"BUS DEPOT":r.id==="plaza-avenue"?"TAXI GARAGE":"TRANSIT"
 })));
 
@@ -31,20 +33,23 @@ export function depotArt(key:string,depth:Container,objects:Container[]) {
     objects.push(root);
     return root;
   }
-  for (const {point,name} of yards) {
+  for (const {point,name,near} of yards) {
     if (blockKey(point)!==key) continue;
     const root=at(point), g=root.addChild(new Graphics());
+    // The nearer portal faces the camera. Its dark interior is behind
+    // the entering sprite. The opposite building presents its back wall.
+    if(near) root.zIndex=depthKey(point,-240);
     const accent=name==="TAXI GARAGE"?0xffbf43:name==="BUS DEPOT"?0x68e3ff:0xa0d7c6;
     for (const sign of [-1,1]) {
       const polygon=(a:number,b:number,w:number,h:number,color:number)=>{
-        const left=a*sign,right=(a+w)*sign,y=106-a/2-b;
+        const left=a*sign,right=(a+w)*sign,y=halfFacade-a/2-b;
         g.poly([left,y,right,y-w/2,right,y-w/2-h,left,y-h]).fill(color);
       };
       polygon(0,0,212,156,ink);
       polygon(4,0,204,142,0xae7653);
       polygon(9,115,194,21,accent);
-      for(const x of [17,113]) {
-        polygon(x,0,82,107,ink);
+      for(const x of [8,122]) {
+        polygon(x,0,doorWidth,107,ink);
         // Permanently open bays with a recessed apron and a lit interior.
         polygon(x+4,0,74,99,0x151929);
         polygon(x+6,24,70,69,0x272738);
@@ -65,6 +70,13 @@ export function depotArt(key:string,depth:Container,objects:Container[]) {
     for (let j=0;j<10;j++) {
       const x=-187+j*20,y=-160-j*10;
       g.moveTo(x,y).lineTo(x+185,y+92.5).stroke({width:5,color:0x8297a4});
+    }
+    for(const x of [-85,38]) {
+      const y=-165+x*.22;
+      g.poly([x-31,y,x,y-16,x+41,y+5,x+10,y+21]).fill(ink);
+      g.poly([x-26,y,x,y-13,x+36,y+5,x+10,y+18]).fill(0xb6c4c5);
+      for(let i=-2;i<=2;i++) g.moveTo(x-8+i*5,y-i*2.5)
+        .lineTo(x+15+i*5,y+11.5-i*2.5).stroke({width:3,color:0x445366});
     }
     label(root,name+" · 24H",-143,accent);
   }
