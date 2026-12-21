@@ -1,3 +1,5 @@
+import { axes } from "./motorArt.js";
+import { turnFrame } from "./atlas.js";
 import type { climateAt } from "../../../src/world/city/climate.js";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
@@ -5,7 +7,7 @@ import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
 import { projectWorldPoint, depthKey } from "./projection.js";
 import { CROSS_TRAFFIC, TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
-import { cityFleet, models } from "../../../src/world/city/parking.js";
+import { cityFleet, models, garages, parked } from "../../../src/world/city/parking.js";
 import { avenueGreen } from "../../../src/world/city/traffic.js";
 import { platformPoint } from "./railway.js";
 import { facingRow } from "./wardrobe.js";
@@ -85,7 +87,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     }
   }
   let coat="";
-  const cars = fleet.map(car => {
+  const makeCar = (car:typeof fleet[number]) => {
     const root = layer.addChild(new Container());
     if (car.road.vertical) root.scale.x=-1;
     const key = car.kind==="private"?"auto"+car.model:car.kind==="police"?"policeCar":car.kind;
@@ -104,12 +106,19 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const bulbs=root.addChild(new Graphics());
     bulbs.blendMode="add";
     // Match the wheel axis in each atlas frame to the street's 2:1 projection.
-    const orient=()=>{
-      body.texture=frames.get(key+(car.direction===1?"":"Back"))!;
-      body.scale.set(width/body.texture.width);
+    let facing=0,lastYaw=Infinity;
+    const orient=(yaw=0)=>{
+      if(facing===car.direction && lastYaw===yaw) return;
+      facing=car.direction;lastYaw=yaw;
+      const {along,across}=axes(yaw);
+      const name=car.kind==="private"?turnFrame(frames,car.model!,facing<0,yaw):key+(facing===1?"":"Back");
+      body.texture=frames.get(name)!;
+      body.scale.set(width/(car.kind==="private"?72:body.texture.width));
+      shadow.rotation=Math.atan2(across*.5,along);
+      shadow.scale.x=Math.hypot(along,across*.5)/Math.hypot(1,.5);
       const slope=car.kind==="bus"?(car.direction===1 ? .42:.43):car.kind==="ambulance" ? .435:.5;
       body.skew.y=Math.atan(.5-slope);
-      cabin.texture=frames.get(key+(car.direction===1?"":"Back")+"Lit")!;
+      cabin.texture=frames.get(name+"Lit")!;
       cabin.scale.copyFrom(body.scale);
       cabin.skew.copyFrom(body.skew);
       cabin.alpha=1;
@@ -118,10 +127,10 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       beams.clear();
       bulbs.clear();
       for (const offset of [-19,19]) {
-        const x=nose+offset,y=nose*.5-offset*.5-11;
+        const x=nose*along+offset*across,y=(nose*across-offset*along)*.5-11;
         for(const spread of [24,44]) {
-          const u=x+sign*156,w=y+sign*78+12;
-          beams.poly([x,y,u-spread,w+spread*.5,u+spread,w-spread*.5]).fill({color:0xffebb2,alpha:.19});
+          const u=x+sign*156*along,w=y+sign*78*across+12;
+          beams.poly([x,y,u-spread*across,w+spread*.5*along,u+spread*across,w-spread*.5*along]).fill({color:0xffebb2,alpha:.19});
         }
         bulbs.circle(x,y,18).fill({color:0xffd056,alpha:.44});
         bulbs.rect(x-6,y-4,12,8).fill(0xfffee1);
@@ -134,9 +143,9 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       lights.position.set(width * (car.direction === 1 ? .06 : -.06), body.height * -.46);
       for (const x of [-8,8]) lights.circle(x,0,6).fill(x < 0 ? 0xff533d : 0x8ccfff).circle(x,0,3).fill(0xfff5d6);
     }
-    orient();
-    return {root,car,lights,beams,bulbs,cabin,spray,orient,target:""};
-  });
+    return {root,car,lights,beams,bulbs,cabin,spray,orient,target:"",yaw:0};
+  };
+  const cars=fleet.map(makeCar);
   function draw(pose: ActorPose, town: boolean, name?: string, mine = false, call?:StreetCall) {
     const { id, sprite, action, facing, phase } = pose;
     let view = people.get(id);
@@ -208,26 +217,37 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         const point=platformPoint(rider);
         if (point) waiting.set(rider.npc?rider.id:"member/"+rider.id,point);
       }
+      for(const {index,id,model} of frame.drivers??[]) {
+        if(fleet[index]?.owner===id && fleet[index].model===model) continue;
+        cars[index]?.root.destroy({children:true});
+        const v=parked(garages[0],garages[0],model);
+        v.owner=id;v.id="owned/"+id;
+        fleet[index]=v;cars[index]=makeCar(v);
+      }
+      for(let i=frame.cars.length;i<cars.length;i++) fleet[i].state="depot";
       frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target,ramp,speed],i)=>{
         const view=cars[i];
         // Select the closest compass frame and blend the remaining angle
         // from the projected tangent, keeping the wheels over the curve.
         let spin=0;
+        view.yaw=0;
         if(heading!=null) {
           const dx=Math.cos(heading),dy=Math.sin(heading);
           vertical=Number(Math.abs(dy)>Math.abs(dx));
           direction=(vertical?dy:dx)>0?1:-1;
           const angle=Math.atan2((dx+dy)*.5,dx-dy);
           const base=Math.atan2(direction*.5,vertical?-direction:direction);
-          spin=Math.atan2(Math.sin(angle-base),Math.cos(angle-base))*.62;
+          if(view.car.kind==="private") {
+            const yaw=Math.atan2(direction*(vertical?dx:dy),direction*(vertical?dy:dx));
+            const step=Math.PI/24;
+            view.yaw=Math.round(yaw/step)*step;
+          } else spin=Math.atan2(Math.sin(angle-base),Math.cos(angle-base))*.62;
         }
         view.target=target??"";
         view.root.alpha=1-(ramp??0)**2;
         view.root.rotation=spin;
         view.root.scale.x=vertical?-1:1;
-        const turned=fleet[i].direction!==direction;
         Object.assign(fleet[i],{x,y,state,request,direction,speed:speed??0});
-        if (turned) view.orient();
       });
       for (const pose of frame.actors) {
         const center = waiting.get(pose.id)??foot(pose,true);
@@ -241,10 +261,11 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       green.visible=avenueGreen(x,y,now)!==vertical;
       red.visible=!green.visible;
     }
-    for (const {root,car,lights,beams,bulbs,cabin,spray} of cars) {
+    for (const {root,car,lights,beams,bulbs,cabin,spray,orient,yaw} of cars) {
       const center = foot(car,true);
       root.visible = town && car.state!=="depot" && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
       if (!root.visible) continue;
+      orient(yaw);
       root.position.copyFrom(center);
       root.zIndex = depthKey(car,5);
       beams.visible=bulbs.visible=!!climate?.night || showers || climate?.weather==="Snow";
@@ -288,8 +309,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     if (view) view.wavingUntil = performance.now()+2000;
   }
   function vehicle(id:string,frame:CityFrame) {
-    const index=fleet.findIndex(c=>c.id===id);
-    if (index<0) return;
+    const index=id.startsWith('owned/') ? frame.drivers?.find(d=>d.id===id.slice(6))?.index??-1 : fleet.findIndex(c=>c.id===id);
+    if (index<0 || !frame.cars[index]) return;
     const [x,y]=frame.cars[index];
     return {x,y};
   }

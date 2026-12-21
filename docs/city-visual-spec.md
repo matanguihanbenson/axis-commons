@@ -47,6 +47,13 @@ Private cars have eight body styles and forty combinations of body and paint. Ea
 
 Twelve stalls sell snacks, fruit, drinks and flowers. One item costs one of four free visit tickets. The server verifies adjacency after arrival, deduplicates retries and returns bag contents only to the purchaser. Tickets and items are local, non-tradable and reset on a fresh join. The menu displays the balance and contents. Kape remains the playable indoor venue.
 
+
+## Player vehicles and B1
+
+Each eligible hotel or apartment entrance opens its own shared six-bay deck. The scene uses a top-down pixel floor with a mint lift zone, key kiosk, numbered spaces, bay lights, service cabinets and a striped ramp. Green means available and red means occupied or held. The overhead vehicle and the street sprite use the same model and paint. Select a destination to pull out, or a bay to reverse in.
+
+The host owns keys, bay assignments, reservations, routes, driving speed and manoeuvre times. Only co-present visitors see the other parked cars. Street clients follow a driver's vehicle using the same timed positions as other traffic. The shutter is recessed behind the walkable pavement. A curved driveway pose follows the transition from the gate to the lane. Queue calculations allow for zebra stripes on the far side of a junction. Idle drivers consider existing and inbound traffic when choosing an address.
+
 ## Checks
 
 Run `npm test`, `npm run build:web`, `npm run check:decisions` and `npm run playtest:local`. Use `npm run check:browser` to launch an isolated test world and client. Override `CHROME_PATH` for a different Chromium executable. Screenshots land under `dist/checks`.

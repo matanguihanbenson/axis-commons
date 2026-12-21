@@ -2,7 +2,7 @@
 
 ## Explore together
 
-Start `npm run dev` from the project root. Open [Ana](http://127.0.0.1:5173/?member=ana) and [Ben](http://127.0.0.1:5173/?member=ben) in separate windows. Keep using port 5173. Client edits reload there. A successful server rebuild restarts the in-memory game on 8080. The local test world uses fictional profiles. **Walk to** includes all 25 districts. Pick a resident and choose **Find apartment** to walk to that person's building. Refreshing starts a new visit. A server restart resets the in-memory world.
+Start `npm run dev` from the project root. Open [Ana](http://127.0.0.1:5173/?member=ana) and [Ben](http://127.0.0.1:5173/?member=ben) in separate windows. Keep using port 5173. Client edits reload there. A successful server rebuild restarts the in-memory game on 8080. The local test world uses fictional profiles. **Walk to** includes all 25 districts. Pick a resident and choose **Find apartment** to walk to that person's building. Refreshing starts a new visit. A server restart resets the in-memory world and restores local car registrations.
 
 Click or tap the ground. Dots trace the accepted route and a ring marks the destination. Pick a new destination while walking to change course at the next tile. The server routes around buildings and sends you over marked crossings. Tapping a blocked spot looks for nearby open ground.
 
@@ -60,3 +60,14 @@ Plans: after two mutual Orbit members share a table, use Same time tomorrow? to 
 
 Reconnect: if you disconnect and return within 30 seconds, you can reclaim your seat. After that, another person can take it and you cannot displace them. Earned stamps are restored on reconnect.
 Controls on phones and full screen: the game fills the screen. Use the Menu button in the top-left corner to open the controls drawer; use Close or Escape to return to the game. Use the Full screen button in the top-right corner where the browser supports it. On touch devices, a virtual joystick appears in the bottom-left safe area; drag it to steer in any of eight directions and release to stop. Tap a walkable tile to walk there. The joystick does not block taps outside its circle. Open the drawer for social and home controls. Chat input opens the on-screen keyboard; the layout stays fixed to the viewport.
+
+## Drive and park
+
+1. In town choose **My car**, pick a hotel or apartment entrance and choose **Walk to B1**. You can also click the blue P sign or press E at the door.
+2. At the B1 lift, choose a model and paint. **Claim free car** gives the current test profile one vehicle. The only save file for this feature is `.local/cars.json` on the local game host. It holds the model and a parking address for each owner. The isolated test world uses separate in-memory records.
+3. Click your car or choose **Get in** to walk to its door. Choose a connected destination, then **Drive**. The car waits for a gap, climbs the ramp and follows the selected route. You can cancel while waiting in B1.
+4. Use **W/S** or the up and down arrows to change speed. **Space** brakes for up to 4.5 seconds. Change speed to release it early. **A/D** or left and right reroute at the next available junction toward an open garage in that direction. The destination changes on the driving panel. Touch controls do the same. Lane assist handles signals, pedestrians and traffic queues.
+5. At the next B1, pick an open number. After 45 seconds without input the host parks for you. **Get out**, walk to the lift and press **E**, or use the lift button to walk there. The lift takes you to the building entrance. **Street exit** returns to the sidewalk by the ramp. Hotel and apartment rooms are not part of this build.
+6. To return later, open **My car** in town and choose **Walk to my car**. A host restart restores the saved parking location. A drive in progress is not saved mid-road.
+
+The browser test `npm run check:browser -- --garage` exercises the full trip. Append `--phone` for a 360-pixel viewport. Run `npm run playtest:local -- --cars` to check shared parking and the moving car with two independent socket clients.

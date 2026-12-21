@@ -108,7 +108,9 @@ async function main(origin) {
       mkdirSync("dist/checks",{recursive:true});
       writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
     }
-    for (const [width,height] of [[1280,800],[360,720]]) {
+    const garageRun=process.argv.includes("--garage");
+    const layouts=[[1280,800],[360,720]];
+    for (const [width,height] of garageRun?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
       await send("Page.navigate",{url:"about:blank"});
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
@@ -128,6 +130,41 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
+      if(garageRun) {
+        const click=id=>evaluate("document.getElementById('"+id+"').click()");
+        const waitButton=id=>waitFor(()=>evaluate("!!document.getElementById('"+id+"')"),id);
+        await click("myCar");
+        await waitButton("enterParking");
+        await click("enterParking");
+        await waitButton("claimCar");
+        await screenshot("garage-kiosk");
+        await click("claimCar");
+        await waitButton("boardCar");
+        await sleep(450);
+        await screenshot("garage-owned");
+        await click("boardCar");
+        await waitButton("driveCar");
+        await click("driveCar");
+        await waitFor(()=>city?.drivers?.some(v=>v.id==="ana" && city.cars[v.index][2]!=="depot"),"player driving");
+        await sleep(1400);
+        await screenshot("garage-turn");
+        await sleep(2100);
+        await send("Input.dispatchKeyEvent",{type:"keyDown",key:"w",code:"KeyW"});
+        await send("Input.dispatchKeyEvent",{type:"keyUp",key:"w",code:"KeyW"});
+        await waitFor(()=>sent.some(m=>m.intention.command==="faster"),"driving controls");
+        await screenshot("garage-road");
+        await waitButton("park2");
+        await click("park2");
+        await waitButton("getOut");
+        await click("getOut");
+        await waitButton("useLift");
+        await sleep(500);
+        await screenshot("garage-arrival");
+        await click("useLift");
+        await waitFor(()=>received.some(m=>m.place==="town-square" && m.parking?.car?.bay===2 && m.parking.car.phase==="parked"),"walk to lift after parking");
+        console.log("Underground parking, driving, getting out and lift passed");
+        continue;
+      }
       await screenshot("park-"+width);
       if(width>500) {
         await evaluate("window.sampleWeatherAt=5100000");

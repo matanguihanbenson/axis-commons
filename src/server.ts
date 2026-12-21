@@ -1,3 +1,4 @@
+import { registrationFile } from "./registrationFile.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { createTestWorld } from "./world/factory.js";
 import type { ClientEnvelope, Intention } from "./protocol.js";
@@ -11,6 +12,7 @@ const { world } = createTestWorld(
   Number(process.env.SEAT_HOLD_MS ?? 30_000),
   Number(process.env.BUILD_STAGE_MS ?? 12 * 60 * 1000)
 );
+if(port===8080) world.cars.attach(registrationFile(".local"));
 let alarmTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface ClientState {
@@ -25,7 +27,7 @@ const clients = new Map<WebSocket, ClientState>();
 const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
 
 const ALLOWED_INTENTIONS = new Set([
-  "join",
+  "join","motor",
   "move",
   "walk",
   "setAvatar",
@@ -80,6 +82,9 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
     case "declinePlan":
     case "cancelPlan":
       return typeof intention.memberId === "string";
+    case "motor": return typeof intention.command==="string" &&
+      (intention.target===undefined || typeof intention.target==="string") &&
+      (intention.value===undefined || Number.isInteger(intention.value));
     case "enterRail": return typeof intention.station==="string";
     case "loadCard": return true;
     case "ride": return typeof intention.line==="string";

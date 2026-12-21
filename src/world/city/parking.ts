@@ -53,7 +53,7 @@ for(const b of buildings) {
 }
 export const garages=[...used,...bays];
 export const models=["Hatchback","Sedan","Estate","Crossover","Coupe","Minivan","Pickup","Compact"];
-function parked(home:Garage,away:Garage,n:number):TrafficVehicle {
+export function parked(home:Garage,away:Garage,n:number):TrafficVehicle {
   const kind=home.kind==="hospital"?"ambulance":"private";
   const {length,cruise}=profiles[kind];
   return {id:kind+"/"+home.id+"/"+n,kind,road:home.road,x:home.x,y:home.y,direction:1,
@@ -109,11 +109,14 @@ function safe(car:TrafficVehicle,all:TrafficVehicle[],at:Garage,entering=false) 
     if(v===car || v.state==="depot" || v.road!==at.road) return false;
     if(entering && (v.direction===car.direction || !crosses)) return false;
     const closing=Math.max(0,v.speed*Math.sign(at.x-v.x)*v.direction);
-    const margin=entering?.16:1.2;
+    // Once the rear axle has passed the driveway a stationary vehicle
+    // does not occupy the swept path of the car turning in behind it.
+    const beyond=(v.x-at.x)*v.direction>0;
+    const margin=entering?(beyond?-.42:.12):1.2;
     return Math.abs(v.x-at.x)<(car.length+v.length)/2+margin+closing*1.9;
   });
 }
-function leave(car:TrafficVehicle,destination:Garage,direction:Sign,all:TrafficVehicle[],label:string) {
+export function leave(car:TrafficVehicle,destination:Garage,direction:Sign,all:TrafficVehicle[],label:string) {
   const b=car.berth!;
   car.direction=direction;
   if(!safe(car,all,b.here)) return false;
@@ -157,6 +160,8 @@ export function admit(car:TrafficVehicle) {
   car.journey=undefined;
 }
 
+const rampSeconds=2.1;
+const mergeLength=.85;
 export function parkStep(fleet:TrafficVehicle[],dt:number,now:number) {
   for (const v of fleet) {
     const b=v.berth;
@@ -164,27 +169,28 @@ export function parkStep(fleet:TrafficVehicle[],dt:number,now:number) {
     if(b.motion) {
       const entering=b.motion==="in";
       const at=entering?b.destination:b.here;
-      b.depth=Math.min(1,Math.max(0,b.depth+(entering?1:-1)*dt/2.1));
+      b.depth=Math.min(1,Math.max(0,b.depth+(entering?1:-1)*dt/rampSeconds));
       const lane=laneY(v,v.x);
       v.y=lane+(at.y-lane)*b.depth*b.depth*(3-2*b.depth);
       v.clock=now;
       if(entering && b.depth===1) {
         b.here=at;
         v.state="depot";
-        b.wait=12+(v.cycle*23)%31;
+        b.wait=100+(v.cycle*23)%170;
         b.parkedFor=0;
         if(b.driver) {
           Object.assign(b.driver,at.door,{activity:at===b.home?"home":"at work"});
         }
       } else if(entering || b.depth>0) continue;
+      if(!entering) v.speed=2*mergeLength/rampSeconds;
       b.motion=undefined;
     }
-    if (!b.driver) continue;
+    if (!b.driver && !v.owner) continue;
     if(v.state==="service") {
       if(v.serviceTime>=.4 && safe(v,fleet,b.destination,true)) admit(v);
       else v.serviceTime=Math.min(.5,v.serviceTime);
     }
-    if(v.state!=="depot") continue;
+    if(v.state!=="depot" || v.owner) continue;
     v.clock=now;
     if(b.parkedFor!==undefined) b.parkedFor+=dt;
     b.wait=Math.max(0,b.wait-dt);
@@ -218,7 +224,7 @@ export function driverPose(v:TrafficVehicle):ActorPose[] {
   const returning=elapsed<b.wait;
   const seconds=returning?elapsed:b.wait;
   const distance=seconds*Math.max(1.28,count/5);
-  if(distance>count) return [];
+  if(distance>count || !returning && seconds===0) return [];
   const step=Math.min(count,Math.floor(distance));
   const from=path[count-step],to=path[Math.max(0,count-step-1)];
   const t=distance-step,sign=returning?1:-1;
@@ -228,4 +234,18 @@ export function driverPose(v:TrafficVehicle):ActorPose[] {
     phase:returning?seconds:Math.max(0,6-seconds),action:seconds?"walk":"wait",
     home:[home.x,home.y,b.home.kind==="house"?0:unit],
     label:returning?undefined:"To my "+models[v.model!%models.length].toLowerCase()}];
+}
+
+// Follow a quarter bend between the recessed door and the traffic lane.
+// The vehicle retains its lane reservation until the tail is inside.
+export function rampPose(v:TrafficVehicle) {
+  const b=v.berth;
+  if(!b?.motion) return;
+  const toRoad=b.motion==="out",gate=toRoad?b.here:b.destination;
+  const t=b.depth;
+  const y=laneY(v,v.x);
+  const offset=gate.y+Math.sign(gate.y-gate.road.centerY)*.95-y;
+  const dx=(toRoad?-1:1)*v.direction*mergeLength;
+  return {x:gate.x+dx*(2*t-t*t),y:y+offset*t*t,
+    heading:Math.atan2((toRoad?-1:1)*offset*t,v.direction*mergeLength*(1-t))};
 }

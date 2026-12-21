@@ -1,10 +1,19 @@
 import { models } from "../../../src/world/city/parking.js";
 
+export function paintFor(model:number) {
+  const style=model%models.length;
+  return ["#e65044","#288ace","#d6d7ca","#68b083","#c37ecb","#e98638","#58708e","#37c1b9","#a53547","#507752"][(style*3+Math.floor(model/8))%10];
+}
+
+export function axes(yaw:number) {
+  return {along:Math.cos(yaw)-Math.sin(yaw),across:Math.cos(yaw)+Math.sin(yaw)};
+}
+
 // Build a little orthographic model in longitudinal, lateral and vertical
 // coordinates. Both views have the same wheelbase and cabin position.
-export function motorArt(model:number,back:boolean) {
+export function motorArt(model:number,back:boolean,yaw=0) {
   const canvas=document.createElement("canvas");
-  canvas.width=72; canvas.height=56;
+  canvas.width=80; canvas.height=64;
   const ctx=canvas.getContext("2d")!;
   const ink="#221f39",sign=back?-1:1;
   const style=model%models.length;
@@ -12,8 +21,13 @@ export function motorArt(model:number,back:boolean) {
     [-19,9,22,22],[-14,10,21,24],[-21,11,23,25],[-20,10,26,24],
     [-12,10,19,23],[-22,14,27,25],[-4,10,24,25],[-15,9,22,19]
   ][style];
-  const paint=["#e65044","#288ace","#d6d7ca","#68b083","#c37ecb","#e98638","#58708e","#37c1b9","#a53547","#507752"][(style*3+Math.floor(model/8))%10];
-  const point=(x:number,y:number,z:number):[number,number]=>[Math.round(36+sign*x-y),Math.round(39+(sign*x+y)*.5-z)];
+  const paint=paintFor(model);
+  // Rotate about the axles before projecting. A wheel follows a circle in
+  // the street plane while all vertical edges stay vertical on screen.
+  const {along,across}=axes(yaw);
+  const point=(x:number,y:number,z:number):[number,number]=>[
+    Math.round(40+sign*x*along-y*across),Math.round(45+(sign*x*across+y*along)*.5-z)
+  ];
   const face=(fill:string,...corners:number[][])=>{
     ctx.beginPath();
     for(const [x,y,z] of corners) ctx.lineTo(...point(x,y,z));
@@ -47,7 +61,7 @@ export function motorArt(model:number,back:boolean) {
   for(const x of [5-length,length-6]) {
     const [u,v]=point(x,10,5);
     for(const [radius,color] of [[4.6,ink],[2.8,"#aab6bf"],[1.3,"#535572"]] as const) {
-      ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(u,v,radius*.82,radius,.3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(u,v,radius*Math.max(.25,.82*along),radius,.3*across,0,Math.PI*2);ctx.fill();
     }
   }
   return canvas;

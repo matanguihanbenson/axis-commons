@@ -1248,3 +1248,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/parking.ts, dispatch.ts, navigation.ts, traffic.ts, web/src/isometric/garages.ts and lots.ts
+
+### D-105
+- Date: 21 December 2026
+- Area: Vehicle ownership and driving
+- Context: The owner asked for player-owned cars that can join the city traffic.
+- Decision: Extend D-104 with one free registration per local player, eight body styles and five paint choices per style. Store the model and parking location in the ignored local data folder. Use lane assistance with route selection, speed, temporary braking and legal turn requests. Keep all movement and ownership checks on the host.
+- Alternatives considered: Free steering across the grid or a passenger-only trip.
+- Why: A driver can change direction and pace while both clients see the same lane, queue and signal behavior.
+- Evidence: The garage browser test and two-socket drive exercise registration, steering controls, shared vehicles and leaving the car parked.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/playerCars.ts, src/registrationFile.ts, web/src/isometric/motoring.ts and tests/playerCars.test.ts
+
+### D-106
+- Date: 21 December 2026
+- Area: Walkable underground parking
+- Context: The owner asked to park and continue on foot to an apartment or hotel.
+- Decision: Extend D-104 with a shared B1 at each eligible entrance. Create the six-space walking map on first use. Reserve a destination bay, allow another free space on arrival, and auto-park after 45 seconds or a disconnect. Link the lift to the building door and the other exit to the pavement.
+- Alternatives considered: A single car park for all buildings or an instant transfer from the road.
+- Why: Players can meet on the same deck, use different bays and leave a vehicle at a known address.
+- Evidence: Walkability checks for every public garage, a two-owner occupancy test and the browser parking trip.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/decks.ts, src/world/world.ts and web/src/isometric/deckArt.ts
+
+### D-107
+- Date: 21 December 2026
+- Area: Garage ramps and queue clearance
+- Context: The owner saw abrupt parking departures and stationary vehicles and pedestrians.
+- Decision: Refine D-104 with recessed shutters, curved ramp movement, longer parking stays, and a check for a clear approach before reserving opposing traffic. Account for zebra stripes when checking the exit from a junction. Spread idle drivers across suitable addresses using current and incoming traffic.
+- Alternatives considered: Resetting stopped vehicles or removing commuters.
+- Why: The driver behind a queue could block the very lane that needed to empty. A waiting driver also stayed visible indefinitely after walking to a garage.
+- Evidence: The blocked hotel approach regression in tests/playerCars.test.ts and a timed city simulation using seed 2026.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/traffic.ts, navigation.ts, parking.ts and web/src/isometric/garages.ts

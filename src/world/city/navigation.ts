@@ -64,20 +64,31 @@ const addresses=new Map([...TRAFFIC_ROADS,...CROSS_TRAFFIC].map(road=>{
 // Keep a pool on local streets between calls. Other drivers have a destination
 // and may be diverted to collect a rider or respond to an incident.
 export function sendIdle(fleet:TrafficVehicle[],period:number) {
+  // Include inbound vehicles when assigning an idle driver. Always picking
+  // the first suitable address sends whole fleets to the same few blocks.
+  const loads=new Map<RoadBand,number>();
+  const add=(road:RoadBand)=>loads.set(road,(loads.get(road)??0)+1);
+  for(const v of fleet) if(v.state!=="depot") {
+    add(v.road);
+    for(const t of v.journey?.turns??[]) add(t.road);
+  }
   for(const [i,v] of fleet.entries()) {
     if(!v.roaming || v.journey || v.request || !v.served || v.state!=="cruise" ||
         Math.abs(v.x-v.stop)<8) continue;
     const seed=i*7+v.cycle+period;
     const cross=v.road.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
-    const ahead=cross.filter(r=>(r.centerY-v.x)*v.direction>=11).sort((a,b)=>(a.centerY-b.centerY)*v.direction);
+    const ahead=cross.filter(r=>(r.centerY-v.x)*v.direction>=11 && !(v.kind==="bus" && v.road.vertical && r.centerY<72)).sort((a,b)=>(a.centerY-b.centerY)*v.direction);
     for(let i=0;i<ahead.length;i++) {
       const road=ahead[(i+seed%Math.min(3,ahead.length))%ahead.length];
+      if((loads.get(road)??0)>=14) continue;
       const stops=addresses.get(road)!.filter(s=>(s.at-v.road.centerY)*s.side>=9 &&
           Math.abs(s.at-v.road.centerY)<78 && clearCrossing(road,s.at,v.kind));
       if(!stops.length) continue;
       const preferred=v.kind==="ambulance"?"clinic":v.kind==="bus"?"apartment":v.kind==="taxi"?"hotel":"office";
-      const stop=stops.find(s=>s.service===preferred)??stops[seed%stops.length];
-      if(navigate(v,road,stop.at,stop.side,stop.label)) break;
+      const matches=stops.filter(s=>s.service===preferred);
+      const pool=matches.length?matches:stops;
+      const stop=pool[seed%pool.length];
+      if(navigate(v,road,stop.at,stop.side,stop.label)) {add(road);break;}
     }
   }
 }

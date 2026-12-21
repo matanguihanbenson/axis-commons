@@ -11,6 +11,8 @@ export interface TrafficVehicle extends Route, Point {
   journey?:Journey;
   roaming?:boolean;
   berth?:Berth;
+  owner?:string;
+  brakeUntil?:number;
   model?:number;
   speed: number;
   cruise: number;
@@ -104,6 +106,7 @@ export function avenueGreen(x:number,y:number,now:number) {
 // A change of phase never withdraws a vehicle's right to clear the junction.
 // Both opposing lanes share a phase. The other street waits for the last tail.
 function committed(v:TrafficVehicle,center:number) {
+  if(v.state==="depot") return false;
   const d=(center-v.x)*v.direction;
   return d>-junctionEdge-v.length/2 && d-v.length/2<approach(v.road,center,v.direction)-.0001;
 }
@@ -137,7 +140,7 @@ function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<number,T
     const center=v.road===turn.road?car.road.centerY:intersect;
     const d=(center-v.x)*v.direction;
     if(committed(v,center)) return stop;
-    if(v.road===turn.road && v.direction===turn.direction && d<=0 && -d<car.length+v.length/2+4) return stop;
+    if(v.road===turn.road && v.direction===turn.direction && d<=0 && -d<junctionEdge+(car.length+v.length)/2+1.4) return stop;
   }
   route.reserved=true;
   locks.set(key,car);
@@ -152,6 +155,19 @@ function lockLimit(car:TrafficVehicle,locks:Map<number,TrafficVehicle>) {
     const center=car.road===owner.road?turning.road.centerY:owner.road.centerY;
     const d=(center-car.x)*car.direction-car.length/2;
     if(d>0 && d<19) limit=Math.min(limit,Math.max(0,d-approach(car.road,center,car.direction)));
+  }
+  return limit;
+}
+
+// A legal queue position must fit the whole vehicle between stripes.
+// Apply this before entering a junction too, or a driver can stop with
+// its rear still in the box and hold both traffic phases indefinitely.
+function beforeStripes(road:RoadBand,sign:number,front:number,length:number,limit:number) {
+  if(limit-front>18) return limit;
+  for(let i=0;i<road.crossings.length;i++) {
+    const at=road.crossings[sign>0?road.crossings.length-1-i:i]*sign;
+    if(at<front-.0001 || at-crossingMargin>limit) continue;
+    if(at+length+crossingMargin>limit+.0001) limit=Math.max(front,at-crossingMargin);
   }
   return limit;
 }
@@ -180,6 +196,8 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   const toDepot=(end-car.x)*sign;
   let clearance = Math.min(signal,toDepot);
   for (const other of lane) {
+    // A turnaround occupies its terminal until it rejoins the return lane.
+    // Vehicles inside off-street garages were already removed from fleet.
     const ahead = (other.x - car.x) * sign;
     if (ahead <= 0) continue;
     clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58 - (1-grip)*.72);
@@ -195,18 +213,12 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   // Reserve the whole box for a crossing. A queue on the far side must
   // have space for the tail before a vehicle can cross the stop line.
   if (clearance<12 && clearance<toDepot && clearance<distance) {
-    for(const x of car.road.crossings) {
-      const front=(x-car.x)*sign-car.length/2;
-      // A bumper can finish the previous integration step a fraction
-      // inside the margin. Keep holding it until the entire exit clears.
-      if (front>=0 && front+car.length+crossingMargin>clearance+.0001) {
-        clearance=Math.min(clearance,Math.max(0,front-crossingMargin));
-      }
-    }
+    const front=car.x*sign+car.length/2;
+    clearance=beforeStripes(car.road,sign,front,car.length,front+clearance)-front;
   }
   const available = Math.max(0, Math.min(distance, clearance));
   const slope = (laneY(car, car.x + 0.05) - laneY(car, car.x - 0.05)) / 0.1;
-  const cruise = car.cruise * Math.sqrt(grip) * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
+  const cruise = (car.brakeUntil && car.clock<car.brakeUntil?0:car.cruise) * Math.sqrt(grip) * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
   const braking = profile.acceleration * 1.65 * grip;
   const turn=car.journey?.turns[0];
   const untilTurn=turn?(turn.road.centerY-car.x)*sign-junctionEdge:Infinity;
@@ -286,8 +298,16 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   // its wheels are clear. Approaching drivers stop behind the driveway.
   const driveway=fleet.filter(v=>{
     const b=v.berth;
-    if(!b?.motion) return false;
-    const at=b.motion==="in"?b.destination:b.here;
+    if(!b || !b.motion && !(v.kind==="private" && v.road===b.destination.road && Math.abs(b.destination.x-v.x)<2.5)) return false;
+    const at=b.motion==="out"?b.here:b.destination;
+    // Never claim the opposing lane from behind a queue. A car stopped
+    // before the turn can otherwise trap the vehicle clearing the junction
+    // and prevent its own leader from ever getting a green light.
+    if(!b.motion && fleet.some(w=>w!==v && w.road===v.road && w.direction===v.direction &&
+      w.state!=="depot" && (w.x-v.x)*v.direction>0 &&
+      (w.x-at.x)*v.direction<(w.length+v.length)/2+.58+(1-grip)*.72)) return false;
+    if(!b.motion && fleet.some(w=>w!==v && w.road===v.road && w.state!=="depot" &&
+      w.direction===-v.direction && (at.x-w.x)*w.direction>=0 && Math.abs(at.x-w.x)<v.length/2+w.length/2+.55)) return false;
     return (at.y-at.road.centerY)*v.direction<0;
   });
   const byRoad=new Map<RoadBand,TrafficVehicle[]>();
@@ -320,12 +340,25 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     const sign=lane[0].direction;
     const stops=signals.get(road)!.map(center=>center*sign-approach(road,center,sign));
     for(const car of driveway) if(car.road===road && car.direction!==sign)
-      stops.push(car.x*sign-car.length/2-.18);
+      stops.push((car.berth!.motion==="out"?car.berth!.here.x:car.berth!.destination.x)*sign-car.length/2-.55);
     const limits=lane.map(v=>{
       if(v.journey?.reserved) return Infinity;
       const front=v.x*sign+v.length/2;
       let stop=front+Math.min(turns.get(v)??Infinity,lockLimit(v,locks));
       for(const line of stops) if(line>=front-.0001 && line<stop) stop=line;
+      // Keep a full vehicle length downstream before entering a junction.
+      // Otherwise a queue at the next driveway can block both phases.
+      for(const cross of byRoad.keys()) {
+        if(!!cross.vertical===!!road.vertical) continue;
+        const center=cross.centerY;
+        const line=center*sign-approach(road,center,sign);
+        if(line<front-.0001 || line>front+9 || v.journey?.turns[0]?.road===cross) continue;
+        let downstream=stop;
+        for(const lead of lane) if(lead!==v && (lead.x-v.x)*sign>0)
+          downstream=Math.min(downstream,lead.x*sign-lead.length/2-.59-(1-grip)*.72);
+        downstream=beforeStripes(road,sign,front,v.length,downstream);
+        if(downstream<center*sign+junctionEdge+v.length) stop=Math.min(stop,line);
+      }
       return stop-v.length/2;
     });
     const last = Math.min(...lane.map(c=>c.clock));

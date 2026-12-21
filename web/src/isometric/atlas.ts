@@ -116,12 +116,7 @@ export async function loadCity() {
       frames.set(name,texture);
     })
   ]);
-  function add(key:string,board:HTMLCanvasElement) {
-    const texture=Texture.from(board);
-    texture.source.scaleMode="nearest";
-    silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
-    frames.set(key,texture);
-  }
+  const add=addTo.bind(null,frames);
   parkFrames(add);
   for(let i=0;i<40;i++) for(const suffix of ["","Back"]) add("auto"+i+suffix,motorArt(i,!!suffix));
   // Adapt the tall office facade as a hospital ward with a roof cross.
@@ -151,4 +146,23 @@ export async function loadCity() {
     if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor));
   }
   return frames;
+}
+
+function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
+  const texture=Texture.from(board);
+  texture.source.scaleMode="nearest";
+  silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
+  frames.set(key,texture);
+}
+
+// Generate intermediate views only for a visible turning car. Straight
+// driving reuses the standard street atlas.
+export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,yaw:number) {
+  const key="auto"+model+(back?"Back":"")+(yaw?"/"+yaw:"");
+  if(!frames.has(key)) {
+    const body=motorArt(model,back,yaw);
+    addTo(frames,key,body);
+    addTo(frames,key+"Lit",exposure(silhouettes.get(frames.get(key)!)!,false,true));
+  }
+  return key;
 }

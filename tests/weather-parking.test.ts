@@ -64,7 +64,7 @@ test("cars have individual drivers and return to their garage after reaching wor
   assert.equal(driverPose(v)[0].id,b.driver!.id);
   const activity=new Set<string>();
   let worked=false;
-  for(let t=0;t<190000;t+=100) {
+  for(let t=0;t<350000;t+=100) {
     parkStep([v],.1,t);
     stepTraffic([v],[],t);
     for(const p of driverPose(v)) {

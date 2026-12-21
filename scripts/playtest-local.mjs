@@ -124,8 +124,61 @@ function moveClient(client, path) {
   }, Promise.resolve());
 }
 
-let exitCode = 0;
-try {
+async function parkingDrive() {
+  const {publicGarages,beside,connections,deckId,lift}=await import("../dist/src/world/city/decks.js");
+  const hotel=publicGarages.find(g=>g.id==="hotel-44-49");
+  const destination=connections(hotel)[0];
+  const ana=new Client("ana"),ben=new Client("ben");
+  await Promise.all([ana.open(),ben.open()]);
+  const motor=async(client,command,target,value)=>{
+    const res=await client.request({kind:"motor",command,target,value});
+    if(!res.ok) throw new Error(command+" failed. "+res.message);
+  };
+  async function waitFor(check,what,timeout=10000) {
+    const deadline=Date.now()+timeout;
+    do {
+      if(check()) return;
+      await sleep(80);
+    } while(Date.now()<deadline);
+    throw new Error("Timed out waiting for "+what);
+  }
+  try {
+    await ana.join();await ben.join();
+    await Promise.all([moveTo(ana,{x:hotel.x,y:hotel.y}),moveTo(ben,hotel.door)]);
+    for(const [client,model] of [[ana,9],[ben,16]]) {
+      await motor(client,"enter",hotel.id);
+      await motor(client,"register",undefined,model);
+    }
+    await waitFor(()=>[ana,ben].every(c=>c.presence?.place===deckId(hotel.id) &&
+      c.presence.parking.vehicles.length===2),"two cars on one deck");
+    const shared=ana.presence.parking.vehicles;
+    record("Both players use the same garage",
+      shared[0].bay!==shared[1].bay && JSON.stringify(shared)===JSON.stringify(ben.presence.parking.vehicles),
+      "Two keys and distinct bays.");
+    await motor(ben,"street");
+    await moveTo(ana,beside(0));
+    await motor(ana,"board");
+    await motor(ana,"drive",destination.id);
+    await waitFor(()=>[...ana.frames].some(([clock,f])=>{
+      const other=ben.frames.get(clock);
+      const driver=f.drivers?.find(d=>d.id==="ana");
+      return driver && other && f.cars[driver.index][2]!=="depot" &&
+        JSON.stringify(f.cars[driver.index])===JSON.stringify(other.cars[driver.index]);
+    }),"synchronized player vehicle",45000);
+    record("Player car on shared street",true,"Both clients saw the same vehicle on the same tick.");
+    await waitFor(()=>ana.presence?.parking?.car?.phase==="arrived","arrival",120000);
+    await motor(ana,"park",undefined,4);
+    await waitFor(()=>ana.presence.parking.car.phase==="seated","parking");
+    await motor(ana,"out");
+    await moveTo(ana,lift);
+    await motor(ana,"street");
+    await waitFor(()=>ana.presence?.place==="town-square","lift");
+    record("Driver returned on foot",ana.presence.parking.car.bay===4 &&
+      ana.presence.parking.car.garage===destination.id,"Car stayed in bay 05.");
+  } finally {ana.close();ben.close();}
+}
+
+async function standardChecks() {
   const ana = new Client("ana");
   const ben = new Client("ben");
   const observer = new Client("observer");
@@ -356,6 +409,12 @@ try {
   ana4.close();
   ben.close();
   observer.close();
+}
+
+let exitCode = 0;
+try {
+  if(process.argv.includes("--cars")) await parkingDrive();
+  else await standardChecks();
 } catch (error) {
   console.error(error);
   exitCode = 1;

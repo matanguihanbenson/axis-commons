@@ -1,4 +1,4 @@
-import { cityFleet, driverPose, owners, parkStep } from "./parking.js";
+import { rampPose, cityFleet, driverPose, owners, parkStep } from "./parking.js";
 import { climateAt } from "./climate.js";
 import { sendIdle } from "./navigation.js";
 import { HallVisits } from "./station.js";
@@ -183,9 +183,10 @@ export class City {
     }
     const seconds=this.clock/1000;
     return {type:"city",clock:this.clock,serverNow,
+      drivers:this.fleet.flatMap((v,index)=>v.owner?[{index,id:v.state!=="depot" && visible(v.owner)?v.owner:"",model:v.model!}]:[]),
       cars:this.fleet.map(v=>{
-        const p=worldPosition(v);
-        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),v.journey?.heading,v.journey?.label,v.berth?.motion?v.berth.depth:undefined,Math.round(v.speed*10)/10];
+        const pose=rampPose(v),p=v.owner && v.state==="depot"?{x:0,y:0}:pose??worldPosition(v);
+        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),pose?.heading??v.journey?.heading,v.journey?.label,v.berth?.motion?v.berth.depth:undefined,Math.round(v.speed*10)/10];
       }),
       actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
       riders:[...this.bookings.values()].filter(b=>!this.halls.inside(b.id) && (b.npc || visible(b.id))).map(b=>({

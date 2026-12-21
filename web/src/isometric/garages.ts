@@ -37,17 +37,20 @@ export function shutter(root:Container,kind:string) {
   };
 }
 
+export function garagePoint(at:Garage) {
+  return projectWorldPoint({x:at.x,y:at.y+Math.sign(at.y-at.road.centerY)*.95},TOWN_SQUARE_HEIGHT);
+}
+
 export function garageViews(depth:Container) {
   const active=new Map<Container,{at:Garage;move:ReturnType<typeof shutter>}>();
   let last=0;
   return {
     load(key:string,objects:Container[]) {
       for (const at of garages) {
-        const p={x:at.x,y:at.y+Math.sign(at.y-at.road.centerY)*.55};
-        if(blockKey(p)!==key) continue;
+        if(blockKey(at)!==key) continue;
         const root=depth.addChild(new Container());
-        root.position.copyFrom(projectWorldPoint(p,TOWN_SQUARE_HEIGHT));
-        root.zIndex=depthKey(p,15);
+        root.position.copyFrom(garagePoint(at));
+        root.zIndex=depthKey(at,-100);
         active.set(root,{at,move:shutter(root,at.kind)});
         objects.push(root);
       }
@@ -58,7 +61,7 @@ export function garageViews(depth:Container) {
       const near:Point[]=[];
       for (const [x,y,,,,,,,ramp] of frame.cars) if(ramp!=null) near.push({x,y});
       for (const {at,move} of active.values()) {
-        const open=near.some(p=>Math.abs(p.x-at.x)<.2 && Math.abs(p.y-at.road.centerY)<=2.1);
+        const open=near.some(p=>Math.abs(p.x-at.x)<1.4 && Math.abs(p.y-at.road.centerY)<=3.1);
         move(open,Math.max(0,frame.clock-last));
       }
       last=frame.clock;
