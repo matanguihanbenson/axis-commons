@@ -190,3 +190,26 @@ Road vehicles use the same profile-derived pixel width on the city, outer island
 The live world uses the same street simulation for city drivers, island traffic and booked road journeys. A vehicle waiting inside a portal takes its turn when the receiving lane has space. The passenger camera follows that vehicle. The client draws one road sprite per driver and uses its own travel overlay during the underwater leg. Road arrival times change with the queue.
 
 A delivery truck turns into a bay beside the shop. Drivers behind it wait during the maneuver. The opposite lane must clear for a far-side turn. Both lanes reopen while the handler unloads. The truck checks the sidewalk and waits for room to reverse before it rejoins traffic. A second supplier for the same bay waits off the street until the first truck has cleared it.
+
+### D-136 · Glass passage and street visibility
+
+A road crossing follows the same isometric camera from the transit canopy, down to the submerged road and back through the far portal. The host sends distance along the crossing. The client keeps that distance through the map handoff. The road reaches full depth after 26 tiles and has a matching climb at the other shore. The crossing takes 36 seconds before any wait for a gap in the destination lane.
+
+The water surface is translucent over the passage. The tunnel lighting, glass ribs and seabed stay anchored to the road. Schools, rays and turtles move independently. Reduced motion holds the ambient swimmers still.
+
+Street props, pedestrians, buildings, vehicles and their lighting use ground contact for draw order. Portals have a raised canopy and separate posts. Bridge pedestrians cross above traffic. Stores have marked receiving bays and a gap through the median where their service street crosses the avenue.
+
+Run `npm run build` then `node scripts/two-player-fps.mjs --islands --bundle --rain --sampled` for the local Liwasan to Westhaven round trip. The fixture starts in rain and lets the forecast advance normally. Two 1280 by 800 game windows run uncapped during measurement intervals. Between intervals the test caps rendering at five frames per second. The host still advances the full city. Frame samples, screenshots and traffic observations are written under `dist/checks`. The traffic observer checks estimated oriented vehicle bodies on active streets, including turns. It excludes parking maneuvers, ramps and vehicles inside a portal. Long waits are reported separately from contacts.
+
+The 22 December 2026 Chromium run used Intel UHD Graphics. Both players rode the bus to Westhaven and took separate taxis back to Liwasan. The destination scene is prepared in small batches during the approach. The 9-second crossing sample included the chart change.
+
+| Rainy night | Ana FPS | Ben FPS | Longest frame across both |
+| --- | ---: | ---: | ---: |
+| Liwasan plaza | 51.3 | 51.5 | 501.7 ms |
+| Bus to the portal | 58.0 | 57.3 | 77.0 ms |
+| Submerged crossing | 59.6 | 59.6 | 64.6 ms |
+| Westhaven arrival | 59.3 | 59.2 | 77.6 ms |
+
+The forecast changed to cloudy before the taxi requests. A return frame took 569 ms. Stable 60 FPS remains open. The monitor recorded ten unloading events and no estimated body intersections in 1,344 observations. Of 50 waits exceeding 90 simulation seconds, 46 ended before the last observation. The two remaining trucks and two cycles require a longer observation than the passenger trip.
+
+After that browser run, the host was changed to leave room for suppliers to merge and to account for queued vehicles and planned turns when selecting routes for idle drivers. In a 930-second host replay with the Westhaven fleet and regional freight, 157 long waits were still open before the routing change and nine after it. The last run recorded 29 unload events and no estimated contacts across 4,646 samples. All 16 inter-island suppliers delivered. One was waiting again at the end. This replay does not measure browser FPS.

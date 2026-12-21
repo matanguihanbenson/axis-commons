@@ -2,7 +2,8 @@ import {avenues,metroStops} from "./archipelago.js";
 import {bend,follow,makePoint,length} from "./voyage.js";
 
 export const perimeter=10;
-export const offsets=[2.56,4.08,1.12,5.31];
+// Leave room for the front corner of a turning lorry beside a bus.
+export const offsets=[2.68,4.08,1.12,5.31];
 const pairs=new Map<string,ReturnType<typeof bend>>();
 const smooth=(u:number)=>u*u*(3-2*u);
 const mod=(x:number,n:number)=>((x%n)+n)%n;

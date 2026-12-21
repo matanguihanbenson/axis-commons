@@ -32,16 +32,19 @@ export const landmarks:Landmark[]=[];
 function site(x:number,y:number,name:string,sprite:string,accent=0x22506a) {
   landmarks.push({x,y,name,sprite,accent});
 }
+// Keep an entire articulated turn and stop line between a receiving
+// street and the next arterial. Shop fronts and service roads share it.
+export const supplyY=(i:number)=>[94,175,56,133][i];
 for(const [i,c] of companies.entries()) {
-  const y=90+10*i+(i===3?10:0);
+  const y=supplyY(i);
   site(88,y,c.supplier,"office",c.brand);
   site(108,y,c.name,["mart","dessert","kape","bakery"][i],c.color);
   site(147,y,c.name+" East",["mart","dessert","kape","bakery"][i],c.color);
 }
 site(131,90,"Commerce Center","tower");
 site(140,90,"City Exchange","office");
-site(131,99,"Pacific Bank","office");
-site(139,98,"Tidal Grand","hotel");
+site(131,101,"Pacific Bank","office");
+site(139,101,"Tidal Grand","hotel");
 site(133,108,"Beacon Medical","hospital",0x1a817e);
 site(142,108,"Police HQ","policeHQ",0x264785);
 site(99,91,"West Precinct","precinct");

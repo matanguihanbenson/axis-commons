@@ -1,6 +1,7 @@
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import type {Point} from "../../../src/protocol.js";
 import type { CityFrame,MotorPose } from "../../../src/world/city/frame.js";
+import {blendPassage} from "../../../src/world/city/tunnel.js";
 
 // Both clients display the same short interval behind the host. A late frame
 // can hold a pose but never invent a new call or move through a red signal.
@@ -44,8 +45,10 @@ export class CityStream {
     let motors=this.motorIndex.get(b);
     if(!motors && b.motors) this.motorIndex.set(b,motors=new Map(b.motors.map(p=>[p[0],p])));
     const v=a.journey,w=b.journey;
-    const journey=v && w && v.place===w.place && v.stage===w.stage && Math.hypot(w.x-v.x,w.y-v.y)<3 ?
-      {...v,x:mix(v.x,w.x),y:mix(v.y,w.y),z:mix(v.z,w.z),heading:rotate(v.heading,w.heading),u:mix(v.u,w.u)}:v;
+    const underwater=v && w && !v.onRoad && !w.onRoad?blendPassage(v,w,t):undefined;
+    const journey=underwater??(v && w && v.place===w.place && v.stage===w.stage && Math.hypot(w.x-v.x,w.y-v.y)<3 ?
+      {...v,x:mix(v.x,w.x),y:mix(v.y,w.y),z:mix(v.z,w.z),heading:rotate(v.heading,w.heading),u:mix(v.u,w.u),
+        distance:v.distance!=null && w.distance!=null?mix(v.distance,w.distance):v.distance}:v);
     return {...a,clock:mix(a.clock,b.clock),serverNow:target,journey,
       motors:a.motors?.map((p):MotorPose=>{
         if(!near(p[1],p[2])) return p;

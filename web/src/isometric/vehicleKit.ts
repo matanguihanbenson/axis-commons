@@ -10,7 +10,7 @@ export function motorPose(textures:Map<string,Texture>,heading:number,model:numb
   const dir=(vertical?y:x)<0?-1:1;
   const step=Math.PI/48;
   const angle=Math.round(Math.atan2(dir*(vertical?x:y),dir*(vertical?y:x))/step)*step;
-  const key=turnFrame(textures,model,dir<0,angle,kind,door);
+  const key=turnFrame(textures,model,dir<0,angle,kind,Math.round(door*6)/6);
   return {vertical,texture:textures.get(key)!,lit:textures.get(key+"Lit")};
 }
 

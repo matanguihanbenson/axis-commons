@@ -1,9 +1,10 @@
 import type {Point} from "../../protocol.js";
+import {channelLength,tunnelDistance,travelPose} from "./tunnel.js";
 import type {TileMap} from "../map.js";
 import type {Trip} from "./archipelago.js";
 import {avenues} from "./archipelago.js";
 import {channel,main,shore,follow,length,makePoint,type View} from "./voyage.js";
-import {heading,routeDriver,reverse,curb,type Curb} from "./islandRoads.js";
+import {heading,routeDriver,reverse,curb,islandRoad,type Curb} from "./islandRoads.js";
 import {worldPosition,type TrafficVehicle} from "./traffic.js";
 import {profiles} from "./trafficRoutes.js";
 import {driverFor,followRoute} from "./ridePlanner.js";
@@ -49,7 +50,9 @@ export class RoadNetwork extends RoadFleet {
 
   private *track(view:View,v:TrafficVehicle,stage:string):Task {
     while(v.state!=="depot" && v.state!=="service") {
-      Object.assign(view,worldPosition(v),{heading:heading(v),stage,z:0,walk:false,onRoad:true,moving:v.speed>.01,u:0});
+      const distance=stage==="To the transit"?(v.x-edge(view.place,v.direction))*v.direction:
+        stage==="To destination"?channelLength+(v.x-edge(view.place,reverse(v.direction)))*v.direction:undefined;
+      Object.assign(view,worldPosition(v),{heading:heading(v),stage,z:0,walk:false,onRoad:true,moving:v.speed>.01,u:0,distance});
       yield;
     }
   }
@@ -69,13 +72,12 @@ export class RoadNetwork extends RoadFleet {
     const gate={...b,at:edge(t.to,reverse(d))};
     const join=this.join(m,t.to,gate);
     while(true) {
-      const distance=Math.min(98,98*(this.clock-start)/travelTime);
-      const out=distance<49,entering=distance<9,leaving=distance>=89;
-      const u=entering?distance/9:leaving?(distance-89)/9:(distance-(out?9:49))/40;
-      Object.assign(view,at(out,out?distance:distance-98),{onRoad:false,place:out?t.from:t.to,outbound:out,
-        stage:entering?"Entering passage":leaving?"Leaving passage":"Glass passage",u,
-        z:-74*(entering?u:leaving?1-u:1),moving:distance<98,walk:false});
-      if(distance===98 && join.next().done) break;
+      const distance=tunnelDistance(this.clock-start,travelTime);
+      const pose=travelPose(distance);
+      const out=pose.outbound;
+      Object.assign(view,at(out,out?distance:distance-channelLength),pose,{onRoad:false,place:out?t.from:t.to,
+        heading:vertical?d*Math.PI/2:d>0?0:Math.PI,moving:distance<channelLength,walk:false});
+      if(distance>=channelLength && join.next().done) break;
       yield;
     }
   }
@@ -83,20 +85,21 @@ export class RoadNetwork extends RoadFleet {
   private *ride(t:Trip,a:Curb,b:Curb,key:string):Task {
     const {mode,live:view,from,to}=t as Trip & {mode:RoadMode;live:View};
     const kind=kindFor(mode),id="regional/"+ ++this.serial;
-    const nearby=from!==main && mode!=="car"?[...this.motors].filter(({car:v,available,place})=>
-      available && place===from && v.kind===kind && v.road===a.road && v.direction===a.direction &&
-      !v.journey?.reserved && (a.at-v.x)*v.direction>Math.max(3,v.speed*v.speed/2+1))
-      .sort((u,v)=>a.direction*(v.car.x-u.car.x))[0]:undefined;
-    const m=nearby??this.spawn(id,from,kind,a,t.model);
-    // Use Liwasan's own dispatch search, including upstream turns. An
-    // unavailable driver leaves the request waiting for a free approach.
+    // A nearby cab one turn away can reach the curb much sooner than
+    // a driver coming from the far end of the same avenue.
     const pickup={...a,point:a.walk.at(-1)!};
-    const assigned=from===main && mode!=="car"?driverFor(this.locals,mode,pickup):undefined;
-    const local=assigned?.car;
+    const fleet=from===main || mode==="car"?[]:[...this.motors].filter(m=>
+      m.available && m.place===from && m.car.kind===kind);
+    const lane=kind==="bus"?2:1;
+    const assigned=mode==="car"?undefined:from===main?driverFor(this.locals,mode,pickup):
+      driverFor(fleet.map(m=>m.car),mode,pickup,road=>avenues.map(c=>islandRoad(!road.vertical,c,lane)));
+    const nearby=fleet.find(m=>m.car===assigned?.car);
+    const local=from===main?assigned?.car:undefined;
+    const m=nearby??this.spawn(id,from,kind,a,t.model);
     const dispatch=function*(net:RoadNetwork):Task {
-      if(nearby) {
+      if(nearby && assigned) {
         nearby.available=false;
-        routeDriver(m.car,[],a.at);
+        followRoute(m.car,assigned.route);
       } else if(local && assigned) {
         m.car=local;local.request=id;local.managed=true;
         followRoute(local,assigned.route);
@@ -153,6 +156,7 @@ export class RoadNetwork extends RoadFleet {
       routeDriver(m.car);
       this.run(this.afterDrop(m,local,nearby?{place:from,curb:a}:undefined));
     }
+    view.distance=undefined;
     yield* this.walk(view,[...b.walk].reverse(),"Walk to destination");
     view.stage="Arrived";
   }

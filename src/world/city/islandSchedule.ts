@@ -1,5 +1,6 @@
 import type {Point} from "../../protocol.js";
-import {companies,avenues} from "./archipelago.js";
+import {companies,avenues,supplyY} from "./archipelago.js";
+export {supplyY};
 
 export const cycle=20;
 export const green=(s:number,vertical:boolean)=>(s+(vertical?10:0))%cycle<8;
@@ -20,7 +21,6 @@ export function trafficAt(s:number,vertical:boolean,side:number,lane:number,n:nu
   const along=side>0?d:240-d;
   return {along,moving:phase<12};
 }
-export const supplyY=(i:number)=>90+10*i+(i===3?10:0);
 export const freightStops=[88,108,147,88];
 // The return leg runs on the opposite side of the service street.
 export function deliveryAt(i:number,s:number) {

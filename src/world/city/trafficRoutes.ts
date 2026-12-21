@@ -11,6 +11,7 @@ export interface RoadBand {
   // Parallel bands share a junction, but each has its own queue.
   edge?:number;
   sidewalk?:number;
+  serviceCrossings?:readonly number[];
   green?:(seconds:number,vertical:boolean)=>boolean;
   walkSignal?:(seconds:number,vertical:boolean)=>boolean;
   intersections?:readonly number[];

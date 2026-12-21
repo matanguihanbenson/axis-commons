@@ -36,12 +36,14 @@ export interface TrafficVehicle extends Route, Point {
 // whole bus between the stripes and the junction. Every driver uses that line.
 const crossingMargin=.8;
 const approaches=new WeakMap<RoadBand,Map<number,number>>();
+// An articulated turn extends beyond the service road's painted edge.
+const crossEdge=(road:RoadBand,center:number)=>road.serviceCrossings?.includes(center)?3.4:road.edge??junctionEdge;
 function approach(road:RoadBand,center:number,sign:number) {
   let lines=approaches.get(road);
   if (!lines) approaches.set(road,lines=new Map());
   const cached=lines.get(sign*center);
   if (cached!==undefined) return cached;
-  const edge=road.edge??junctionEdge;
+  const edge=crossEdge(road,center);
   let buffer=edge;
   for (const crossing of road.crossings) {
     const d=(center-crossing)*sign;
@@ -110,12 +112,22 @@ export function avenueGreen(x:number,y:number,now:number) {
   return (now/1000+(x+y)*.62)%18<10;
 }
 
+// On short blocks a turn can finish beyond the next zebra stop line.
+// In that case the vehicle still has to stop at the actual junction.
+// Through traffic keeps its original commitment on a change of phase.
+const entryFront=new WeakMap<TrafficVehicle,number>();
+function stopOffset(v:TrafficVehicle,center:number) {
+  const offset=approach(v.road,center,v.direction);
+  return (entryFront.get(v)??-Infinity)>center*v.direction-offset+.0001?
+    crossEdge(v.road,center):offset;
+}
+
 // A change of phase never withdraws a vehicle's right to clear the junction.
 // Both opposing lanes share a phase. The other street waits for the last tail.
 function committed(v:TrafficVehicle,center:number) {
   if(v.state==="depot") return false;
   const d=(center-v.x)*v.direction;
-  return d>-(v.road.edge??junctionEdge)-v.length/2 && d-v.length/2<approach(v.road,center,v.direction)-.0001;
+  return d>-crossEdge(v.road,center)-v.length/2 && d-v.length/2<stopOffset(v,center)-.0001;
 }
 function redLight(road:RoadBand,center:number,now:number) {
   return road.green ? !road.green(now/1000,!!road.vertical) : avenueGreen(center,road.centerY,now)===!!road.vertical;
@@ -136,40 +148,78 @@ function depotSignal(car:TrafficVehicle, crossing:TrafficVehicle[], now:number) 
   return allowed;
 }
 
+// A curb-side turn on a divided avenue cannot cross the opposing
+// carriageway. Inner parallel lanes are clear of its swept path too.
+function curbTurn(owner:TrafficVehicle) {
+  const turn=owner.journey?.turns[0];
+  return turn && owner.road.edge && !owner.road.sidewalk && !turn.road.sidewalk &&
+    owner.direction*turn.direction*(owner.road.vertical?-1:1)>0?turn:undefined;
+}
+function parallelTurns(a:TrafficVehicle,b:TrafficVehicle) {
+  const t=curbTurn(a),u=curbTurn(b);
+  if(!t || !u || !sameStreet(a.road,b.road) || !sameStreet(t.road,u.road)) return false;
+  // Opposite corners are independent. On the same corner, the lanes
+  // must stay in the same lateral order through the entire bend.
+  if(a.direction!==b.direction) return true;
+  const lateral=(r:RoadBand)=>Math.abs(r.lastLaneY-r.centerY);
+  const delta=lateral(a.road)-lateral(b.road);
+  return Math.abs(delta)>sweepClearance(a,b) && Math.abs(delta-(lateral(t.road)-lateral(u.road)))<.001;
+}
+function sweepClearance(a:TrafficVehicle,b:TrafficVehicle) {
+  // The ends of a long vehicle sweep beyond its lane at the tangent.
+  return Math.max(a.length,b.length)>3?2.1:1;
+}
+function separateLanes(owner:TrafficVehicle,other:TrafficVehicle) {
+  const turn=curbTurn(owner);
+  if(!turn) return false;
+  const leg=sameStreet(owner.road,other.road)?owner:turn;
+  return other.direction!==leg.direction ||
+    Math.abs(other.road.lastLaneY-other.road.centerY)<Math.abs(leg.road.lastLaneY-leg.road.centerY)-sweepClearance(owner,other);
+}
+const waitingSince=new WeakMap<TrafficVehicle,number>();
 // Reserve the turn before reaching the zebra stripes. Opposing drivers
 // already inside the junction keep priority until their rear has cleared.
-function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<number,TrafficVehicle>,now:number) {
+function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<TrafficVehicle,number>,now:number) {
   const route=car.journey,turn=route?.turns[0];
   if (!route || !turn || route.reserved) return Infinity;
   const intersect=turn.road.centerY;
-  const gap=(intersect-car.x)*car.direction-car.length/2-approach(car.road,intersect,car.direction);
+  const line=Math.max(stopOffset(car,intersect),turnInset(car)-car.length/2+.1);
+  const gap=(intersect-car.x)*car.direction-car.length/2-line;
   if(gap>10) return Infinity;
   const key=junction(car,turn);
   const stop=Math.max(0,gap);
-  if(locks.has(key) || redLight(car.road,intersect,now)) return stop;
+  if(gap<=1.5 && !waitingSince.has(car)) waitingSince.set(car,now);
+  if(redLight(car.road,intersect,now)) return stop;
+  for(const [owner,at] of locks) if(at===key && !parallelTurns(car,owner)) return stop;
   if(gap>1.5) return Infinity;
   for(const v of fleet) {
     if(v===car || v.state==="depot" || (!sameStreet(v.road,turn.road) && !sameStreet(v.road,car.road))) continue;
     if(v.road===car.road && v.direction===car.direction && (v.x-car.x)*car.direction>0 &&
       (v.x-intersect)*car.direction<turnInset(car)) return stop;
+    if(locks.get(v)===key || separateLanes(car,v)) continue;
     const center=sameStreet(v.road,turn.road)?car.road.centerY:intersect;
     const d=(center-v.x)*v.direction;
     if(committed(v,center)) return stop;
-    if(v.road===turn.road && v.direction===turn.direction && d<=0 && -d<turnInset(car)+(car.length+v.length)/2+1.4) return stop;
+    // A truck turning off a short loading street sweeps across the
+    // outer lanes before aligning with the receiving lane.
+    const merge=v.road===turn.road || car.road.sidewalk && sameStreet(v.road,turn.road);
+    if(merge && v.direction===turn.direction && d<=0 && -d<turnInset(car)+(car.length+v.length)/2+1.4) return stop;
   }
+  waitingSince.delete(car);
   route.reserved=true;
-  locks.set(key,car);
+  locks.set(car,key);
   return Infinity;
 }
-function lockLimit(car:TrafficVehicle,locks:Map<number,TrafficVehicle>) {
+function lockLimit(car:TrafficVehicle,locks:Map<TrafficVehicle,number>) {
   let limit=Infinity;
-  for(const owner of locks.values()) {
+  for(const owner of locks.keys()) {
     if(owner===car) continue;
     const turning=owner.journey?.turns[0];
     if(!turning || (!sameStreet(car.road,owner.road) && !sameStreet(car.road,turning.road))) continue;
+    if(separateLanes(owner,car)) continue;
     const center=sameStreet(car.road,owner.road)?turning.road.centerY:owner.road.centerY;
     const d=(center-car.x)*car.direction-car.length/2;
-    if(d>0 && d<19) limit=Math.min(limit,Math.max(0,d-approach(car.road,center,car.direction)));
+    if(d>0 && d<19) limit=Math.min(limit,Math.max(0,d-stopOffset(car,center)));
   }
   return limit;
 }
@@ -280,6 +330,7 @@ function dispatchDepot(car:TrafficVehicle,fleet:TrafficVehicle[],now:number) {
   const direction=car.direction===1?-1:1;
   const crossing=fleet.filter(other=>!!other.road.vertical!==!!car.road.vertical);
   if (depotSignal({...car,direction},crossing,now)<required-car.length/2) return;
+  entryFront.delete(car);
   car.direction=direction;
   car.cycle++;
   car.stop=Infinity;
@@ -299,13 +350,15 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     }
     return !c.berth || c.state!=="depot";
   });
-  const locks=new Map<number,TrafficVehicle>();
+  const locks=new Map<TrafficVehicle,number>();
   for (const car of fleet) {
     if(car.journey?.curve!==undefined) {
+      const original=car.road;
       roundCorner(car,Math.max(0,Math.min(.2,(now-car.clock)/1000)),grip);
+      if(car.road!==original) entryFront.set(car,car.x*car.direction+car.length/2);
       car.clock=now;
     }
-    if(car.journey?.reserved) locks.set(junction(car,car.journey.turns[0]),car);
+    if(car.journey?.reserved) locks.set(car,junction(car,car.journey.turns[0]));
   }
   const lanes = new Map<string, TrafficVehicle[]>();
   for (const car of fleet) {
@@ -338,8 +391,10 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     return (at.y-at.road.centerY)*v.direction<0;
   });
   const turns=new Map<TrafficVehicle,number>();
-  for(const v of fleet) if(v.journey?.turns.length)
-    turns.set(v,turnSignal(v,fleet,locks,now));
+  const requests=fleet.filter(v=>v.journey?.turns.length && !v.journey.reserved &&
+    (v.journey.turns[0].road.centerY-v.x)*v.direction<24);
+  if(requests[0]?.road.edge) requests.sort((a,b)=>(waitingSince.get(a)??now)-(waitingSince.get(b)??now));
+  for(const v of requests) turns.set(v,turnSignal(v,fleet,locks,now));
   // All vehicles in a lane see the same signals. Compute red lights and
   // occupied intersections once per lane, not for each pair of drivers.
   const signals=new Map<RoadBand,number[]>();
@@ -352,16 +407,31 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   const shared=new Map<string,number[]>();
   for(const road of byRoad.keys()) {
     const centers=road.intersections??axes[road.vertical?0:1];
-    crossings.set(road,centers);
+    // Even on green, never queue across a loading street. It can be
+    // much narrower than the avenue intersection a few tiles ahead.
+    crossings.set(road,road.serviceCrossings?[...centers,...road.serviceCrossings]:centers);
     const key=(road.vertical?"v":"h")+road.centerY;
     let closed=shared.get(key);
     if(!closed) {
       closed=centers.filter(center=>redLight(road,center,now));
       for(const other of road.vertical?horizontal:verticalRoads) {
         if(closed.includes(other.centerY)) continue;
-        const service=other.sidewalk!==undefined;
+        const service=road.serviceCrossings?.includes(other.centerY);
         if(!service && road.intersections && !centers.includes(other.centerY)) continue;
-        if(byRoad.get(other)!.some(v=>committed(v,road.centerY))) closed.push(other.centerY);
+        const row=byRoad.get(other)!;
+        // An approaching delivery requests a gap just like an avenue.
+        // Do not stop through traffic for an unused loading street.
+        // If a turning truck cannot merge, let the vehicles beyond it
+        // drain on their next green without refilling the same pocket.
+        // The truck still waits for its own green and a clear turn.
+        const demand=service && row.some(v=>{
+          const distance=(road.centerY-v.x)*v.direction;
+          if(v.state==="depot" || distance<=0 || distance>=14) return false;
+          const turn=v.journey?.turns[0];
+          return redLight(road,other.centerY,now) || turn?.road.centerY===road.centerY &&
+            distance<=approach(v.road,road.centerY,v.direction)+v.length/2+1.5;
+        });
+        if(demand || row.some(v=>committed(v,road.centerY))) closed.push(other.centerY);
       }
       shared.set(key,closed);
     }
@@ -380,7 +450,8 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     // Work from the front of each lane. A following driver sees the
     // updated rear bumper, regardless of the vehicle creation order.
     lane.sort((a,b)=>sign*(b.x-a.x));
-    const stops=signals.get(road)!.map(center=>center*sign-approach(road,center,sign));
+    const closed=signals.get(road)!;
+    const stops:number[]=[];
     if(road.walkSignal?.(now/1000,!!vertical)) for(const at of road.crossings) stops.push(at*sign-1.4);
     for(const car of byRoad.get(road)!) if(car.acrossLane && car.direction!==sign)
       stops.push(car.x*sign-car.length/2-.55);
@@ -391,20 +462,24 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
       if(v.journey?.reserved) return Infinity;
       const front=v.x*sign+v.length/2;
       let stop=front+Math.min(turns.get(v)??Infinity,lockLimit(v,locks));
+      for(const center of closed) {
+        const line=center*sign-stopOffset(v,center);
+        if(line>=front-.0001 && line<stop) stop=line;
+      }
       for(const line of stops) if(line>=front-.0001 && line<stop) stop=line;
       // Keep a full vehicle length downstream before entering a junction.
       // Otherwise a queue at the next driveway can block both phases.
       for(const center of junctions) {
         const gap=center*sign-front;
         if(gap<0 || gap>21 || v.journey?.turns[0]?.road.centerY===center) continue;
-        const line=center*sign-approach(road,center,sign);
+        const line=center*sign-stopOffset(v,center);
         if(line<front-.0001 || line>front+9) continue;
         let downstream=stop;
         const lead=lane[index-1];
         if(lead)
           downstream=Math.min(downstream,lead.x*sign-lead.length/2-.59-(1-grip)*.72);
         downstream=beforeStripes(road,sign,front,v.length,downstream);
-        if(downstream<center*sign+(road.edge??junctionEdge)+v.length) stop=Math.min(stop,line);
+        if(downstream<center*sign+crossEdge(road,center)+v.length) stop=Math.min(stop,line);
       }
       return stop-v.length/2;
     });

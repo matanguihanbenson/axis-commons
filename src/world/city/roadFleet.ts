@@ -15,7 +15,7 @@ export type Motor={
 };
 export type Task=Generator<void,void>;
 export const end=(d:Sign)=>d===1?230:10;
-export const travelTime=16000;
+export const travelTime=36000;
 export const turn=(vertical:boolean,center:number,lane:number,direction:Sign):Turn=>
   ({road:islandRoad(vertical,center,lane),direction});
 
@@ -112,14 +112,37 @@ export class RoadFleet {
     while(m.available) {
       const vertical=!!v.road.vertical,dir=v.direction;
       const index=avenues.indexOf(v.road.centerY);
-      const next=avenues[(index+(dir>0?1:avenues.length-1))%avenues.length];
-      const across=next>v.road.centerY?1:-1;
-      // Distribute return paths among the avenues ahead. Sending every
-      // driver around the coast starves straight traffic at the portals.
+      // Include planned arrivals when choosing an idle driver's loop.
+      // Otherwise successive departures all see the same empty connector
+      // and build a circular queue across adjacent blocks.
+      const loads=new Map<string,number>();
+      const count=(leg:Turn,weight:number)=>{
+        const key=leg.road.id+":"+leg.direction;
+        loads.set(key,(loads.get(key)??0)+weight);
+      };
+      for(const other of this.traffic(place)) {
+        if(other===v || other.state==="depot") continue;
+        count(other,other.state==="yield"?2:1);
+        for(const leg of other.journey?.turns??[]) count(leg,1);
+      }
+      const load=(leg:Turn)=>loads.get(leg.road.id+":"+leg.direction)??0;
       const options=avenues.filter(c=>(c-v.x)*dir>=18);
       options.push(end(dir));
-      const via=options[(v.cycle++ + lane)%options.length];
-      routeDriver(v,[turn(!vertical,via,lane,across),turn(vertical,next,lane,reverse(dir))]);
+      let best=Infinity,route:Turn[]=[];
+      const cycle=v.cycle++;
+      for(let i=1;i<avenues.length;i++) {
+        const next=avenues[(index+i)%avenues.length];
+        const across=next>v.road.centerY?1:-1;
+        const back=turn(vertical,next,lane,reverse(dir));
+        for(let k=0;k<options.length;k++) {
+          const via=options[(cycle+k+lane)%options.length];
+          const link=turn(!vertical,via,lane,across);
+          const far=dir*across*(vertical?-1:1)<0;
+          const cost=load(back)+load(link)+(far?1.5:0)+k*.13;
+          if(cost<best) {best=cost;route=[link,back];}
+        }
+      }
+      routeDriver(v,route);
       while(m.available && v.journey?.turns.length) yield;
     }
   }

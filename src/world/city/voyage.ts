@@ -8,7 +8,7 @@ import {shuttle} from "./islandSchedule.js";
 
 type Pose=Point & {z?:number};
 export type Leg={place:string;stage:string;points:Pose[];ms:number;walk?:boolean;ramp?:1|-1;vehiclePath?:Pose[]};
-export type View=Point & {onRoad?:boolean;model?:number;place:string;stage:string;outbound?:boolean;z:number;heading:number;walk:boolean;mode:Mode;u:number;moving:boolean;vehicle?:Pose&{heading:number};playerVisible?:boolean};
+export type View=Point & {onRoad?:boolean;distance?:number;model?:number;place:string;stage:string;outbound?:boolean;z:number;heading:number;walk:boolean;mode:Mode;u:number;moving:boolean;vehicle?:Pose&{heading:number};playerVisible?:boolean};
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const between=(a:Pose,b:Pose,u:number)=>({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,z:(a.z??0)+((b.z??0)-(a.z??0))*u});
 const limit=(x:number)=>Math.min(1,Math.max(0,x));

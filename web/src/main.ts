@@ -17,6 +17,7 @@ import { atmosphere } from "./isometric/atmosphere.js";
 import "./style.css";
 import "./hud.css";
 import * as PIXI from "pixi.js";
+import "pixi.js/prepare";
 import type { Direction, Point } from "../../src/protocol.js";
 import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
@@ -339,11 +340,14 @@ function formatRemaining(ms: number): string {
 }
 
 
-function updateLocationLabel(mode?:string) {
-  const p = here();
+function updateLocationLabel(mode?:string,trip?:import("../../src/world/city/voyage.js").View) {
+  const p = trip??here();
+  const place=trip?.place??currentPlace;
   const station=STATIONS.find(s=>nearStop(p,s));
   const room=inside(currentPlace);
-  const label = outer(currentPlace)?islands.find(i=>i.id===currentPlace)!.name:room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
+  const submerged=trip?.distance!=null && !trip.onRoad;
+  const label = submerged?"Glass passage":outer(place)?islands.find(i=>i.id===place)!.name:
+    trip?"Liwasan":room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
     station ? station.name : p.y>=COAST_START?"Pearl Beach":inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
@@ -422,7 +426,7 @@ function drawFrame(now:number) {
   const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
-  const riding=crossing && projectWorldPoint(crossing,projectionHeight,crossing.z);
+  const riding=crossing && projectWorldPoint(crossing,projectionHeight,crossing.distance==null?crossing.z:crossing.z*.72);
   const free=!riding && surveying.focus(camera,outside?{
     x:currentMap.width,y:currentMap.height,
     ...(townView?{minX:-8,minY:-70,x:currentMap.width+8}: {})
@@ -456,12 +460,12 @@ function drawFrame(now:number) {
   islandScene(scenePlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
     !isle?[]:visible.flatMap((m,i)=>passage.waiting.has(m.id)?[]:[{...players[i],id:m.id,name:m.id===memberId?"You":m.displayName,
       role:avatarRole(m),...walkStep(m,stamp)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer,sample?.motors);
-  travelling(crossing,sample?.clock??0,memberId,avatarRole(me),climate?.tint??0xffffff,climate?.lights??0);
+  travelling(crossing,sample?.clock??0,memberId,avatarRole(me),climate?.tint??0xffffff,climate?.lights??0,isle?islandScene.depth:depthLayer,reducedMotion);
   if(isle) {
     destinationMarker.visible=false;
     people.finish();
     soundscape(sample,center,people.fleet,climate?.weather==="Rain",sample?.clock,crossing);
-    updateLocationLabel();
+    updateLocationLabel(undefined,crossing);
     buy.hidden=true;
     return;
   }
@@ -513,7 +517,7 @@ function drawFrame(now:number) {
     }
   }
   people.finish();
-  updateLocationLabel(mine?.mode);
+  updateLocationLabel(mine?.mode,crossing);
   const stall = townView && !explore.booked && !watching && availableStall(position,moving,requestedStall);
   buy.hidden = !stall;
   if (stall && buy.dataset.id !== stall.id) {
@@ -672,7 +676,7 @@ function switchPlace(place: string, revision?: string): void {
   if (revision) {
     currentRevision = revision;
   }
-  updateLocationLabel();
+  if(!passage?.waiting.has(memberId)) updateLocationLabel();
 }
 
 
@@ -783,6 +787,8 @@ function handlePresence(payload: any): void {
   driving.sync(currentPlace,payload.parking,payload.railClock);
   phone.sync(payload.residence);
   passage.sync(payload.passport,payload.travelling);
+  const to=payload.passport?.trip?.to;
+  if(to) islandScene.prepare(to,scene=>{void app.renderer.prepare?.upload(scene);});
   propertyUI.sync(currentPlace,payload.residence,payload.railClock);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];

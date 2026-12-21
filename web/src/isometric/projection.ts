@@ -54,3 +54,9 @@ export function isoWorldBounds(width: number, height: number): ScreenPoint {
 export function depthKey(point: TilePoint, layer = 0): number {
   return (point.x + point.y) * 100 + layer;
 }
+
+// Contact with the ground sets depth, independently of texture height.
+// Material layers break exact ties without moving a sprite across a lane.
+export function streetDepth(point: TilePoint, layer=0) {
+  return depthKey(point,layer*.001);
+}

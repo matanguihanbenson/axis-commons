@@ -1,4 +1,4 @@
-import {islands,companies} from "./archipelago.js";
+import {islands,companies,avenues} from "./archipelago.js";
 import {TRAFFIC_ROADS,CROSS_TRAFFIC} from "./cityLayout.js";
 import {customers} from "./exchange.js";
 import {clearToJoin,islandRoad,reverse,serviceRoad,type Street} from "./islandRoads.js";
@@ -82,8 +82,9 @@ export function* supplier(net:RoadFleet,place:string,i:number):Task {
   const d:Sign=sign>0?1:-1,back=reverse(d);
   const start:Street={road:service,at:92,direction:1};
   const m=net.spawn("exchange/"+place+"/"+i,place,"truck",start,i);
-  const outerTurn:Sign=service.centerY<103?1:-1;
-  const avenue=service.centerY<103?160:80;
+  const distance=(center:number)=>Math.abs(center-service.centerY);
+  const avenue=avenues.reduce((best,c)=>distance(c)<distance(best)?c:best);
+  const outerTurn:Sign=avenue>service.centerY?1:-1;
   const outbound:Turn[]=vertical?[turn(true,120,0,d)]:
     [turn(true,120,0,outerTurn),turn(false,avenue,0,d)];
   const inbound:Turn[]=vertical?[]:[turn(true,120,0,reverse(outerTurn))];

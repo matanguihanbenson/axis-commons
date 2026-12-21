@@ -10,7 +10,7 @@ import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
-import { projectWorldPoint, depthKey } from "./projection.js";
+import { projectWorldPoint, streetDepth } from "./projection.js";
 import { CROSS_TRAFFIC, TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 import { cityFleet, models, garages, parked } from "../../../src/world/city/parking.js";
 import { avenueGreen } from "../../../src/world/city/traffic.js";
@@ -107,7 +107,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   function signal(p:Point) {
     const root = layer.addChild(new Container());
     root.position.copyFrom(foot(p,true));
-    root.zIndex=depthKey(p,2);
+    root.zIndex=streetDepth(p,2);
     // A signal changes colour without changing the render list.
     const strip=(x:number,y:number,w:number,h:number,color:number)=>{
       const part=root.addChild(new Sprite(Texture.WHITE));
@@ -236,9 +236,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const parent=boarding?(boarding.side>0?platform:farPlatform):layer;
     if (root.parent!==parent) parent.addChild(root);
     root.position.copyFrom(boarding??foot(pose,town));
-    root.zIndex = boarding ? boarding.y : town ? Math.round(depthKey({
-      x:Math.round(pose.x*2)/2,y:Math.round(pose.y*2)/2
-    }, 18)) : pose.y;
+    root.zIndex = boarding ? boarding.y : town ? streetDepth(pose,18) : pose.y;
     root.scale.set(town ? 1 : .66);
     root.alpha = boarding?.inLift ? 0 : pose.opacity ?? 1;
     if (!name && root.alpha > .25) hits.push({root,pose,call});
@@ -360,7 +358,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     for (const {root,car,lights,beams,lamps,body,cabin,splash,orient,yaw,door,portal} of visible) {
       orient(yaw,door);
       root.position.copyFrom(foot(car,true));
-      root.zIndex = Math.round(depthKey({x:Math.round(car.x*2)/2,y:Math.round(car.y*2)/2},5));
+      root.zIndex=streetDepth(car,5);
       body.tint=climate?.tint??0xffffff;
       const dusk=climate?.lights??0;
       const running=vehicleHeadlights(!!climate?.night,dusk);

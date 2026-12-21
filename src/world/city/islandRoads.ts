@@ -19,7 +19,8 @@ export function islandRoad(vertical:boolean,center:number,lane:number) {
   if(!road) {
     const offset=offsets[lane]*(vertical?-1:1);
     road={id,vertical,centerY:center,firstLaneY:center-offset,lastLaneY:center+offset,
-      edge:5.85,green,walkSignal,crossings,intersections:[perimeter,...avenues,extent-perimeter]};
+      edge:5.85,green,walkSignal,crossings,intersections:[perimeter,...avenues,extent-perimeter],
+      serviceCrossings:vertical && center===120?[0,1,2,3].map(i=>serviceRoad(i).centerY):undefined};
     bands.set(id,road);
   }
   return road;

@@ -34,7 +34,7 @@ type State=Start & {distance:number;turns:Turn[]};
 
 // Search directed approaches, not just junctions. A car can only turn at
 // a junction in front of it and must arrive on the passenger's curb side.
-function approachRoute(starts:Start[],ends:{curb:Curb;steps:number}[],label:string) {
+function approachRoute(starts:Start[],ends:{curb:Curb;steps:number}[],label:string,connectors=crosses) {
   const queue:State[]=[],best=new Map<number,number>();
   const add=(s:State)=>{
     const k=(s.road.vertical?1:-1)*(s.road.centerY*10000+(s.direction+1)*1000+s.at);
@@ -58,9 +58,11 @@ function approachRoute(starts:Start[],ends:{curb:Curb;steps:number}[],label:stri
         answer={car:s.car,route:{turns,at:end.at,label},distance,drop:end};
       }
     }
-    for(const next of crosses(road)) {
+    for(const next of connectors(road)) {
       const leg=(next.centerY-at)*direction;
-      if(leg<(turns.length?8:7) || answer && s.distance+leg>=answer.distance) continue;
+      // Divided roads have a wider turn box and an upstream zebra.
+      const inset=road.edge?14:turns.length?8:7;
+      if(leg<inset || answer && s.distance+leg>=answer.distance) continue;
       for(const sign of [1,-1] as const) {
         const turn={road:next,direction:sign};
         add({...turn,car:s.car,at:road.centerY,distance:s.distance+leg+6,turns:[...turns,turn]});
@@ -70,7 +72,7 @@ function approachRoute(starts:Start[],ends:{curb:Curb;steps:number}[],label:stri
   return answer;
 }
 
-export function driverFor(fleet:TrafficVehicle[],mode:StreetMode,curb:Curb) {
+export function driverFor(fleet:TrafficVehicle[],mode:StreetMode,curb:Curb,connectors=crosses) {
   const starts:Start[]=[];
   for(const car of fleet) {
     if(car.kind!==mode || car.request || car.journey?.reserved || car.state==="depot") continue;
@@ -79,7 +81,7 @@ export function driverFor(fleet:TrafficVehicle[],mode:StreetMode,curb:Curb) {
     if(car.state==="service" || !car.served && !car.journey) continue;
     starts.push({car,road:car.road,at:car.x,direction:car.direction});
   }
-  return approachRoute(starts,[{curb,steps:0}],"Pickup");
+  return approachRoute(starts,[{curb,steps:0}],"Pickup",connectors);
 }
 
 export function followRoute(car:TrafficVehicle,plan:Journey) {

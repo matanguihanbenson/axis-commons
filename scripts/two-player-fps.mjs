@@ -1,4 +1,4 @@
-// npm run build && node scripts/two-player-fps.mjs [--rain] [--ride-only] [--bundle] [--before] [--profile]
+// npm run build && node scripts/two-player-fps.mjs [--rain] [--ride-only] [--bundle] [--before] [--profile] [--islands] [--sampled]
 // Isolated Vite and world processes; no probes or clock controls ship in the game.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -8,11 +8,13 @@ import { build, createServer, preview } from "vite";
 import WebSocket from "ws";
 import { testWorld } from "./local-fixture.mjs";
 
+import {roundTrip} from "./island-playtest.mjs";
+const islands=process.argv.includes("--islands");
 const rideOnly=process.argv.includes("--ride-only");
 const bundled=process.argv.includes("--bundle");
 const profiling=process.argv.includes("--profile");
 const rain=process.argv.includes("--rain");
-const label=(rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
+const label=(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
 const profile=resolve("dist/checks/fps-browser");
 const chromePath=process.env.CHROME_PATH || "C:/Users/werk/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe";
 const results={label,viewport:[1280,800],graphics:[],samples:[]};
@@ -72,6 +74,8 @@ async function connect(url) {
     const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
     const call=(name,params)=>send(name,params,sessionId);
     await call("Runtime.enable");
+    await call("Network.enable");
+    await call("Network.setCacheDisabled",{cacheDisabled:true});
     await call("Emulation.setDeviceMetricsOverride",{width:1280,height:800,mobile:false,deviceScaleFactor:1});
     await call("Page.navigate",{url:origin+"?member="+member});
     const evaluate=async expression=>{
@@ -93,6 +97,7 @@ async function connect(url) {
       }
       return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20);
     };
+    evaluate.capture=async path=>writeFileSync(path,Buffer.from((await call("Page.captureScreenshot",{format:"png"})).data,"base64"));
     return evaluate;
   }
   return {open,close:async()=>{
@@ -152,7 +157,7 @@ function inject(source) {
     const ext=gl?.getExtension("WEBGL_debug_renderer_info");
     window.probe={
       graphics:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):app.renderer.constructor.name,
-      walk:walkTo,trip:()=>send({kind:"ride",line:"bus/park/fair"}),
+      cap:n=>{app.ticker.maxFPS=n;},walk:walkTo,voyage:send,trip:()=>send({kind:"ride",line:"bus/park/fair"}),
       zoom:(sign)=>document.getElementById(sign>0?"closer":"wider").click(),
       pause:()=>app.stop(),resume:()=>app.start(),read:()=>row, take:()=>{const result=log;log=[];return result}
     };
@@ -161,14 +166,21 @@ function inject(source) {
       if(!frame) return;
       const p=here(),trip=frame.riders.find(v=>v.id===memberId && !v.npc);
       const vehicle=trip?.vehicle && people.vehicle(trip.vehicle,frame);
-      const at=performance.now();
-      row={...metrics,at,submit:at-started,x:vehicle?.x??p.x,y:vehicle?.y??p.y,clock:frame.clock,
+      const at=performance.now(),j=frame.journey;
+      row={...metrics,at,submit:at-started,x:j?.x??vehicle?.x??p.x,y:j?.y??vehicle?.y??p.y,clock:frame.clock,
+        stage:j?.stage,place:currentPlace,u:j?.u,
         members:members.length,visible:!document.hidden,scale:camera?.scale,ride:trip?.vehicle||"",
         pending:!!trip,booking:trip?.line,driver:trip && !trip.vehicle?frame.calls.find(c=>c.kind==="bus" && c.at===39)?.vehicle:undefined,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
-      if(log.length<5000) log.push(row);
+      if(${islands}) log.push({at,clock:row.clock,stage:row.stage,visible:row.visible,weather:row.weather});
+      else if(log.length<5000) log.push(row);
     },undefined,-100);
-  `).replace("if (isTown()) cityStream.receive(payload);",
-     "if (isTown()) {if(window.probe) window.probe.city=payload;cityStream.receive(payload);}");
+  `).replace("const crossing=passage.render(", "if(window.probe) window.probe.city=sample; const crossing=passage.render(")
+    .replace("if(free) {camera.x=free.x;camera.y=free.y;}",`
+      if(free) {camera.x=free.x;camera.y=free.y;}
+      if(window.probe?.inspect && !riding) {
+        const focus=projectWorldPoint(window.probe.inspect,projectionHeight);
+        camera.x=focus.x;camera.y=focus.y;
+      }`);
 }
 
 function stats(log,phase,member) {
@@ -198,7 +210,7 @@ function stats(log,phase,member) {
   results.samples.push(row);
 }
 
-const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0"},["--import","./scripts/fps-setup.mjs"]);
+const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0",FPS_ISLANDS:islands?label:""},["--import","./scripts/fps-setup.mjs"]);
 let web,browser,chrome,finishing=false;
 server.once("exit",(code,signal)=>{
   if(!finishing) errors.push("Local game host exited during the run ("+(signal??code)+"). Check its error output.");
@@ -218,13 +230,13 @@ try {
     await web.listen();
   }
   chrome=startBrowser();
-  await until(()=>chrome.url(),"Chromium",35000);
+  await until(()=>chrome.url(),"Chromium",90000);
   browser=await connect(chrome.url());
   const players=["ana","ben"],windows=[];
   for(const id of players) {
     const page=await browser.open(id,web.resolvedUrls.local[0]);
     windows.push(page);
-    await until(()=>page("!!window.probe?.read()"),id+" first city frame",165000);
+    await until(()=>page("!!window.probe?.read()"),id+" first city frame",240000);
     console.log("Joined",id,await page("probe.read()"));
     // Keep the first GPU context idle during the second cold start.
     if(windows.length===1) await page("probe.pause()");
@@ -242,6 +254,8 @@ try {
   const loads=await both("({people:probe.city.actors.length,vehicles:probe.city.cars.length,active:probe.city.cars.filter(c=>c[2]!=='depot').length})");
   results.load=loads;
   console.log(results.graphics,loads);
+  if(islands) await roundTrip(windows,until,results,label);
+  else {
   const measure=async(phase,run)=>{
     await both("probe.take().length");
     await run();
@@ -307,6 +321,7 @@ try {
     return rows.every((p,i)=>p.ride && Math.hypot(p.x-starts[i].x,p.y-starts[i].y)>1);
   },"moving bus",90000);
   await measure("ride",()=>wait(11000));
+  }
   if(errors.length) throw Error(errors.join("\n"));
 } finally {
   finishing=true;

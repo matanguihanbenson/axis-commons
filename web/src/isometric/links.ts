@@ -6,7 +6,7 @@ import {exchange} from "../../../src/world/city/exchange.js";
 import {outer} from "../../../src/world/city/archipelago.js";
 import {main} from "../../../src/world/city/voyage.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
-import {projectWorldPoint,depthKey} from "./projection.js";
+import {projectWorldPoint,streetDepth} from "./projection.js";
 import {motorPose,transportArt} from "./vehicleKit.js";
 import {vesselTexture} from "./vessels.js";
 import type {loadDolls} from "./dolls.js";
@@ -38,7 +38,7 @@ export function linkTraffic(town:Container,district:Container,textures:Map<strin
         visible.add(id);
         sprite.visible=true;sprite.texture=t;sprite.position.copyFrom(at);
         sprite.anchor.set(.5,anchor);sprite.scale.set((flip?-1:1)*width/t.width,width/t.width);
-        sprite.zIndex=city===main?depthKey({x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2},5):Math.round(at.y/16)*16;sprite.tint=tint;
+        sprite.zIndex=streetDepth(p,5);sprite.tint=tint;
         const vertical=Math.abs(Math.sin(heading))>Math.abs(Math.cos(heading));
         const gate=city===main && (suffix==="" || suffix==="/lights") && yardPassage(x,y,vertical);
         let mask=masks.get(id);
@@ -69,7 +69,7 @@ export function linkTraffic(town:Container,district:Container,textures:Map<strin
         put("",a.texture,w,a.vertical);
         if(lights && a.lit){
           const lit=put("/lights",a.lit,w,a.vertical);
-          lit.tint=0xffffff;lit.alpha=lights;lit.zIndex+=.1;
+          lit.tint=0xffffff;lit.alpha=lights;lit.zIndex+=.0001;
         }
       }
     }

@@ -1620,3 +1620,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: All 163 tests passed, including the simulated two-player bus crossing and return taxi. This was a local host replay. Browser frame rate was not measured. The underwater portion uses elapsed travel time. Surface arrival depends on the receiving lane.
 - Source: src/world/city/roadFleet.ts, roadNetwork.ts, islandRoads.ts, freight.ts, traffic.ts, simulation.ts, src/world/world.ts, src/server.ts, web/src/isometric/stream.ts and links.ts
+
+### D-136
+- Date: 22 December 2026
+- Area: Crossing continuity, street depth and live traffic checks
+- Context: D-135 shares the traffic simulation on land. The passage still had separate moving scenery, and street layers could put pedestrians, illumination or a shop in front of closer objects. The browser round trip showed long pickup queues. A vehicle body check caught contacts beyond the reach of the straight lane test.
+- Decision: Use a continuous distance along a submerged route with graded ends. Draw both shores, vehicle, glass and sea in the same isometric projection as the street. Order street sprites by their ground positions and separate raised decks. Use the directed pickup search on island avenues. Reserve space across loading streets, give turning trucks room to clear adjacent lanes and distribute receiving streets across city blocks.
+- Alternatives considered: A separate underwater cutscene, changing the camera scale, fading foreground buildings, lowering traffic density or checking only one lane at a time.
+- Why: A map change must preserve movement. A queue or a nearby crossing can affect the swept path of a long truck even when the next lane looks clear.
+- Evidence: tests/tunnel.test.ts, tests/avenueQueue.test.ts, tests/roadNetwork.test.ts and two isolated Chromium clients using scripts/two-player-fps.mjs --rain --islands --bundle --sampled.
+- Status: agent's call, pending owner
+- Outcome: Both players completed the bus trip to Westhaven and returned in separate taxis. Across 1,344 street samples there were no estimated vehicle contacts. The two windows averaged 59.6 FPS during the rainy crossing. The plaza and the return still had frames over 400 ms. The later loading-street and idle routing changes were checked with a separate 930-second host replay. Idle drivers account for queued traffic and other planned turns. All 16 regional suppliers delivered and nine long waits were still open. Long queues remain. No deployment.
+- Source: src/world/city/tunnel.ts, traffic.ts, roadNetwork.ts, ridePlanner.ts, freight.ts, archipelago.ts, web/src/isometric/stream.ts, glassRoad.ts, marine.ts, projection.ts, metropolis.ts, scripts/island-playtest.mjs and traffic-observer.mjs

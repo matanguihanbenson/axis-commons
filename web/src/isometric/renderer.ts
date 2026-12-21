@@ -10,7 +10,7 @@ import {
   COAST_START, BOULEVARDS, SIDE_CROSSINGS, PARK, scenery, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_BUS_TERMINAL,
   TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH, townSquareTiles
 } from "../../../src/world/townSquareLayout.js";
-import { depthKey, projectWorldPoint } from "./projection.js";
+import { depthKey, streetDepth, projectWorldPoint } from "./projection.js";
 import type { Visit } from "./visits.js";
 import { apartmentWindows, opaque } from "./atlas.js";
 import { TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
@@ -252,7 +252,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       art.anchor.set(.5,1);
       art.position.set(center.x,center.y+lift+(sprite==="bridge"?33:0));
       art.scale.set(width/art.texture.width);
-      art.zIndex=depthKey(p,textures.has(sprite+"1")?-205:building?145:4);
+      art.zIndex=textures.has(sprite+"1")?depthKey(p,-205):streetDepth(p,4);
       const mask=(suffix:string)=>{
         const texture=textures.get(sprite+suffix);
         if(!texture) return;
@@ -260,7 +260,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         overlay.position.copyFrom(art.position);
         overlay.scale.copyFrom(art.scale);
         overlay.anchor.copyFrom(art.anchor);
-        overlay.zIndex=art.zIndex;
+        overlay.zIndex=art.zIndex+.0001;
         overlay.visible=false;
         block.objects.push(overlay);
         return overlay;
@@ -477,14 +477,8 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
             lighting.rect(x-4,y-4,8,8).fill(c);
           }
         }
-        // A camera crossing a roof is not an occlusion. Test the actual
-        // tracked person or vehicle against painted pixels, not empty corners.
-        const x=subject.x-art.x,y=art.y-subject.y;
-        const overlap=Math.min(art.width*.5-Math.abs(x),y+28,art.height-y);
-        const covered=overlap>0 && (opaque(art.texture,.5+x/art.width,1-(y+33)/art.height) ||
-          opaque(art.texture,.5+x/art.width,1-(y+66)/art.height));
-        const opacity=covered?1-Math.min(following?.93:.72,overlap/48):1;
-        art.alpha=Math.abs(opacity-art.alpha)<.01?opacity:art.alpha+(opacity-art.alpha)*.38;
+        // Opaque foreground art occludes anything behind its footprint.
+        art.alpha=1;
         if(lit && intensity>0) {
           if(windows && address) lit.texture=windows.update(frame?.windows?.[address]??0);
           lit.alpha=art.alpha*intensity;
