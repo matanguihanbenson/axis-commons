@@ -5,7 +5,7 @@ type Vertex=[number,number,number];
 const cache=new Map<string,Texture>();
 const edge="#192b42",silver="#aec1cf",white="#fff7e7",glass="#245368",lemon="#ffca48";
 const tau=2*Math.PI;
-export function motorPose(textures:Map<string,Texture>,heading:number,model:number,kind?:"bus"|"taxi",door=0) {
+export function motorPose(textures:Map<string,Texture>,heading:number,model:number,kind?:import("../../../src/world/city/trafficRoutes.js").VehicleKind,door=0) {
   const x=Math.cos(heading),y=Math.sin(heading),vertical=Math.abs(y)>Math.abs(x);
   const dir=(vertical?y:x)<0?-1:1;
   const step=Math.PI/48;

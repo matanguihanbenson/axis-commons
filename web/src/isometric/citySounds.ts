@@ -53,7 +53,7 @@ export function citySounds(button:HTMLButtonElement) {
       const seconds=outerClock/1000;
       const train=shuttle(seconds);
       place("rail",train,train.doors?69:93,.12,32,"triangle");
-      for(const vertical of [false,true]) for(const side of [-1,1]) for(let i=0;i<6;i++) for(let lane=0;lane<3;lane++) {
+      if(!frame?.motors) for(const vertical of [false,true]) for(const side of [-1,1]) for(let i=0;i<6;i++) for(let lane=0;lane<3;lane++) {
         const moving=(seconds+(vertical?10:0)+20-.65*lane)%20<12;
         const pitch=lane===2?53:lane===1 && i%2===0?125:70+i*4;
         for(const road of avenues) {
@@ -75,6 +75,11 @@ export function citySounds(button:HTMLButtonElement) {
         if(state==="yield" && t>hornAt && i%5===Math.floor(frame.clock/4500)%5)
           place("horn",{x,y},base*4+22,.048,11,"square");
       });
+    }
+    if(!trip) for(const [,x,y,,kind,model,speed] of frame?.motors??[]) {
+      if(kind==="cycle" || !speed) continue;
+      const pitch=kind==="motorbike"?125:kind==="bus" || kind==="truck"?48:65+model%6*5;
+      place(kind,{x,y},pitch+speed*12,.054,15,"triangle");
     }
     if(rain && !trip) tones.set("rain",{gain:.013,pan:0,hz:78+Math.random()*21,type:"sawtooth"});
     for(const [name,v] of tones) {

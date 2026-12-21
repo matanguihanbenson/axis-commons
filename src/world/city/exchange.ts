@@ -8,7 +8,7 @@ import {profiles} from "./trafficRoutes.js";
 type Kind="bus"|"taxi"|"private"|"truck";
 type Segment={place:string;path:Point[];duration:number;stop?:string;heading:number;speed?:number;signals?:RoadSignal[]};
 type Scheduled=Segment & {from:number;to:number;hold?:boolean};
-const customers=[
+export const customers=[
   {x:54,y:22,road:18,name:"mart"},
   {x:60,y:13,road:9,name:"bakery"},
   {x:26,y:59,road:55,name:"dessert"},

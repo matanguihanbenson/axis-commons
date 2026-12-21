@@ -40,6 +40,16 @@ export function bridgeHeight({x,y}:Point) {
   const d=Math.abs(y-120);
   return Math.abs(x-108)<=1.5?Math.min(133,Math.max(0,(10-d)*32)):0;
 }
+// The server and renderer sample the same island pedestrians. Elevated
+// walkway users never reserve the traffic lanes underneath them.
+export function islandWalker(i:number,seconds:number) {
+  if(i%12===0) {
+    const t=(seconds+i*1.65)%36;
+    return {x:108+((i/12)%3-1)*.52,y:110+20*(1-Math.abs(t-18)/18),dx:0,dy:t<18?1:-1};
+  }
+  const u=(seconds*(1+i%4*.13)+i*9.73)%48;
+  return {x:(i%2?86:126)+Math.abs(24-u),y:[86,96,106,111,126,136,151][i%7],dx:u<24?-1:1,dy:0};
+}
 export function lampSites() {
   const sites:Point[]=[];
   for(const road of avenues) for(let x=20;x<=220;x+=20)

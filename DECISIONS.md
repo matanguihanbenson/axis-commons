@@ -1608,3 +1608,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Verified in local build and test fixtures. No deployment.
 - Source: src/world/city/roadMotion.ts, voyage.ts, exchange.ts, archipelago.ts, world.ts, vehicleScale.ts, web/src/isometric/links.ts, journeyView.ts, survey.ts and islandRoutes.ts
+
+### D-135
+- Date: 22 December 2026
+- Area: Shared street traffic and supplier bays
+- Context: D-134 aligned speed and signals, but a scheduled road pose could still pass through a queue, a person or another arriving vehicle.
+- Decision: Supersede the road timetable portion of D-134 for live play. The host admits each vehicle into a lane and advances the local and regional drivers together with stepTraffic. Each client interpolates by vehicle identity. A ride transfers its passenger after the actual drop-off and final walk. A supplier reserves one receiving bay, yields to pedestrians, holds the affected lanes while maneuvering and vacates them while unloading.
+- Alternatives considered: Adjusting departure offsets, replaying a precomputed drive on each client or hiding vehicles when they overlap.
+- Why: Queues depend on other drivers, current pedestrians, grip and turns. Opposing trucks arriving at a single bay can otherwise prevent each other from reversing out.
+- Evidence: tests/journeys.test.ts exercises simultaneous tunnel arrivals on all four shores. tests/roadNetwork.test.ts covers a local blocker, pedestrian clearance, lane release, competing deliveries and frame interpolation. tests/archipelago.test.ts drives two live passenger trips with the world clock.
+- Status: agent's call, pending owner
+- Outcome: All 163 tests passed, including the simulated two-player bus crossing and return taxi. This was a local host replay. Browser frame rate was not measured. The underwater portion uses elapsed travel time. Surface arrival depends on the receiving lane.
+- Source: src/world/city/roadFleet.ts, roadNetwork.ts, islandRoads.ts, freight.ts, traffic.ts, simulation.ts, src/world/world.ts, src/server.ts, web/src/isometric/stream.ts and links.ts

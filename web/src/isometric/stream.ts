@@ -1,11 +1,12 @@
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import type {Point} from "../../../src/protocol.js";
-import type { CityFrame } from "../../../src/world/city/frame.js";
+import type { CityFrame,MotorPose } from "../../../src/world/city/frame.js";
 
 // Both clients display the same short interval behind the host. A late frame
 // can hold a pose but never invent a new call or move through a red signal.
 export class CityStream {
   private frames:CityFrame[]=[];
+  private motorIndex=new WeakMap<CityFrame,Map<string,MotorPose>>();
   private offset=Infinity;
   private index=new WeakMap<CityFrame,Map<string,CityFrame["actors"][number]>>();
 
@@ -39,7 +40,20 @@ export class CityStream {
     const mix=(x:number,y:number)=>x+(y-x)*t;
     let actors=this.index.get(b);
     if(!actors) this.index.set(b,actors=new Map(b.actors.map(p=>[p.id,p])));
-    return {...a,clock:mix(a.clock,b.clock),serverNow:target,
+    const rotate=(x:number,y:number)=>x+t*Math.atan2(Math.sin(y-x),Math.cos(y-x));
+    let motors=this.motorIndex.get(b);
+    if(!motors && b.motors) this.motorIndex.set(b,motors=new Map(b.motors.map(p=>[p[0],p])));
+    const v=a.journey,w=b.journey;
+    const journey=v && w && v.place===w.place && v.stage===w.stage && Math.hypot(w.x-v.x,w.y-v.y)<3 ?
+      {...v,x:mix(v.x,w.x),y:mix(v.y,w.y),z:mix(v.z,w.z),heading:rotate(v.heading,w.heading),u:mix(v.u,w.u)}:v;
+    return {...a,clock:mix(a.clock,b.clock),serverNow:target,journey,
+      motors:a.motors?.map((p):MotorPose=>{
+        if(!near(p[1],p[2])) return p;
+        const q=motors?.get(p[0]);
+        if(!q || (p[1]-q[1])**2+(p[2]-q[2])**2>9) return p;
+        return [p[0],mix(p[1],q[1]),mix(p[2],q[2]),rotate(p[3],q[3]),p[4],p[5],p[6],
+          p[7]!=null && q[7]!=null?mix(p[7],q[7]):p[7],mix(p[8]??0,q[8]??0)];
+      }),
       cars:a.cars.map(([x,y,state,job,direction,vertical,heading,target,ramp,speed,door],i)=>{
         const next=b.cars[i];
         if (state==="depot" || !tracking && !near(x,y) || !next || (next[0]-x)**2+(next[1]-y)**2>64) return a.cars[i];

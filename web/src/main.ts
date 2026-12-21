@@ -396,7 +396,7 @@ function drawFrame(now:number) {
   const stamp = Date.now();
   const me = self();
   const sample=cityStream.sample(stamp,camera,app.screen.width,app.screen.height);
-  const crossing=passage.render(sample?.clock??0);
+  const crossing=passage.render(sample?.clock??0,sample?.journey);
   const scenePlace=crossing?.place??currentPlace;
   const townView=scenePlace===townSquareMap.id,isle=outer(scenePlace);
   worldGround.visible=townView;
@@ -455,12 +455,12 @@ function drawFrame(now:number) {
   depthLayer.visible=!isle;
   islandScene(scenePlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
     !isle?[]:visible.flatMap((m,i)=>passage.waiting.has(m.id)?[]:[{...players[i],id:m.id,name:m.id===memberId?"You":m.displayName,
-      role:avatarRole(m),...walkStep(m,stamp)}]),scenePlace!==currentPlace?[]:sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer);
+      role:avatarRole(m),...walkStep(m,stamp)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer,sample?.motors);
   travelling(crossing,sample?.clock??0,memberId,avatarRole(me),climate?.tint??0xffffff,climate?.lights??0);
   if(isle) {
     destinationMarker.visible=false;
     people.finish();
-    soundscape(undefined,center,people.fleet,climate?.weather==="Rain",sample?.clock,crossing);
+    soundscape(sample,center,people.fleet,climate?.weather==="Rain",sample?.clock,crossing);
     updateLocationLabel();
     buy.hidden=true;
     return;
@@ -996,11 +996,11 @@ function connect(): void {
     }
     if (payload?.type==="hall") {
       if(payload.place===currentPlace) hallTime=payload.serverNow;
-      if (payload.place===currentPlace) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
+      if (payload.journey || payload.place===currentPlace) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
       return;
     }
     if (payload?.type==="city") {
-      if (isTown()) cityStream.receive(payload);
+      if (payload.journey || isTown()) cityStream.receive(payload);
       return;
     }
     if (payload && payload.type === "presence") {

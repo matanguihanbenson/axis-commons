@@ -175,7 +175,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         body.rotation=0;
         cabin.texture=Texture.EMPTY;
       } else {
-        const name=turnFrame(frames,car.model??0,facing<0,yaw,car.kind==="private"?undefined:car.kind,door);
+        const name=turnFrame(frames,car.model??0,facing<0,yaw,car.kind==="private" || car.kind==="truck"?undefined:car.kind,door);
         body.texture=frames.get(name)!;
         cabin.texture=frames.get(name+"Lit")!;
       }

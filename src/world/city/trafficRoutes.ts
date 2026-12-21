@@ -8,8 +8,15 @@ export interface RoadBand {
   firstLaneY: number;
   lastLaneY: number;
   crossings: readonly number[];
+  // Parallel bands share a junction, but each has its own queue.
+  edge?:number;
+  sidewalk?:number;
+  green?:(seconds:number,vertical:boolean)=>boolean;
+  walkSignal?:(seconds:number,vertical:boolean)=>boolean;
+  intersections?:readonly number[];
 }
 export const profiles = {
+  truck: { length: 3.65, cruise: 2.9, acceleration: .88, dwell: 10 },
   private: { length: 2.28, cruise: 3.68, acceleration: 1.52, dwell: 2.8 },
   taxi: { length: 2.2, cruise: 3.3, acceleration: 1.35, dwell: 4 },
   bus: { length: 4.15, cruise: 2.55, acceleration: 0.85, dwell: 7 },
@@ -18,7 +25,7 @@ export const profiles = {
 };
 
 export interface Route {
-  kind: VehicleKind | 'private';
+  kind: VehicleKind | 'private' | 'truck';
   road: RoadBand;
   direction: 1 | -1;
   stop: number;

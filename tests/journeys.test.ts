@@ -4,6 +4,8 @@ import {createTownSquareMap} from "../src/world/map.js";
 import {islandMap,islands,terminals,Passage,companies} from "../src/world/city/archipelago.js";
 import {airService,airPassengers} from "../src/world/city/airService.js";
 import {exchange} from "../src/world/city/exchange.js";
+import {RoadNetwork} from "../src/world/city/roadNetwork.js";
+import {islandRoad} from "../src/world/city/islandRoads.js";
 import {channel,itinerary,main} from "../src/world/city/voyage.js";
 import {avenueVehicle,offsets,loopTrain} from "../src/world/city/outerLoop.js";
 import {vehicleHeadlights} from "../src/world/city/vehicleLighting.js";
@@ -98,6 +100,33 @@ test("island through traffic holds the same world position at a red light and re
   assert.ok(Math.hypot(held.x-approach.x,held.y-approach.y)<.5);
   assert.ok(Math.hypot(still.x-held.x,still.y-held.y)<.001);
   assert.ok(Math.hypot(moving.x-still.x,moving.y-still.y)>2);
+});
+
+test("simultaneous tunnel arrivals queue on both axes and respect island pedestrians",()=>{
+  for(const {id} of islands.slice(1)) {
+    const {vertical,sign}=channel(main,id),direction=sign>0?1:-1;
+    const road=islandRoad(vertical,120,2);
+    const net=new RoadNetwork(false);
+    const start={road,direction,at:direction>0?0:239} as const;
+    for(const name of ["first","second","third"]) {
+      const m=net.spawn(name,id,"bus",start);
+      net.run(net.join(m,id,start));
+    }
+    const person=vertical?{x:120,y:direction===1?28:212}:{x:direction===1?28:212,y:120};
+    let passed=0;
+    for(let ms=100;ms<=90000;ms+=100) {
+      net.step([],[],new Map([[id,ms<=40000?[person]:[]]]),ms,1);
+      const lane=net.traffic(id);
+      for(const [i,v] of lane.entries()) {
+        const d=(v.x-(vertical?person.y:person.x))*direction;
+        if(ms<=40000) assert.ok(d<=-v.length/2-1,id+" crossing blocked");
+        if(d>3) passed++;
+        if(i>0) assert.ok((lane[i-1].x-v.x)*direction>=v.length+.55,id+" bus queue overlapped");
+      }
+    }
+    assert.equal(net.traffic(id).length,3);
+    assert.ok(passed>0,id+" lane reopened");
+  }
 });
 
 test("only the owner's carried car can join a tunnel trip and it keeps its model",()=>{

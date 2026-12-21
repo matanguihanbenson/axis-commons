@@ -55,11 +55,24 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
     assert.ok(res.ok,res.message);
     assert.ok(!act(id,{kind:"move",direction:"left"}).ok);
   }
-  const arrival=world.getSnapshot(home,"ana").passport!.trip!.arriveAfter!;
-  now+=arrival-1000;world.stepCity(arrival-1000,100);
+  const advanceUntil=(ready:()=>boolean)=>{
+    const limit=now+720000;
+    while(now<limit && !ready()) {
+      now+=1000;
+      world.stepCity(1000);
+    }
+    if(!ready()) {
+      const traffic=world.hallFrame(east);
+      const lanes=traffic && "motors" in traffic?traffic.motors?.filter(([id,,y])=>
+        id.startsWith("regional/") || Math.abs(y-116)<.5):[];
+      assert.fail(JSON.stringify([world.roadView("ana"),world.roadView("ben"),lanes]));
+    }
+  };
   assert.equal(world.getPlace("ana"),home);
   assert.equal(world.getSnapshot(home,"ana").passport?.trip?.to,east);
-  now+=1100;world.stepCity(1100,100);
+  advanceUntil(()=>world.roadView("ana")?.stage==="Glass passage");
+  assert.equal(world.getPlace("ana"),home);
+  advanceUntil(()=>world.getPlace("ana")===east && world.getPlace("ben")===east);
   assert.equal(world.getPlace("ana"),east);
   assert.equal(world.getPlace("ben"),east);
   assert.notDeepEqual(store.getPosition("ana"),store.getPosition("ben"));
@@ -67,8 +80,7 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
   assert.ok(r.ok,r.message);
   now+=12000;world.stepCity(12000,100);
   assert.ok(act("ana",{kind:"voyage",to:home,mode:"taxi",target:terminals(home).center}).ok);
-  const back=world.getSnapshot(east,"ana").passport!.trip!.duration;
-  now+=back+100;world.stepCity(back+100,100);
+  advanceUntil(()=>world.getPlace("ana")===home);
   assert.equal(world.getPlace("ana"),home);assert.equal(world.getPlace("ben"),east);
   assert.equal(world.cityFrame().clock,world.hallFrame(east)?.clock);
 });

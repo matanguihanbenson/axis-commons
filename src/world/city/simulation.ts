@@ -1,4 +1,5 @@
 import {enterPassage} from "./islandLinks.js";
+import type {RoadNetwork} from "./roadNetwork.js";
 import {Households} from "./households.js";
 import {Residences} from "./residences.js";
 import {PlayerCars} from "./playerCars.js";
@@ -182,7 +183,8 @@ export class City {
   }
 
   // The host calls this only while the town is occupied. Rendering never advances this clock.
-  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point,line:Line)=>void,streetBudget=ms) {
+  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point,line:Line)=>void,streetBudget=ms,
+    roads?:RoadNetwork,outside=new Map<string,Point[]>()) {
     // Weather and departures use elapsed time even when the host stalls.
     // Sample each dwell window to avoid skipping boarding or disembarkation.
     const streetTime=Math.min(ms,streetBudget);
@@ -197,7 +199,8 @@ export class City {
       const tick=Math.floor((i+1)*streetTime/count)-Math.floor(i*streetTime/count),dt=tick/1000;
       this.clock+=tick;
       const sky=climateAt(this.clock,this.date);
-      parkStep(this.fleet,dt,this.clock);
+      const street=roads?.traffic("town-square");
+      parkStep(street?.length?street:this.fleet,dt,this.clock);
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
       for (const c of this.residents) walkCitizen(c,dt*(1-.22*sky.cover-.055*sky.wet),this.random,line=>this.book(c.id,line,c));
       this.homes.step(this.clock,sky.hour);
@@ -217,8 +220,12 @@ export class City {
       for (const [id,until] of this.waves) if (until<=this.clock) this.waves.delete(id);
       const pedestrians=this.residents.filter(c=>!c.busy &&
         (roadX.has(Math.round(c.x)) || roadY.has(Math.round(c.y))));
-      stepTraffic(this.fleet,[...players,...pedestrians],this.clock,sky.grip);
-      for(const v of this.fleet) if(v.state==="depot") enterPassage(v,this.clock);
+      const people=[...players,...pedestrians];
+      if(roads) roads.step(this.fleet,people,outside,this.clock,sky.grip);
+      else {
+        stepTraffic(this.fleet,people,this.clock,sky.grip);
+        for(const v of this.fleet) if(v.state==="depot") enterPassage(v,this.clock);
+      }
     }
   }
 

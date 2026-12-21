@@ -5,7 +5,7 @@ import type {ActorPose} from "../../../src/world/city/frame.js";
 import {Container,Graphics,Sprite,Text,Texture} from "pixi.js";
 import type {Point} from "../../../src/protocol.js";
 import {companies,landmarks,extent,avenues,outer,islands,crossings,metroStops,terminals,lane} from "../../../src/world/city/archipelago.js";
-import {green,walkSignal,deliveryAt,bridgeHeight,shuttle,lampSites,supplyY} from "../../../src/world/city/islandSchedule.js";
+import {green,walkSignal,deliveryAt,bridgeHeight,shuttle,lampSites,supplyY,islandWalker} from "../../../src/world/city/islandSchedule.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import {projectWorldPoint} from "./projection.js";
 import {avenueVehicle,trainTrack} from "../../../src/world/city/outerLoop.js";
@@ -309,7 +309,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
   let links:ReturnType<typeof linkTraffic>|undefined;
   const facing=new Map<string,number>();
   type Walker=Point & {id:string;name:string;role:string;dx:number;dy:number};
-  return (city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number,town:Container)=>{
+  return (city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number,town:Container,motors?:import("../../../src/world/city/frame.js").MotorPose[])=>{
     root.visible=outer(city);
     const air=project(terminals(city).air),port=project(terminals(city).port);
     const near=(p:Point,pad=400)=>Math.abs(p.x-focus.x)<w+pad && Math.abs(p.y-focus.y)<h+pad;
@@ -322,7 +322,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       portArt(s,city,showAir);
     }
     links??=linkTraffic(town,depth,textures,dolls);
-    links(city,s,near,tint,lights);
+    links(city,s,near,tint,lights,motors);
     if(!root.visible) return;
     if(!current) build(city);
     const theme=islands.find(i=>i.id===city)!;
@@ -370,7 +370,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
         if(window) {window.tint=0xffffff;window.alpha=lights;window.zIndex+=.1;}
       }
     }
-    for(const road of avenues) for(const vertical of [false,true]) for(const side of [-1,1]) {
+    if(!motors) for(const road of avenues) for(const vertical of [false,true]) for(const side of [-1,1]) {
       for(let lane=0;lane<4;lane++) for(let k=0;k<6;k++) {
         const p=avenueVehicle(s,vertical,side,road,lane,k);
         const id=[road,vertical,side,lane,k].join();
@@ -393,7 +393,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       const carriage=sprite("metro"+n,p,()=>transportArt("metro",p.heading),280,false,222,true);
       if(carriage) carriage.anchor.y=.63;
     }
-    for(const [i,c] of companies.entries()) {
+    if(!motors) for(const [i,c] of companies.entries()) {
       const v=deliveryAt(i,s);
       sprite("delivery"+i,v,()=>transportArt("truck",v.side<0?Math.PI:0,c.brand,c.supplier),282);
       if(v.parked) {
@@ -403,14 +403,8 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       }
     }
     for(let i=0;i<110;i++) {
-      const u=(s*(1+i%4*.13)+i*9.73)%48,side=u<24?1:-1;
-      let row=facingRow(-side,-side);
-      const p={x:(i%2?86:126)+Math.abs(24-u),y:[86,96,106,113,126,136,151][i%7]};
-      if(i%12===0) {
-        const t=(s+i*1.65)%36;
-        row=facingRow(t<18?-1:1,t<18?1:-1);
-        p.x=108+((i/12)%3-1)*.52;p.y=110+20*(1-Math.abs(t-18)/18);
-      }
+      const p=islandWalker(i,s);
+      const row=facingRow(p.dx-p.dy,p.dx+p.dy);
       sprite("ped"+i,p,()=>dolls("visitor"+i,i%6?"blue":"red",row,Math.floor(s*8+i)%6),78,false,bridgeHeight(p),i%12===0);
     }
     for(const a of arrivals) {

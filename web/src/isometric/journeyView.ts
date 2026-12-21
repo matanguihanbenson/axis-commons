@@ -21,7 +21,8 @@ export function journeyView() {
     const v=itinerary(trip,clock||trip.start);
     const text=v.stage+" · "+islands.find(i=>i.id===trip.to)?.name;
     if(caption.textContent!==text) caption.textContent=text;
-    bar.value=(clock-trip.start)/trip.duration;
+    if(trip.live) bar.removeAttribute("value");
+    else bar.value=(clock-trip.start)/trip.duration;
     if(panel.hidden) panel.hidden=false;
     return v;
   };
@@ -100,9 +101,9 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
   const vehicle=parent.addChild(new Container()),vehicleShadow=vehicle.addChild(ellipse(110,44,0x12233a,.3));
   const vehicleBody=vehicle.addChild(new Sprite()),vehicleLit=vehicle.addChild(new Sprite());
   return (v:View|undefined,clock:number,id:string,role:string,tint:number,lights:number)=>{
-    root.visible=!!v;
-    vehicle.visible=!!v?.vehicle;
-    if(!v) return;
+    root.visible=!!v && !v.onRoad;
+    vehicle.visible=!!v?.vehicle && !v.onRoad;
+    if(!v || v.onRoad) return;
     root.position.copyFrom(projectWorldPoint(v,TOWN_SQUARE_HEIGHT,v.z));
     const {walk,mode,heading,stage}=v;
     const secs=clock/1000;

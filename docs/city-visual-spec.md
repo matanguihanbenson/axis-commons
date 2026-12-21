@@ -184,3 +184,9 @@ The follow-up two-client rainy-night ride-only check boarded both players onto `
 ### D-134 · Island vehicle scale, signals and drop-off
 
 Road vehicles use the same profile-derived pixel width on the city, outer islands and passenger-trip overlays. Cross-island trips follow the bus or taxi cruise profiles and wait through red signal phases. The shared route timer keeps a bus or taxi visible as the passenger reaches the curb and continues along the destination road. Releasing a camera drag restores the normal canvas cursor. The latest `npm test` run passed all 157 tests; the Chromium airport-pan check also passed with the cursor-release assertion.
+
+### D-135 · Traffic at the tunnel and shop deliveries
+
+The live world uses the same street simulation for city drivers, island traffic and booked road journeys. A vehicle waiting inside a portal takes its turn when the receiving lane has space. The passenger camera follows that vehicle. The client draws one road sprite per driver and uses its own travel overlay during the underwater leg. Road arrival times change with the queue.
+
+A delivery truck turns into a bay beside the shop. Drivers behind it wait during the maneuver. The opposite lane must clear for a far-side turn. Both lanes reopen while the handler unloads. The truck checks the sidewalk and waits for room to reverse before it rejoins traffic. A second supplier for the same bay waits off the street until the first truck has cleared it.

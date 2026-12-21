@@ -100,7 +100,7 @@ export function junction(car:TrafficVehicle,turn:Turn) {
 // The opposing lanes have matching offsets, so both tangencies are the
 // same distance from the curb. Give a longer wheelbase a wider path.
 export function turnInset(car:TrafficVehicle) {
-  return insideEdge+Math.max(.28,(car.length-1.3)*.32);
+  return (car.road.edge??insideEdge)+Math.max(.28,(car.length-1.3)*.32);
 }
 export function bendSpeed(car:TrafficVehicle,turn:Turn,grip:number) {
   const near=car.direction*turn.direction*(car.road.vertical?-1:1)>0;
@@ -133,5 +133,5 @@ export function roundCorner(car:TrafficVehicle,dt:number,grip=1) {
   car.terminal=car.kind==="bus" && car.road.id==="station-avenue";
   route.turns.shift();
   route.reserved=route.curve=route.heading=undefined;
-  if(!route.turns.length) {car.stop=route.at;car.served=false;}
+  if(!route.turns.length) {car.stop=route.at;car.served=!Number.isFinite(route.at);}
 }

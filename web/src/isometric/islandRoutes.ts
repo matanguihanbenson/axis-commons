@@ -152,6 +152,8 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
         if(button.hidden) close();else draw();
       }
     },
-    render(clock:number) {return trip(pass.trip,clock);}
+    render(clock:number,live?:import("../../../src/world/city/voyage.js").View) {
+      return trip(pass.trip?.live && live?{...pass.trip,live}:pass.trip,clock);
+    }
   };
 }

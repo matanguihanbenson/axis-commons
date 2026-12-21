@@ -1,4 +1,7 @@
-import {passengers,connectingTraffic} from "./city/islandLinks.js";
+import {passengers} from "./city/islandLinks.js";
+import {RoadNetwork} from "./city/roadNetwork.js";
+import {regionalTraffic} from "./city/freight.js";
+import {bridgeHeight} from "./city/islandSchedule.js";
 import {islandMap,outer,Passage,type Passport} from "./city/archipelago.js";
 import {phoneLine} from "./city/ridePlanner.js";
 import { climateAt } from "./city/climate.js";
@@ -99,7 +102,13 @@ export function validateMove(
 export class World {
   liveCalendar=false;
   private city?:City;
-  private readonly passage=new Passage();
+  private readonly roads=new RoadNetwork();
+  private readonly passage=new Passage(this.roads);
+  private regionalStarted=false;
+
+  roadView(id:string) {
+    return this.passage.players.get(id)?.trip?.live;
+  }
   private destination(place:string) {
     if(outer(place) && !this.maps.has(place)) this.maps.set(place,islandMap(place));
     return this.maps.get(place);
@@ -310,16 +319,25 @@ export class World {
     const now=this.now();
     if(this.liveCalendar) city.date=new Date(now).toISOString().slice(0,10);
     const previousNight=climateAt(city.clock,city.date).night;
+    if(!this.regionalStarted) {
+      regionalTraffic(this.roads);
+      this.regionalStarted=true;
+    }
     const pedestrians:Point[]=[];
-    for (const id of this.connected) {
-      if (this.isTravelling(id) || this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
+    const outside=new Map<string,Point[]>();
+    for(const id of this.connected) {
+      const place=this.currentPlaceId(id);
+      if(outer(place) && !outside.has(place)) outside.set(place,[]);
+      const row=place==="town-square"?pedestrians:outside.get(place);
+      if(!row || this.isTravelling(id) || this.cars.seated(id) || city.bookings.get(id)?.vehicle ||
+         city.bookings.get(id)?.platformSlot!==undefined) continue;
       const path=this.activePaths.get(id);
       const position=this.store.getPosition(id);
-      if (!position) continue;
-      if (!path) { pedestrians.push(position); continue; }
-      const n=completedWalkSteps(path.stepDurationsMs,now-path.startedAt);
-      pedestrians.push(n ? path.waypoints[n-1] : path.start);
-      if (path.waypoints[n]) pedestrians.push(path.waypoints[n]);
+      if(!position) continue;
+      const n=path?completedWalkSteps(path.stepDurationsMs,now-path.startedAt):0;
+      const here=path?(n?path.waypoints[n-1]:path.start):position;
+      for(const p of [here,path?.waypoints[n]])
+        if(p && (row===pedestrians || !bridgeHeight(p))) row.push(p);
     }
     let changed=false;
     city.step(ms,pedestrians,(id,point,line)=>{
@@ -330,7 +348,7 @@ export class World {
         if(end && nearStop(end,line.hail.target)) this.walk(id,end);
       }
       changed=changed || arrived;
-    },streetBudget);
+    },streetBudget,this.roads,outside);
     if(this.passage.advance(city.clock,(id,place,p)=>{
       if(!this.transfer(id,place,p)) return false;
       if(this.passage.players.get(id)?.trip?.mode==="car") this.cars.valet(id,place,p);
@@ -343,9 +361,9 @@ export class World {
     const station=stationFor(place);
     const deck=deckAt(place);
     if(outer(place)) {
-      const {clock,date,fleet}=this.streets();
-      return {type:"hall",place,clock,date,serverNow:this.now(),
-        actors:[...passengers(place,clock),...connectingTraffic(fleet,place,clock),...this.cars.islandCars(place)]};
+      const {clock,date}=this.streets();
+      return {type:"hall",place,clock,date,serverNow:this.now(),motors:this.roads.poses(place),
+        actors:[...passengers(place,clock),...this.cars.islandCars(place)]};
     }
     if (!station && !deck && !inside(place)) return;
     const city=this.streets();
@@ -356,6 +374,7 @@ export class World {
 
   cityFrame() {
     const frame=this.streets().snapshot(this.now(),id=>this.connected.has(id) && this.currentPlaceId(id)==="town-square");
+    frame.motors=this.roads.poses("town-square");
     frame.actors.push(...passengers("town-square",frame.clock),...this.cars.islandCars("town-square"));
     return frame;
   }

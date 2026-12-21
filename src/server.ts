@@ -148,7 +148,23 @@ function updateTownClock() {
       if (!memberId || !world.isConnected(memberId) || socket.readyState!==WebSocket.OPEN ||
           socket.bufferedAmount>=128*1024) continue;
       const place=world.getPlace(memberId);
-      if (place==="town-square") socket.send(packet??=JSON.stringify(world.cityFrame()));
+      const journey=world.roadView(memberId);
+      if(journey) {
+        // Only the passenger receives their camera track. A traveler
+        // approaching another shore needs traffic, not its member roster.
+        if(journey.place==="town-square") {
+          const frame=world.cityFrame();
+          if(place!==journey.place) {
+            frame.riders=frame.riders.filter(r=>r.npc);
+            frame.drivers=frame.drivers?.map(d=>({...d,id:""}));
+            frame.waves=[];
+          }
+          socket.send(JSON.stringify({...frame,journey}));
+        } else {
+          const hall=world.hallFrame(journey.place);
+          if(hall) socket.send(JSON.stringify({...hall,journey}));
+        }
+      } else if (place==="town-square") socket.send(packet??=JSON.stringify(world.cityFrame()));
       else {
         const hall=world.hallFrame(place);
         if (hall) socket.send(JSON.stringify(hall));

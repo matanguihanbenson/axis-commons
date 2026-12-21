@@ -12,12 +12,14 @@ import {profiles} from "../src/world/city/trafficRoutes.js";
 import {City} from "../src/world/city/simulation.js";
 import {CityStream} from "../web/src/isometric/stream.js";
 import type {CityFrame} from "../src/world/city/frame.js";
+import {driver} from "../src/world/city/islandRoads.js";
 
 test("each wheelbase reaches both tangencies without a jump on all eight bends",()=>{
   const fleet=cityFleet();
   for(const kind of Object.keys(profiles) as (keyof typeof profiles)[]) {
-    const car=fleet.find(v=>v.kind===kind)!;
     const h=TRAFFIC_ROADS[3],v=CROSS_TRAFFIC[2];
+    const car=kind==="truck"?driver("delivery",kind,"town-square",{road:h,direction:1,at:10}):
+      fleet.find(v=>v.kind===kind)!;
     for(const [road,end] of [[h,v],[v,h]]) for(const direction of [1,-1] as const) for(const sign of [-1,1] as const) {
       const turn={road:end,direction:sign};
       const journey:Journey={turns:[turn],curve:0,reserved:true,at:50,label:"Test"};

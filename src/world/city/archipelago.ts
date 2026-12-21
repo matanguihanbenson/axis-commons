@@ -1,4 +1,5 @@
-import {route,type Leg} from "./voyage.js";
+import {route,type Leg,type View} from "./voyage.js";
+import type {RoadNetwork} from "./roadNetwork.js";
 import {metroPeriod,metroOffset} from "./outerLoop.js";
 import type {Point} from "../../protocol.js";
 import type {TileMap} from "../map.js";
@@ -78,7 +79,7 @@ export const travelModes=["bus","taxi","car","ferry","yacht","flight","jet","hel
 export type Mode=typeof travelModes[number];
 export type TravelIntent={kind:"voyage";to:string;target:Point;mode:Mode} |
   {kind:"ticket";to:string} | {kind:"registerCraft";mode:Mode};
-export type Trip={model?:number;legs?:Leg[];departAt?:number;arriveAfter?:number;arrived?:boolean;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
+export type Trip={live?:View;model?:number;legs?:Leg[];departAt?:number;arriveAfter?:number;arrived?:boolean;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
 export type Passport={trip?:Trip;ticket?:string;owned:Mode[]};
 export const privateCraft=(m:Mode)=>m==="yacht" || m==="jet" || m==="helicopter";
 export const boarding=(id:string,m:Mode)=>{
@@ -86,6 +87,7 @@ export const boarding=(id:string,m:Mode)=>{
   return m==="ferry" || m==="yacht"?t.port:m==="flight" || m==="jet" || m==="helicopter"?t.air:m==="metro"?t.rail:undefined;
 };
 export class Passage {
+  constructor(private roads?:RoadNetwork) {}
   readonly players=new Map<string,Passport>();
   act(id:string,from:string,p:Point,action:TravelIntent,clock:number,map:(to:string)=>TileMap|undefined,model?:number) {
     const pass=this.players.get(id)??{owned:[]} as Passport;
@@ -121,6 +123,12 @@ export class Passage {
       pass.trip={from,to,mode,start:clock,departAt,arriveAfter:arrival-clock,duration:arrival-clock,origin:stop,target:{x:target.x,y:target.y}};
       return;
     }
+    if(this.roads && (mode==="car" || mode==="taxi" || mode==="bus")) {
+      const trip=this.roads.book(from,to,p,target,mode,clock,map,model);
+      if(!trip) return "No safe curb found. Walk closer to an avenue and try again.";
+      pass.trip=trip;
+      return;
+    }
     const legs=route(mode,from,to,p,target,clock,map);
     if(!legs.length) return "No safe curb found. Walk closer to an avenue and try again.";
     const duration=legs.reduce((total,leg)=>total+leg.ms,0);
@@ -133,7 +141,7 @@ export class Passage {
     let changed=false;
     for(const [id,pass] of this.players) {
       const t=pass.trip;
-      if(!t) continue;
+      if(!t || t.live && t.live.stage!=="Arrived") continue;
       if(!t.arrived&&clock>=t.start+(t.arriveAfter??t.duration)&&arrive(id,t.to,t.target)) {
         t.arrived=true;
         changed=true;
