@@ -144,3 +144,13 @@ test("an incident can dispatch a responder from a perpendicular boulevard",()=>{
   assert.equal(driver.request,job.id);
   assert.equal(driver.x,job.at);
 });
+
+test("the viaduct clears the built parcels and animal pens throughout the loop",()=>{
+  for(let d=0;d<trackLength;d+=.5) {
+    const p=trackAt(d);
+    for(const h of HABITATS) assert.ok(Math.hypot(h.x-p.x,h.y-p.y)>18,h.sprite);
+    const overlap=TOWN_SQUARE_BUILDING_FOOTPRINTS.find(b=>
+      Math.abs(b.x+1-p.x)<3 && Math.abs(b.y+1-p.y)<3);
+    assert.ok(!overlap,overlap?.id+" under track at "+p.x+","+p.y);
+  }
+});

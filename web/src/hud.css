@@ -116,3 +116,16 @@
   .location-caption {letter-spacing:0;font-size:8px}
   .location-name {font-size:14px}
 }
+#viewTools {position:absolute;z-index:9;display:flex;gap:6px;right:16px;top:calc(var(--edge) + clamp(148px,16vw,204px));flex-direction:column}
+#viewTools button {background:#19384a;color:#fff4d8;border:2px solid #e5b862;box-shadow:0 3px #132739;border-radius:10px;padding:7px 12px;font-weight:700;font-size:13px}
+#viewTools button[aria-pressed=true] {background:#16645b}
+#world {touch-action:none}
+@media(max-width:700px){#viewTools{top:124px;right:9px}#viewTools button{font-size:11px;padding:6px}}
+dialog.journey {background:#fef0cf;color:#152f40;margin:auto;border:4px solid #182e42;border-radius:18px;padding:15px;max-height:94dvh;width:min(94vw,72dvh);text-align:center;overflow:auto}
+.journey::backdrop {background:#05172299}
+.journey h2,.journey p {margin:0 0 9px}
+.journey button,.journey select {background:#185460;color:white;padding:8px;border:1px solid #f9ce76;border-radius:7px;cursor:pointer;font-weight:700}
+.lineMap {position:relative;margin:4px auto 12px}
+.lineMap canvas {width:100%;display:block;border-radius:9px}
+.lineMap button {position:absolute;transform:translate(-50%,-50%);width:clamp(14px,3.9%,30px);aspect-ratio:1;min-height:0;min-width:0;padding:0;border-radius:100%;border:3px solid #fff1b9;background:#b63e44;box-shadow:0 1px 3px #122f40}
+.lineMap button:hover,.lineMap button:focus-visible {background:#1b7bc3;outline:3px solid #fff}

@@ -196,7 +196,7 @@ for (const x of [59,63,67]) prop("bench",x,35,96);
 const styles = ["florist","books","mart","bakery","dessert","post","apartment","hotel"];
 for (const [row,y] of [3,13,22,32,39,49,59,67].entries()) {
   for (const [i,x] of [5,11,16,26,32,38,44,54,60,66].entries()) {
-    if (x===16 || (x===26 && y===49) || (y===67 && x===66)) continue;
+    if (y===3 && x>=16 || x===16 || (x===26 && y===49) || (y===67 && x===66)) continue;
     if (y===49 && (x===5 || x===66)) {
       shop("hospital",x,y);
       continue;
@@ -232,27 +232,27 @@ for (const lot of LOT_SPECS) {
   for (const tile of lot.tiles) fill(tile.x, tile.y, 1, 1, "grass");
 }
 
-// The west and east gates open onto the same station forecourt.
-export const ZOO={x:9,y:105};
+// Across the boulevard from the fair, outside the railway corridor.
+export const ZOO={x:59,y:105};
 export const FAIR={x:28,y:105};
 export const HABITATS=[
-  {sprite:"panda",x:5,y:97},{sprite:"giraffe",x:10,y:97},
-  {sprite:"penguin",x:5,y:102},{sprite:"elephant",x:10,y:102},
-  {sprite:"flamingo",x:5,y:108},{sprite:"zebra",x:10,y:108}
+  {sprite:"panda",x:55,y:97},{sprite:"giraffe",x:60,y:97},
+  {sprite:"penguin",x:55,y:102},{sprite:"elephant",x:60,y:102},
+  {sprite:"flamingo",x:55,y:108},{sprite:"zebra",x:60,y:108}
 ];
-export const inZoo=(p:Point)=>p.x>=3 && p.x<=15 && p.y>=94 && p.y<=111;
+export const inZoo=(p:Point)=>p.x>=53 && p.x<=65 && p.y>=94 && p.y<=111;
 export const inFair=(p:Point)=>p.x>=25 && p.x<=46 && p.y>=94 && p.y<=111;
-fill(3,94,13,18,"plaza");
+fill(53,94,13,18,"plaza");
 fill(25,94,22,18,"plaza");
-fill(14,105,7,1,"sidewalk");
+fill(52,105,7,1,"sidewalk");
 for (const h of HABITATS) prop(h.sprite,h.x,h.y,378,3);
-for (const y of [94,111]) for(let x=3;x<=46;x+=2) {
-  if(x>15 && x<25) continue;
+for (const y of [94,111]) for(let x=25;x<=65;x+=2) {
+  if(x>46 && x<53) continue;
   prop(x%4===1?"tree":"pink",x,y,178);
 }
-for(const [x,y] of [[4,99],[12,106],[7,105],[29,108],[34,101],[39,105],[45,101]])
+for(const [x,y] of [[54,99],[62,106],[57,105],[29,108],[34,101],[39,105],[45,101]])
   prop("bench",x,y,91);
-prop("zooGate",9,104,206);
+prop("zooGate",59,104,206);
 prop("fairGate",26,104,220);
 shop("wheel",32,96);
 shop("carousel",38,96);
@@ -264,7 +264,7 @@ for (const x of [30,33,37,41,44]) {
   prop("parasol",x,103,146);
   prop("flowers",x+1,109,116);
 }
-for (const x of [4,9,14,27,32,38,43]) prop("lamp",x,100,58);
+for (const x of [54,59,64,27,32,38,43]) prop("lamp",x,100,58);
 export const districtStops: Array<Point & {name:string}>=[];
 const centers=["fountain","office","gazebo","mall","tower","tree","apartment","museum","tower","gazebo",
   "gate","gazebo","fountain","bridge","pink","pink","clock","cinema","mall","office",
@@ -273,8 +273,8 @@ for (let d=1;d<DISTRICTS.length;d++) {
   const ox=d%DISTRICT_COLUMNS*DISTRICT_SIZE,oy=Math.floor(d/DISTRICT_COLUMNS)*DISTRICT_SIZE;
   const open=(x:number,y:number,w:number,h:number)=>{
     if (x<ox+3 || y<oy+3 || x+w>ox+DISTRICT_SIZE-3 || y+h>oy+DISTRICT_SIZE-3) return false;
-    if(d===5 && x<47 && y<=112 && y+h>=93) return false;
-    if(RAIL_COLUMNS.some(r=>r>=x-1 && r<x+w+1)) return false;
+    if(d===5 && y<=112 && y+h>=93) return false;
+    if(y<8 || y<348 && y+h>340 || RAIL_COLUMNS.some(r=>r>=x-3 && r<x+w+3)) return false;
     if (BOULEVARDS.some(b=>b>=x-2 && b<x+w+2) ||
         TOWN_SQUARE_ROADS.some(r=>r.startY+1>=y-2 && r.startY+1<y+h+2)) return false;
     for (let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) if (townSquareBlocked.has(i+","+j)) return false;
@@ -284,7 +284,7 @@ for (let d=1;d<DISTRICTS.length;d++) {
   if (d===5) {
     hx=32;hy=104;
     districtStops.push({name:DISTRICTS[d],x:32,y:109});
-    shop("apartment",54,103);
+    shop("apartment",6,103);
   } else {
   for (const y of [32,35,26,20,8,48,57]) {
     const x=[32,24,38,18,48,6].find(x=>open(ox+x,oy+y,8,7));

@@ -1,3 +1,4 @@
+import { railPicker } from "./railPicker.js";
 import { Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { COUNTER, EXIT, FARE, GATE, LOAD, stationFor } from "../../../src/world/city/station.js";
@@ -69,6 +70,7 @@ export function concourse(textures:Map<string,Texture>,dolls:Awaited<ReturnType<
   let pending:"loadCard"|"ride"|undefined;
   let selected:Line|undefined;
   const choose=(line:Line)=>{selected=line;};
+  railPicker(routes);
   function sync(place:string,credits:number,clock:number) {
     const next=stationFor(place);
     if (next!==hall) {

@@ -221,7 +221,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     root.position.copyFrom(boarding??foot(pose,town));
     root.zIndex = boarding ? boarding.y : town ? depthKey(pose, 18) : pose.y;
     root.scale.set(town ? 1 : .66);
-    root.alpha = pose.opacity ?? 1;
+    root.alpha = boarding?.inLift ? 0 : pose.opacity ?? 1;
     if (!name && root.alpha > .25) hits.push({root,pose,call});
     const walking = !reduced && (boarding?boarding.walking:["walk","push","cycle","escape"].includes(action));
     view.row = boarding ? (walking?facingRow(-boarding.direction,boarding.direction):0) : facingRow(facing,pose.dy ?? facing,view.row);
@@ -233,12 +233,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     art.position.set(down?31:0,action==="ride"?-12:0);
     const detail = view.detail;
     if(detail.visible) detail.clear();
-    detail.visible=!!boarding?.inLift || view.wavingUntil>performance.now() || waves.includes(id) ||
+    detail.visible=view.wavingUntil>performance.now() || waves.includes(id) ||
       !["walk","wait","rest","idle"].includes(action);
-    if(boarding?.inLift) {
-      detail.rect(-32,-82,64,85).fill({color:0x8be1df,alpha:.12}).stroke({width:4,color:0x28445a});
-      detail.rect(-34,-85,68,5).rect(-34,0,68,6).fill(0xf4bb60);
-    }
     if (view.caption.text!==(pose.label ?? "")) view.caption.text = pose.label ?? "";
     view.caption.visible = !boarding && !!pose.label;
     if (view.wavingUntil > performance.now() || waves.includes(id)) {
@@ -384,5 +380,5 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const [x,y]=frame.cars[index];
     return {x,y};
   }
-  return {draw,traffic,finish,pick,commuter,get calls(){return calls;},hits,wave,vehicle};
+  return {fleet,draw,traffic,finish,pick,commuter,get calls(){return calls;},hits,wave,vehicle};
 }

@@ -18,6 +18,10 @@
       <button id="menuButton" type="button" aria-label="Player menu" aria-expanded="false" aria-controls="panel">
         <canvas id="portrait" width="36" height="36" aria-hidden="true"></canvas><span>Menu</span>
       </button>
+      <div id="viewTools">
+        <button id="recenter" title="Recenter (Home)" hidden>Recenter</button>
+        <button id="sound" aria-pressed="false">Sound off</button>
+      </div>
       <button id="mini" aria-label="Open city map" aria-haspopup="dialog" title="City map (M)">
         <canvas width="300" height="300" id="miniMap"></canvas><span>City map</span>
       </button>
@@ -66,6 +70,7 @@
       <section id="motoring" aria-label="Driving and underground parking" aria-live="polite" hidden></section>
       <section id="concourse" aria-label="Station counter and gates" hidden>
         <strong id="balance"></strong><button id="loadCard"></button>
+        <button id="stationMap">Station map</button>
         <select id="departures" aria-label="Train destination"></select>
         <button id="tapCard"></button><button id="leaveRail">Exit station</button>
         <span id="railWait" role="status"></span>

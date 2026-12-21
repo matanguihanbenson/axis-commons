@@ -1440,3 +1440,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Walking and driving improved in the recorded rain sample. Zoom stalls and the stable 60 FPS target remain open.
 - Source: web/src/isometric, web/src/main.ts, scripts/two-player-fps.mjs and scripts/fps-setup.mjs
+
+### D-121
+- Date: 21 December 2026
+- Area: Station access and rail alignment
+- Context: Lifts looked detached from the hall. Raised tracks overlapped roofs and passed close to the animal exhibits.
+- Decision: Enclose both lifts in a common station shell, reveal passengers at the numbered platform exits and retain paid access timing. Reserve the horizontal return corridor, relocate the zoo across the boulevard and serve it from the eastbound curb. Add a selectable station map and start phone bookings on the city map.
+- Alternatives considered: Raising the track over buildings or making the shafts transparent.
+- Why: The passenger route starts inside. A clear corridor protects the layout when new buildings are added.
+- Evidence: tests/connected.test.ts samples the entire line, ride routes and gates.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, src/world/city/transit.ts and web/src/isometric/railway.ts
+
+### D-122
+- Date: 21 December 2026
+- Area: Looking and listening
+- Context: The owner requested dragging away from the player, recentering and spatial sound.
+- Decision: Pan on a seven-pixel drag without submitting a walk. Recenter by button, Home, Escape or movement keys. Offer opt-in synthesized traffic and rail sound, panned and attenuated from the viewport with a cooldown on horns.
+- Alternatives considered: A permanently locked camera or loading third-party samples.
+- Why: The user can explore silently or listen from their chosen view with no asset fees.
+- Evidence: web/src/isometric/survey.ts and citySounds.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/main.ts, web/src/isometric/survey.ts and citySounds.ts

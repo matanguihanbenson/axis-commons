@@ -106,7 +106,7 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
   function open(kind:StreetMode|"city"=mode) {
     if(!wasOutside) return;
     if(kind!=="city") mode=kind;
-    expanded=kind==="city";
+    expanded=true;
     if(!app.open) app.showModal();
     if(!active() && !selected) clear();
     else refresh();

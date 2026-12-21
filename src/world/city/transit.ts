@@ -36,7 +36,7 @@ export const LINES:Line[]=stopPairs.map(([mode,from,to])=>({id:[mode,from.id,to.
 // These services leave the park heading west and use a connecting boulevard.
 for (const [mode,to,dropSide] of [
   ["bus",{id:"fair",name:"Orchard Fair",x:31,y:90},1],
-  ["taxi",{id:"zoo",name:"Canopy Zoo",x:14,y:86},-1],
+  ["taxi",{id:"zoo",name:"Canopy Zoo",x:56,y:90},1],
   ["taxi",gardens,-1]
 ] as const) {
   const from=mode==="bus"?{...plaza,x:39}:plaza;

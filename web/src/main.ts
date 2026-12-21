@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 import { poseCanvas } from "./isometric/spritePages.js";
+import { survey } from "./isometric/survey.js";
+import { citySounds } from "./isometric/citySounds.js";
 import { viewCenter } from "./isometric/streaming.js";
 import {phoneApp} from "./isometric/phone.js";
 import { buildings } from "./isometric/interiorControls.js";
@@ -40,6 +42,8 @@ const scenes = new Map([
   ["cafe-corner", cafeScene]
 ]);
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
+const surveying=survey(canvas,document.querySelector<HTMLButtonElement>("#recenter")!);
+const soundscape=citySounds(document.querySelector<HTMLButtonElement>("#sound")!);
 if (!canvas) {
   throw new Error("Missing canvas.");
 }
@@ -397,11 +401,13 @@ function drawFrame(now:number) {
   const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
+  const free=surveying.focus(camera,townView?{x:currentMap.width,y:currentMap.height}:undefined);
   camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
-    ...(aboard || deckPoint || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
+    ...(free || aboard || deckPoint || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
     anchor:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : townView ? .64 : .5,
     scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
   },now-lastFrame,reducedMotion);
+  if(free) {camera.x=free.x;camera.y=free.y;}
   const {scale}=camera;
   worldLayer.scale.set(scale);
   worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
@@ -422,6 +428,7 @@ function drawFrame(now:number) {
     positionAlongWalk(m,stamp,false) ?? myPosition);
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,center,width/scale,height/scale,climate);
+  soundscape(frame,center,people.fleet,climate?.weather==="Rain");
   if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
   for(const npc of npcs) {
     if(townView) {
@@ -616,6 +623,7 @@ function switchPlace(place: string, revision?: string): void {
     explore.cancel();
     cityStream.clear();
     notice.hidden = true;
+    surveying.reset();
     currentPlace = place;
     const garage=deckAt(place);
     const room=inside(place);

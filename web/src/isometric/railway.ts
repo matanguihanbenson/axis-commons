@@ -12,7 +12,7 @@ const pitch=3.28;
 const ink=0x233048;
 const elevated=(p:Point,z=RAIL_HEIGHT)=>projectWorldPoint(p,TOWN_SQUARE_HEIGHT,z);
 export const trainPoint=(clock:number,id="train")=>elevated(trainAt(clock/1000,trains.indexOf(id)),RAIL_HEIGHT+42);
-// A rider travels in a glass lift from the paid concourse, then walks
+// Riders stay inside the paid concourse until the platform lift opens. Walk
 // along the correct side of the station. Reverse that motion on arrival.
 export function platformPoint(rider:RiderView,clock:number) {
   const slot=rider.platformSlot,line=routeById.get(rider.line);
@@ -25,7 +25,7 @@ export function platformPoint(rider:RiderView,clock:number) {
   const lift=Math.min(1,t/.64),walk=Math.max(0,(t-.64)/.36);
   const i=slot%10,offset=Math.ceil((i+1)/2)*(i%2?1:-1)*.72;
   const p=elevated({x:stop.x-2+side*(2.08+(slot<10?-.17:.13)*walk),
-    y:stop.y+offset*walk+(i%2?.16:-.16)*(1-walk)},10+RAIL_HEIGHT*lift*lift*(3-2*lift));
+    y:stop.y+offset*walk+(i%2?.16:-.16)*(1-walk)},10+RAIL_HEIGHT);
   return {...p,side,inLift:lift<1,walking:walk>0 && walk<1,
     direction:Math.sign(offset)*(exiting?-1:1)};
 }
@@ -185,30 +185,39 @@ export function railway(layer:Container) {
   }
     const y=station.y;
     const base=project(0,y,0);
-    // The hall's paid passage runs beneath the tracks to both lifts.
+    // Enclose both shafts in the station, directly below the platform doors.
     const front=project(.12,y+1.36,0);
     const wall=(x:number,w:number,h:number,c:number,b=0)=>{
       const a=front.x+64*x, v=front.y+32*x-b;
       piers.poly([a,v,a+64*w,v+32*w,a+64*w,v+32*w-h,a,v-h]).fill(c);
     };
+    const shell=RAIL_HEIGHT-18;
+    wall(-2.67,5.18,shell,ink);
+    wall(-2.58,5,shell-9,0x246378);
+    fascia(piers,2.63,y-1.45,shell,2.81,shell,ink);
+    fascia(piers,2.64,y-1.36,shell-8,2.64,shell-11,0x31808b);
+    for(let j=0;j<11;j++) {
+      wall(-2.49+j*.44,.38,39,0x85d4cb,146);
+      wall(-2.47+j*.44,.065,37,0xe3ffff,147);
+    }
+    for(let j=0;j<6;j++) fascia(piers,2.65,y-1.34+j*.44,shell-22,.34,53,0x9edbc7);
+    wall(-2.64,5.17,8,0xf3c669,133);
     wall(-1.5,2.93,130,ink);
     wall(-1.45,2.8,116,0xeabb7a);
-    fascia(piers,1.55,y-1.32,127,2.68,127,ink);
-    fascia(piers,1.55,y-1.26,119,2.56,111,0xd69761);
+    fascia(piers,2.66,y-1.32,127,2.68,127,ink);
+    fascia(piers,2.66,y-1.26,119,2.56,111,0xd69761);
     for(let k=0;k<6;k++) {
       wall(-1.38+.45*k,.37,78,ink,16);
       wall(-1.34+.45*k,.29,68,0x81cdc3,21);
-      fascia(piers,1.55,y-1.2+.4*k,95,.31,83,ink);
-      fascia(piers,1.55,y-1.16+.4*k,89,.23,72,0x5497a1);
+      fascia(piers,2.66,y-1.2+.4*k,95,.31,83,ink);
+      fascia(piers,2.66,y-1.16+.4*k,89,.23,72,0x5497a1);
     }
-    fascia(piers,1.55,y-.52,94,1,94,ink);
-    for(const offset of [-.45,.01]) fascia(piers,1.56,y+offset,86,.39,82,0xbde7ce);
-    top(piers,1.56,y-.56,4,.74,1.1,0xffc24d);
-    top(piers,1.56,y-.83,95,.56,1.66,0x216061);
-    fascia(piers,2.12,y-.83,95,1.66,12,0xeebe57);
-    top(piers,-1.52,y-1.54,129,3.2,3.08,ink);
-    top(piers,-1.43,y-1.48,132,3.01,2.94,0x338781);
-    for(let j=0;j<8;j++) top(piers,-1.4,y-1.4+j*.36,136,2.94,.12,0x7cc8b7);
+    fascia(piers,2.66,y-.52,94,1,94,ink);
+    for(const offset of [-.45,.01]) fascia(piers,2.67,y+offset,86,.39,82,0xbde7ce);
+    top(piers,2.67,y-.56,4,.74,1.1,0xffc24d);
+    top(piers,2.67,y-.83,95,.56,1.66,0x216061);
+    fascia(piers,3.23,y-.83,95,1.66,12,0xeebe57);
+    top(piers,-2.56,y-1.46,shell,5.18,2.84,0x466877);
     top(deck,-2.45,y-4.4,z+8,1.1,8.8,0xe7ca9c);
     top(deck,1.39,y-4.4,z+8,1.18,8.8,0xf6ddb1);
     fascia(deck,2.57,y-4.4,z+8,8.8,40,ink);
@@ -232,12 +241,9 @@ export function railway(layer:Container) {
     }
     for(const side of [-1,1]) {
       const p=project(2.08*side,y,0);
-      // Keep the glazing outside the station roof and rail bed.
       const lift=deck;
-      lift.rect(p.x-39,p.y-z-91,78,z+92).fill(ink)
-        .rect(p.x-34,p.y-z-85,68,z+85).fill(0x366273)
-        .rect(p.x-29,p.y-z-83,24,z+82).fill(0x79b4bf);
-      for(let i=0;i<6;i++) lift.rect(p.x-35,p.y-43*i-9,70,5).fill(0x27354a);
+      lift.rect(p.x-39,p.y-z-91,78,96).fill(ink)
+        .rect(p.x-34,p.y-z-85,68,89).fill(0x366273);
       lift.rect(p.x-40,p.y-z-94,80,9).fill(0xf4ce79);
       lift.rect(p.x-33,p.y-z-41,66,46).fill(0x182d3d);
       for(const dx of [-30,2]) {
