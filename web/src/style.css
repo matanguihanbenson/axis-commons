@@ -492,26 +492,30 @@ ul {
 #choices select { background:#ffeabd; color:#183935; border-radius:.65rem; font:inherit; padding:.62rem; width:100%; }
 @media(max-width:650px) { #almanac { font-size:.58rem; } }
 
-#motoring:not([hidden]) {
+:is(#motoring,#residence):not([hidden]) {
   position:absolute; z-index:10; left:50%; bottom:1rem; transform:translateX(-50%);
   width:min(96vw,32rem); background:#153b38f7; color:#fff1cf; border:2px solid #ffdf94;
   border-radius:12px; padding:.7rem; display:flex; align-items:center; justify-content:center;
   flex-wrap:wrap; gap:.4rem; box-shadow:0 4px #17243270; max-height:46vh; overflow:auto;
 }
-#motoring :is(strong,small) { width:100%; text-align:center; }
-#motoring :is(button,select) {
+:is(#motoring,#residence) :is(strong,small) { width:100%; text-align:center; }
+:is(#motoring,#residence) :is(button,select) {
   min-height:40px; min-width:36px; max-width:100%; padding:.48rem; border:none;
   border-radius:6px; font:700 .84rem system-ui; background:#ffe3a0; color:#163932; cursor:pointer;
 }
-#motoring button:hover {background:#ffbd60}
-#motoring button:disabled {opacity:.4}
-#motoring :is(#driveCar,#boardCar,#claimCar,#enterParking,#useLift) {background:#83eecc}
-#motoring :focus-visible {outline:3px solid white;}
+:is(#motoring,#residence) button:hover {background:#ffbd60}
+:is(#motoring,#residence) button:disabled {opacity:.4}
+:is(#motoring,#residence) :is(#driveCar,#boardCar,#claimCar,#enterParking,#useLift) {background:#83eecc}
+:is(#motoring,#residence) :focus-visible {outline:3px solid white;}
 #preview canvas {image-rendering:pixelated;vertical-align:middle}
-#app:has(#motoring:not([hidden])) :is(.move-hint,#mapTools,#rideStatus,#guide,#joystick,#buy,#visit) {display:none}
-#app:has(#motoring:not([hidden])) #notice {bottom:49vh}
+#app:has(:is(#motoring,#residence):not([hidden])) :is(.move-hint,#mapTools,#rideStatus,#guide,#joystick,#buy,#visit) {display:none}
+#app:has(:is(#motoring,#residence):not([hidden])) #notice {bottom:49vh}
 @media(max-width:550px){
   #mapTools button:not(#events) {font-size:.85rem}
-  #motoring:not([hidden]) {bottom:.5rem;padding:.5rem;gap:.3rem;font-size:.83rem;}
-  #motoring :is(button,select) {font-size:.78rem;padding:.42rem;}
+  :is(#motoring,#residence):not([hidden]) {bottom:.5rem;padding:.5rem;gap:.3rem;font-size:.83rem;}
+  :is(#motoring,#residence) :is(button,select) {font-size:.78rem;padding:.42rem;}
 }
+#app:has(#residence:not([hidden])) #motoring {display:none}
+#residence button.primary {background:#83eecc}
+#residence button:disabled {opacity:.55;cursor:default}
+#residence button[id^=floor] {min-width:40px}

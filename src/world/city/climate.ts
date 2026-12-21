@@ -58,6 +58,8 @@ export function climateAt(ms:number) {
   const wet=clamp(water/2.2),cover=clamp(snow/18);
   // Approximate treated traffic lanes. Snow remains deepest at the edges.
   const grip=(1-.24*wet)*(1-.46*cover);
+  // Automatic lighting overlaps twilight so lamps are already on at dusk.
+  const lights=hour<12?clamp((7-hour)/1.2):clamp((hour-17.2)/1.3);
   const phase=hour<5 || hour>=19.5?"Night":hour<7.5?"Sunrise":hour<12?"Morning":
     hour<16.5?"Afternoon":"Sunset";
   const right=light.findIndex(([h])=>h>hour);
@@ -69,6 +71,6 @@ export function climateAt(ms:number) {
   const minutes=Math.floor(minute%1440);
   const pad=(n:number)=>String(n).padStart(2,"0");
   return {season,weather,hour,phase,tint,month:months[month],temperature:air.temperature,
-    water,snow,cover,wet,grip,night:hour<6.3 || hour>17.7,
+    water,snow,cover,wet,grip,lights,night:lights>0,
     time:pad(Math.floor(minutes/60))+":"+pad(minutes%60)};
 }

@@ -178,6 +178,41 @@ async function parkingDrive() {
   } finally {ana.close();ben.close();}
 }
 
+async function buildingVisit() {
+  const {properties,buildingId,desk,threshold}=await import("../dist/src/world/city/properties.js");
+  const {lift}=await import("../dist/src/world/city/decks.js");
+  const b=properties.find(p=>p.id==="hotel-44-49");
+  const ana=new Client("ana"),ben=new Client("ben");
+  await Promise.all([ana.open(),ben.open()]);
+  async function doAction(client,action,value,ok=true) {
+    const result=await client.request({kind:"building",action,value,building:b.id});
+    if(result.ok!==ok) throw Error(action+" returned "+JSON.stringify(result));
+  }
+  try {
+    await ana.join();await ben.join();
+    await Promise.all([moveTo(ana,b.door),moveTo(ben,{x:b.door.x+1,y:b.door.y})]);
+    await doAction(ana,"enter");await doAction(ben,"enter");
+    await Promise.all([moveTo(ana,desk),moveTo(ben,desk)]);
+    await doAction(ana,"claim",302);
+    await doAction(ben,"claim",302,false);
+    await doAction(ben,"claim",303);
+    await Promise.all([moveTo(ana,lift),moveTo(ben,lift)]);
+    await doAction(ana,"lift",3);await doAction(ben,"lift",3);
+    await sleep(300);
+    record("Shared hotel floor",[ana,ben].every(c=>c.presence?.place===buildingId(b,3) &&
+      c.presence.members.length===2) && ana.presence.residence.hotel.unit===302 &&
+      ben.presence.residence.hotel.unit===303,"Two occupants and two different room keys.");
+    const door=threshold(302);
+    await Promise.all([moveTo(ana,door),moveTo(ben,{x:door.x+1,y:door.y})]);
+    await doAction(ben,"unlock",302,false);
+    await doAction(ana,"unlock",302);
+    await sleep(300);
+    record("Private suite",ana.presence.place===buildingId(b,3,302) && ben.presence.place===buildingId(b,3) &&
+      ana.presence.members.length===1 && ben.presence.members.length===1,
+      "The other key was refused and hallway presence stayed separate.");
+  } finally {ana.close();ben.close();}
+}
+
 async function standardChecks() {
   const ana = new Client("ana");
   const ben = new Client("ben");
@@ -414,6 +449,7 @@ async function standardChecks() {
 let exitCode = 0;
 try {
   if(process.argv.includes("--cars")) await parkingDrive();
+  else if(process.argv.includes("--rooms")) await buildingVisit();
   else await standardChecks();
 } catch (error) {
   console.error(error);

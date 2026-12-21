@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { buildings } from "./isometric/interiorControls.js";
+import { inside, interiorMap, levelName } from "../../src/world/city/properties.js";
 import { deckMap, deckAt } from "../../src/world/city/decks.js";
 import { motoring } from "./isometric/motoring.js";
 import { atmosphere } from "./isometric/atmosphere.js";
@@ -160,6 +162,7 @@ let textures: Map<string, PIXI.Texture>;
 let camera:ReturnType<typeof followCamera>|undefined;
 let lastFrame = 0;
 let worldGround: PIXI.Container;
+let propertyUI:ReturnType<typeof buildings>;
 let driving:ReturnType<typeof motoring>;
 let hall:ReturnType<typeof concourse>;
 let cafeGround: PIXI.Container;
@@ -259,7 +262,7 @@ function walkTo(target: Point) {
   clearKeyboardIntent();
   canvas.focus({ preventScroll:true });
   if (!hasJoined) return toast("Still joining. Try again in a moment.");
-  const kind = deckAt(currentPlace)?'parking':currentScene.tiles[target.y]?.[target.x];
+  const kind = (inside(currentPlace) || deckAt(currentPlace))?'parking':currentScene.tiles[target.y]?.[target.x];
   if (!kind) return toast("That is beyond the waterfront. Pick a spot on land.");
   if (isTown() && kind === "building" && target.x >= 31 && target.x <= 33 && target.y >= 31 && target.y <= 33) {
     target = TOWN_SQUARE_CAFE_DOOR;
@@ -321,7 +324,8 @@ function formatRemaining(ms: number): string {
 function updateLocationLabel(mode?:string) {
   const p = here();
   const station=STATIONS.find(s=>nearStop(p,s));
-  const label = deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
+  const room=inside(currentPlace);
+  const label = room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
     station ? station.name : inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
@@ -385,7 +389,7 @@ function drawFrame(now:number) {
   const mine=riders.find(r=>r.id===memberId);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
-  camera = followCamera(camera,deckAt(currentPlace)?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
+  camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
     ...(aboard || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
     anchor:stationFor(currentPlace) ? .435 : aboard ? .52 : watching ? .43 : townView ? .64 : .5,
     scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
@@ -406,7 +410,7 @@ function drawFrame(now:number) {
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
-  if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame);
+  if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,camera,width/scale,height/scale,climate);
   if (stationFor(currentPlace)) for(const pose of cityStream.sample(stamp)?.actors??[]) people.draw(pose,false);
   for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
@@ -596,7 +600,8 @@ function switchPlace(place: string, revision?: string): void {
     notice.hidden = true;
     currentPlace = place;
     const garage=deckAt(place);
-    currentMap = garage?deckMap(garage):maps.get(place) ?? cafeMap;
+    const room=inside(place);
+    currentMap = room?interiorMap(room):garage?deckMap(garage):maps.get(place) ?? cafeMap;
     currentScene = scenes.get(place) ?? cafeScene;
     camera = undefined;
     clearKeyboardIntent();
@@ -715,6 +720,7 @@ function handlePresence(payload: any): void {
     switchPlace(String(payload.place), payload.revision ? String(payload.revision) : undefined);
   }
   driving.sync(currentPlace,payload.parking,payload.railClock);
+  propertyUI.sync(currentPlace,payload.residence,payload.railClock);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];
   const me = members.find((item) => item.id === memberId);
@@ -978,6 +984,9 @@ function clearKeyboardIntent(): void {
 
 window.addEventListener("keydown", (event) => {
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
+  if(event.key.toLowerCase()==="e" && !event.repeat && !driving?.seated && !explore?.booked && propertyUI?.interact()) {
+    event.preventDefault();return;
+  }
   if ((isTown() || deckAt(currentPlace)) && driving?.key(event.key.toLowerCase(),event.repeat)) {event.preventDefault();return;}
   if (event.key.toLowerCase() === "e" && !event.repeat && explore) {
     event.preventDefault();
@@ -1210,6 +1219,9 @@ const destinations: [string, Point, Visit?][] = [
 
 guide.addEventListener("change", () => {
   if (guide.value) {
+    if(guide.value==="apartment" || guide.value==="hotel") {
+      propertyUI.find(guide.value);guide.value="";return;
+    }
     const [,tile,target] = destinations[Number(guide.value)];
     if (target) explore.visit(target);
     else walkTo(tile);
@@ -1240,7 +1252,9 @@ async function start() {
   hall=concourse(textures,dolls,walkTo,send,toast);
   sceneLayer.addChild(hall.root);
   hall.sync(currentPlace,0,0);
-  driving=motoring(memberId,canvas,walkTo,send,here,()=>explore.cancel(),toast);
+  driving=motoring(memberId,canvas,walkTo,send,here,()=>explore.cancel(),toast,()=>propertyUI.elevator());
+  propertyUI=buildings(canvas,here,walkTo,driving.approach,send,()=>{explore.cancel();driving.cancel();},toast,dolls);
+  sceneLayer.addChild(propertyUI.root);
   sceneLayer.addChild(driving.root);
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
   depthLayer = worldLayer.addChild(new PIXI.Container());
@@ -1249,15 +1263,17 @@ async function start() {
   town = createTown(worldGround,depthLayer,textures,lamps);
   railLayer=worldLayer.addChild(new PIXI.Container());
   rail=railway(railLayer);
-  sky=atmosphere(app.stage,worldLayer,reducedMotion);
+  sky=atmosphere(app.stage,worldGround,reducedMotion);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform);
-  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send);
+  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send,propertyUI.visit);
   for (const [sprite,[name]] of Object.entries(landmarks)) {
     if (["train","boat","shelter"].includes(sprite)) continue;
     const target = town.targets.filter(t=>t.sprite===sprite && t.tile.y>=0 && t.tile.y<townSquareMap.height)
       .sort((a,b)=>manhattan(a.tile,TOWN_SQUARE_SPAWN)-manhattan(b.tile,TOWN_SQUARE_SPAWN))[0];
     if (target) destinations.push([name,target.tile,target]);
   }
+  guide.add(new Option("My apartment · or nearest","apartment"));
+  guide.add(new Option("My hotel · or nearest","hotel"));
   destinations.forEach(([name], index) => guide.add(new Option(name,String(index))));
   updateSeats();
   render();
@@ -1268,6 +1284,7 @@ async function start() {
       y:(event.clientY-rect.top)*app.screen.height/rect.height
     });
     if (stationFor(currentPlace)) return hall.click(p);
+    if (propertyUI.click(p)) return;
     if ((isTown() && !explore.booked || deckAt(currentPlace)) && driving.click(p)) return;
     const chair = !isTown() && cafeScene.seats.find(s => s.position.x === Math.floor(p.x/TILE) && s.position.y === Math.floor(p.y/TILE));
     if (chair) {

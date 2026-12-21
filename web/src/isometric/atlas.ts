@@ -143,7 +143,9 @@ export async function loadCity() {
     const pixels=silhouettes.get(frames.get(name)!)!;
     const motor=name.startsWith("auto") || sheets.motors.includes(name);
     if(!motor) add(name+"Snow",exposure(pixels,true,false));
-    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor));
+    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor,name));
+    if(["hotel","apartment","office","house","hospital","mall"].includes(name))
+      for(let n=1;n<4;n++) add(name+"Lit"+n,exposure(pixels,false,false,name,n));
   }
   return frames;
 }

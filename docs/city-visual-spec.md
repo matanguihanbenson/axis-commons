@@ -45,7 +45,7 @@ The host calendar starts on a representative March day at 08:00. Each game hour 
 
 Private cars have eight body styles and forty combinations of body and paint. Each owner has a home, a workplace and a fixed vehicle. Curbs connect to home garages or shared underground ramps. Parking is modeled at the entrance. Two general hospitals have four emergency bays between them. A reported collision triggers a dispatch, a medic pickup and an admission at a receiving hospital. Private cars and emergency vehicles cannot be booked as public transport.
 
-Twelve stalls sell snacks, fruit, drinks and flowers. One item costs one of four free visit tickets. The server verifies adjacency after arrival, deduplicates retries and returns bag contents only to the purchaser. Tickets and items are local, non-tradable and reset on a fresh join. The menu displays the balance and contents. Kape remains the playable indoor venue.
+Twelve stalls sell snacks, fruit, drinks and flowers. One item costs one of four free visit tickets. The server verifies adjacency after arrival, deduplicates retries and returns bag contents only to the purchaser. Tickets and items are local, non-tradable and reset on a fresh join. The menu displays the balance and contents. Kape remains open for café visits.
 
 
 ## Player vehicles and B1
@@ -53,6 +53,17 @@ Twelve stalls sell snacks, fruit, drinks and flowers. One item costs one of four
 Each eligible hotel or apartment entrance opens its own shared six-bay deck. The scene uses a top-down pixel floor with a mint lift zone, key kiosk, numbered spaces, bay lights, service cabinets and a striped ramp. Green means available and red means occupied or held. The overhead vehicle and the street sprite use the same model and paint. Select a destination to pull out, or a bay to reverse in.
 
 The host owns keys, bay assignments, reservations, routes, driving speed and manoeuvre times. Only co-present visitors see the other parked cars. Street clients follow a driver's vehicle using the same timed positions as other traffic. The shutter is recessed behind the walkable pavement. A curved driveway pose follows the transition from the gate to the lane. Queue calculations allow for zebra stripes on the far side of a junction. Idle drivers consider existing and inbound traffic when choosing an address.
+
+
+## Lobbies, keys and private rooms
+
+All apartment and hotel footprints have street entrances. A public B1 connects to the elevator of the same building. A building without an attached B1 omits that floor. The host creates the current interior map on first use, using the furniture rectangles shared with the pixel renderer. Lobbies have a staffed desk and seating, corridors have four numbered doors per floor, and private units have a bedroom, lounge, wardrobe and light switch. Apartments have kitchen counters and hotel rooms have a desk and luggage.
+
+The server checks completed walks, proximity, floor bounds, occupancy, and the requesting member's key. A hotel key and an apartment key are independent. A key marks a door only for its holder. A floor has shared presence and each unit has separate presence. No floor list exposes who holds a room.
+
+## Night lighting
+
+The ground and unlit sprite surfaces take the sky tint. Separate masks restore lit windows, signs and vehicle cabins. Window patterns vary with address and city hour. The streamed road blocks add poles, soft light on the pavement and wet streaks in rain. Decorative fixtures, markets and the fountain have their own light colors. Station and train lighting follows the same clock. Rail headlights and tail markers swap ends with the direction of travel. The room light switch affects only that room.
 
 ## Checks
 

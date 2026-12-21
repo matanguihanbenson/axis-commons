@@ -1,3 +1,4 @@
+import { siteLights, streetLights } from "./nightFX.js";
 import { garageViews } from "./garages.js";
 import type { CityFrame } from "../../../src/world/city/frame.js";
 import type { climateAt } from "../../../src/world/city/climate.js";
@@ -15,6 +16,8 @@ import { TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 import { depotArt } from "./depots.js";
 import { blocksInView, BLOCK, blockKey } from "./streaming.js";
 const project = (p: Point) => projectWorldPoint(p, TOWN_SQUARE_HEIGHT);
+const darken=(a:number,b:number)=>[16,8,0].reduce((rgb,k)=>
+  rgb | Math.round(((a>>k)&255)*((b>>k)&255)/255)<<k,0);
 const waterColor = 0x3faac2;
 
 function sea() {
@@ -144,8 +147,9 @@ function mosaic() {
 
 export function createTown(ground: Container, depth: Container, textures: Map<string, Texture>,lighting:Graphics) {
   type Site=Visit & {width:number;building?:boolean};
-  type Target=Site & {art:Sprite;lit?:Sprite;frost?:Sprite};
+  type Target=Site & {art:Sprite;glow?:ReturnType<typeof siteLights>;lit?:Sprite;frost?:Sprite};
   type Block={floor:Container;ink:Container;objects:Container[];sites:Target[];snow:Graphics;rain:Graphics};
+  const lamps=streetLights(depth);
   const parking=garageViews(depth);
   const grass=new Map<Sprite,number>();
   let currentSeason="";
@@ -213,6 +217,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     surface.addChild(rain,snow);
     depotArt(key,depth,block.objects);
     parking.load(key,block.objects);
+    lamps.load(key,block.objects);
     const shadows=ink.addChild(new Graphics());
     for (const site of catalog.get(key)??[]) {
       const {sprite,tile:p,width,building}=site;
@@ -234,11 +239,12 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         overlay.anchor.copyFrom(art.anchor);
         overlay.zIndex=art.zIndex+1;
         overlay.visible=false;
-        if(suffix==="Lit") overlay.blendMode="add";
         block.objects.push(overlay);
         return overlay;
       };
-      block.sites.push({...site,art,lit:mask("Lit"),frost:mask("Snow")});
+      const glow=siteLights(depth,art,sprite,!!building);
+      if(glow) block.objects.push(glow.light,glow.pool);
+      block.sites.push({...site,art,glow,lit:mask("Lit"),frost:mask("Snow")});
       if (sprite!=="boat") shadows.ellipse(center.x+width*.065,center.y,width*.47,width*(building ? .23:.12))
         .fill({color:0x382f28,alpha:.18});
       if (sprite==="fountain") {
@@ -263,7 +269,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       lights.get(art)?.destroy();
       lights.delete(art);
     }
-    for (const item of block.objects) {parking.remove(item);item.destroy({children:true});}
+    for (const item of block.objects) {lamps.remove(item);parking.remove(item);item.destroy({children:true});}
     for(const tile of block.floor.children) grass.delete(tile as Sprite);
     block.floor.destroy({children:true});
     block.rain.destroy();
@@ -345,15 +351,21 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
           tile.tint=season==="Winter"?0xccbbb7:season==="Autumn"?0xffc578:season==="Summer"?0xdbeb99:base;
         }
       }
+      const intensity=sky?.lights??0;
+      lamps.update(intensity,wet);
       lighting.clear();
-      for(const {art,sprite,building,tile,lit,frost} of shown) {
+      for(const {art,sprite,tile,lit,frost,glow} of shown) {
+        art.tint=sky?.tint??0xffffff;
         if(textures.has(sprite+"1")) {
           const frame=Math.floor(time/260+tile.y)%6;
           art.texture=textures.get(sprite+(frame||""))!;
         }
         if(["tree","pink","palm"].includes(sprite)) {
           art.texture=textures.get(sprite==="tree" && season==="Spring" && tile.x%3===0?"pink":sprite==="pink" && season!=="Spring"?"tree":sprite)!;
-          art.tint=season==="Autumn"?(tile.y%2?0xff8743:0xffce58):season==="Winter"?0xc7e1ff:0xffffff;
+          if(season==="Autumn" || season==="Winter") {
+            const base=season==="Winter"?0xc7e1ff:tile.y%2?0xff8743:0xffce58;
+            art.tint=darken(base,sky?.tint??0xffffff);
+          }
         }
         if(sprite==="boat") {
           const river={x:55.5,y:35.7+4.86*Math.sin(time/3700)};
@@ -362,7 +374,8 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         }
         const dx = Math.abs(focus.x - art.x), dy = art.y - focus.y;
         art.visible = dx < halfWidth + 200 && Math.abs(dy) < halfHeight + 650;
-        if(lit) lit.visible=art.visible && !!sky?.night;
+        if(lit) lit.visible=art.visible && intensity>0;
+        if(glow) glow.light.visible=glow.pool.visible=art.visible && intensity>0;
         if(frost) frost.visible=art.visible && cover>.005;
         if (!art.visible) continue;
         if(textures.has(sprite+"1")) {
@@ -383,19 +396,23 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
             lighting.circle(x,y,15).fill({color:c,alpha:.22});
             lighting.rect(x-4,y-4,8,8).fill(c);
           }
-        } else if(sky?.night && (building || sprite==="lamp" || sprite==="fairGate" || sprite==="zooGate")) {
-          const x=art.x,y=art.y-art.height*(building ? .18 : .84);
-          lighting.ellipse(x,y+24,74,29).fill({color:0xffcc58,alpha:.14});
-          lighting.circle(x,y,25).fill({color:0xffc147,alpha:.23});
-          lighting.rect(x-4,y-5,8,10).fill(0xffeea3);
-
         }
         const overlap = Math.min(art.width * .45 - dx, dy + 4, art.height - dy - 4);
         art.alpha = 1 - Math.min(following ? .93 : .72, Math.max(0, overlap / 30));
-        if(lit) lit.alpha=art.alpha*.9;
+        if(lit && intensity>0) {
+          // Stagger which floors are occupied across buildings and hours.
+          const phase=(tile.x*13+tile.y*5+Math.floor((sky!.hour+tile.x%3)/2))%4;
+          lit.texture=textures.get(sprite+"Lit"+phase)??textures.get(sprite+"Lit")!;
+          lit.alpha=art.alpha*intensity;
+        }
+        if(glow) {
+          glow.light.alpha=art.alpha*intensity;
+          glow.pool.alpha=.36*art.alpha*intensity;
+        }
         if(frost) {
           if(sprite==="pink" || sprite==="tree")
             frost.texture=textures.get((art.texture===textures.get("tree")?"tree":"pink")+"Snow")!;
+          frost.tint=sky?.tint??0xffffff;
           frost.alpha=art.alpha*cover;
         }
       }

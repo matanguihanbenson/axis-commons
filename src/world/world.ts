@@ -1,3 +1,6 @@
+import { climateAt } from "./city/climate.js";
+import { Residences } from "./city/residences.js";
+import { inside, interiorMap, sharedEntrance, type ResidenceView } from "./city/properties.js";
 import { PlayerCars } from "./city/playerCars.js";
 import { deckAt, deckMap, type GarageView } from "./city/decks.js";
 import { COUNTER, GATE, FARE, LOAD, hallId, stationFor } from "./city/station.js";
@@ -92,10 +95,13 @@ export function validateMove(
 
 export class World {
   private city?:City;
+  readonly residences=new Residences();
   readonly cars=new PlayerCars();
   private readonly cards=new Map<string,number>();
 
   private transfer(id:string,place:string,at:Point) {
+    const room=inside(place);
+    if(room && !this.maps.has(place)) this.maps.set(place,interiorMap(room));
     const deck=deckAt(place);
     if(deck && !this.maps.has(place)) this.maps.set(place,deckMap(deck));
     const map=this.maps.get(place)!;
@@ -276,13 +282,14 @@ export class World {
   }
 
   hasTownPlayers() {
-    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square" || deckAt(this.currentPlaceId(id)) || stationFor(this.currentPlaceId(id)));
+    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square" || deckAt(this.currentPlaceId(id)) || inside(this.currentPlaceId(id)) || stationFor(this.currentPlaceId(id)));
   }
 
   stepCity(ms:number,streetBudget=ms) {
     if (!this.hasTownPlayers()) return false;
     const city=this.streets();
     const now=this.now();
+    const previousNight=climateAt(city.clock).night;
     const pedestrians:Point[]=[];
     for (const id of this.connected) {
       if (this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
@@ -300,7 +307,7 @@ export class World {
       const arrived=station ? this.transfer(id,hallId(station.id),GATE) : this.transfer(id,"town-square",point);
       changed=changed || arrived;
     },streetBudget);
-    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed;
+    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock).night;
   }
 
   hallFrame(place:string) {
@@ -491,11 +498,14 @@ export class World {
     } else if (booked && ["walk","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
       result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
     } else switch (envelope.intention.kind) {
+      case "building":
       case "motor": {
         const id=activeMember;
         const at=id && this.store.getPosition(id);
         if(!id || !at || !this.connected.has(id)) result=fail("Join the game first.");
         else if(booked || this.inTransit(id,this.now())) result=fail("Finish your trip or walk first.");
+        else if(envelope.intention.kind==="building") result=this.residences.handle(id,this.currentPlaceId(id),at,envelope.intention,
+          (owner,place,p)=>this.transfer(owner,place,p));
         else result=this.cars.handle(id,this.currentPlaceId(id),at,envelope.intention,this.streets().clock,
           (owner,place,p)=>this.transfer(owner,place,p));
         break;
@@ -717,6 +727,7 @@ export class World {
       return fail("Unknown member.");
     }
     if (this.cars.seated(memberId)) return this.reconnect(memberId);
+    if(placeId && inside(placeId)) return fail("Enter through the building door.");
     const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;
     const map = this.maps.get(spawnPlaceId)!;
     const spawn = this.findAvailableSpawn(map, spawnPlaceId, memberId);
@@ -899,10 +910,10 @@ export class World {
     const next = active?.waypoints[completed];
     const origin = next ?? position;
     const occupied=this.occupied(placeId,memberId);
-    // Two people can select the same pickup before either sees the other's walk.
+    // Simultaneous arrivals can share the approach to a desk, doorway or stop.
     const pickups=placeId==="town-square" ? LINES.map(line=>line.from) : stationFor(placeId) ? [COUNTER,GATE] : [];
     if (occupied.has(destination.x+","+destination.y) &&
-        pickups.some(p=>p.x===destination.x && p.y===destination.y)) {
+        (sharedEntrance(placeId,destination) || pickups.some(p=>p.x===destination.x && p.y===destination.y))) {
       const alternate=this.findAvailableSpawn(map,placeId,memberId,destination);
       if (alternate && nearStop(alternate,destination)) destination=alternate;
     }
@@ -1691,6 +1702,7 @@ export class World {
     orbitPairs: Array<[string, string]>;
     lots: Array<Record<string, unknown>>;
     npcs: Array<Record<string, unknown>>;
+    residence?:ResidenceView;
     parking?:GarageView;
     railBalance?: number;
     railClock?: number;
@@ -1749,9 +1761,10 @@ export class World {
           ? []
           : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
       lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
+      residence: forMemberId?this.residences.view(targetPlace,forMemberId):undefined,
       parking: forMemberId && (targetPlace==="town-square" || deckAt(targetPlace)) ? this.cars.view(targetPlace,forMemberId) : undefined,
       railBalance: forMemberId && stationFor(targetPlace) ? this.cards.get(forMemberId)??0 : undefined,
-      railClock: stationFor(targetPlace) || deckAt(targetPlace) ? this.streets().clock : undefined,
+      railClock: stationFor(targetPlace) || inside(targetPlace) || deckAt(targetPlace) ? this.streets().clock : undefined,
       bag: forMemberId ? [...(this.purchases.get(forMemberId) ?? [])] : undefined,
       npcs: this.snapshotNpcs(targetPlace, now),
       serverNow: now

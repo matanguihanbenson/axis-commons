@@ -1,3 +1,4 @@
+import { glow } from "./nightFX.js";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { RAIL_HEIGHT, railPiers, STATIONS, TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
@@ -51,13 +52,13 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
     ctx.beginPath(); ctx.arc(...point(.45,y,8),5,0,Math.PI*2);ctx.fill();
   }
   side(.56,-1.6,3.2,14,79,outline);
-  side(.56,-1.55,3.1,18,72,"#d8e4ed");
+  side(.56,-1.55,3.1,18,72,night?"#7786ae":"#d8e4ed");
   side(.56,-1.55,3.1,21,14,"#2465b0");
   side(.56,-1.55,3.1,36,5,"#23c6c2");
   for (let i=0;i<6;i++) {
     const y=-1.49+i*.5;
     side(.56,y,.46,50,31,outline);
-    side(.56,y+.04,.36,53,24,night?"#fff1a0":"#31597b");
+    side(.56,y+.04,.36,53,24,night?"#fff5b5":"#31597b");
     side(.56,y+.04,.11,53,24,night?"#cc9452":"#599db1");
     side(.56,y+.04,.36,73,4,"#a0dee0");
     if (i===1 || i===4) {
@@ -67,7 +68,7 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
         side(.56,y+.05,.36,51,26,night?"#ffdc7c":"#29526d");
         side(.56,y+.2,.04,19,60,outline);
       } else {
-        side(.56,y+.03,.4,21,58,"#5d4845");
+        side(.56,y+.03,.4,21,58,night?"#ffc565":"#5d4845");
         side(.56,y+.03,.4,21,7,"#ffc749");
       }
     }
@@ -83,8 +84,8 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
     front(-.22,.44,81,6,"#ffae39");
   }
   roof(-.56,-1.6,1.12,3.2,93,outline);
-  roof(-.51,-1.55,1.02,3.1,93,"#fff4d8");
-  roof(-.44,-1.5,.12,3,93,"#ffffff");
+  roof(-.51,-1.55,1.02,3.1,93,night?"#91a1bc":"#fff4d8");
+  roof(-.44,-1.5,.12,3,93,night?"#bbcdea":"#ffffff");
   if (cab===-1) roof(-.48,-1.53,.96,.28,94,"#356485");
   for (const y of [-.94,.38]) {
     roof(-.32,y,.64,.59,94,"#7993ab");
@@ -232,7 +233,21 @@ export function railway(layer:Container) {
     label.anchor.set(.5);label.position.copyFrom(point);
     const arrival=group.addChild(new Text({text:"▲",style:{fontSize:26,fill:0xffef8c,stroke:{width:5,color:ink}}}));
     arrival.position.set(base.x+106,base.y+16);
-    return {group,station,point,lift:project(1,y+.22,0)};
+    const lit=group.addChild(new Container());
+    for(const j of [-4.2,4.2]) {
+      const post=project(2.31,y+j,z+10);
+      glow(lit,post.x,post.y-95,152,145,0xffba53,.75);
+      glow(lit,post.x,post.y,282,118,0xffb156,.43);
+    }
+    const glass=lit.addChild(new Graphics());
+    for(let k=0;k<6;k++) {
+      const u=-1.34+.45*k;
+      const a=front.x+u*64,v=front.y+u*32-21;
+      glass.poly([a,v,a+18,v+9,a+18,v-59,a,v-68]).fill(0xffcf73);
+      fascia(glass,1.55,y-1.16+.4*k,89,.23,72,0xffdd90);
+    }
+    glow(lit,base.x,base.y+5,430,234,0xffb24f,.29);
+    return {group,station,point,piers,deck,lit,lift:project(1,y+.22,0)};
   });
   const textures=new Map<string,Texture>();
   const rolling=layer.addChild(new Container());
@@ -240,7 +255,11 @@ export function railway(layer:Container) {
   const fleet=trains.map(()=>[ -1,0,1 ].map(index=>{
     const sprite=rolling.addChild(new Sprite());
     sprite.anchor.set(.5,100/146);
-    return {index,sprite};
+    const light=rolling.addChild(new Container());
+    const cabin=glow(light,0,0,283,93,0xffb641,.31);
+    const nose=glow(light,0,0,138,110,0xffdd85,.68);
+    const beam=light.addChild(new Graphics());
+    return {index,sprite,light,cabin,nose,beam};
   }));
   const platform=layer.addChild(new Container());
   platform.sortableChildren=true;
@@ -275,7 +294,11 @@ export function railway(layer:Container) {
         else if(span.art && !near(span.center,1500)) {span.art.destroy();span.art=undefined;}
       }
       for(const {p,piers} of pillars) piers.visible=near(p,310);
-      for(const {point,group,lift} of signs) {
+      const tint=night?0x7b83b1:0xffffff;
+      columns.tint=bridge.tint=tint;
+      for(const {point,group,lift,lit,deck,piers} of signs) {
+        lit.visible=night;
+        deck.tint=piers.tint=tint;
         group.visible=near(point,760);
         if(group.visible && onFoot && Math.abs(lift.x-focus.x)<170 && focus.y<lift.y && focus.y>lift.y-380)
           covered=true;
@@ -284,7 +307,8 @@ export function railway(layer:Container) {
       for(const [i,cars] of fleet.entries()) {
         const train=trainAt(clock/1000,i);
         const visible=near(elevated(train),630);
-        for(const {index,sprite} of cars) {
+        for(const {index,sprite,light,cabin,nose,beam} of cars) {
+          light.visible=visible && night;
           sprite.visible=visible;
           if(!visible) continue;
           const p=railSample(train.s,train.direction,index*pitch);
@@ -298,6 +322,21 @@ export function railway(layer:Container) {
           sprite.texture=textures.get(key)!;
           sprite.scale.set(mirror?-2:2,2);
           sprite.zIndex=Math.round(sprite.y);
+          if(night) {
+            const dx=(p.dx-p.dy)*64,dy=(p.dx+p.dy)*32;
+            light.zIndex=sprite.zIndex+1;
+            cabin.position.set(sprite.x+(mirror?-34:34),sprite.y-48);
+            cabin.rotation=Math.atan2(dy,dx);
+            const leading=index===train.direction;
+            nose.visible=index!==0;
+            nose.tint=leading?0xffe49e:0xff4331;
+            nose.position.set(sprite.x+1.55*index*dx,sprite.y+1.55*index*dy-37);
+            beam.clear();
+            if(leading) {
+              const x=nose.x,y=nose.y,u=x+index*dx*2.6,v=y+index*dy*2.6+25;
+              beam.poly([x,y,u-2*dy,v+dx*.5,u+2*dy,v-dx*.5]).fill({color:0xffefba,alpha:.24});
+            }
+          }
         }
       }
     }

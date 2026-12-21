@@ -59,6 +59,14 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   shadow.fill({ color: 0x17251f, alpha: 0.21 });
   root.addChild(shadow);
 
+  const panes = new PIXI.Graphics();
+  panes.label="room lights";
+  panes.visible=false;
+  panes.zIndex=1;
+  const windowFace=(graphic:PIXI.Graphics,points:Point[],color:number,stroke:number)=>{
+    quad(graphic,points,color,stroke);
+    quad(panes,points,0xffd680,0xffedbb);
+  };
   const walls = new PIXI.Graphics();
   quad(walls, [d, c, ct, dt], spec.front);
   quad(walls, [b, c, ct, bt], spec.side);
@@ -73,7 +81,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
       const center = (index + 0.5) / windowsPerFace;
       const half = windowWidth / 2;
       const window = new PIXI.Graphics();
-      quad(window, [
+      windowFace(window, [
         lerp(d, c, center - half, base),
         lerp(d, c, center + half, base),
         lerp(d, c, center + half, windowTop),
@@ -106,7 +114,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
       const center = (index + 0.5) / Math.max(1, Math.floor(spec.depth));
       const half = Math.min(0.16, 0.3 / spec.depth);
       const window = new PIXI.Graphics();
-      quad(window, [
+      windowFace(window, [
         lerp(b, c, center - half, base),
         lerp(b, c, center + half, base),
         lerp(b, c, center + half, windowTop),
@@ -183,7 +191,7 @@ export function createIsoBuilding(spec: IsoBuildingSpec, mapHeight: number): PIX
   doorStep.zIndex = 2;
   roofTrim.zIndex = 4;
   title.zIndex = 5;
-  root.addChild(walls, storefront, door, doorFrame, doorStep, roofTrim, title);
+  root.addChild(walls, panes, storefront, door, doorFrame, doorStep, roofTrim, title);
   const ground = projectTile({ x: spec.x, y: spec.y }, mapHeight);
   root.position.set(ground.x + ISO_HALF_WIDTH, ground.y);
   root.zIndex = depthKey({ x: spec.x + spec.width - 1, y: spec.y + spec.depth - 1 }, 1);

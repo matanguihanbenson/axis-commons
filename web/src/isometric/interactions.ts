@@ -11,7 +11,7 @@ type Crowd = ReturnType<typeof actors>;
 type Town = ReturnType<typeof createTown>;
 
 export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, walk:(p:Point)=>void,
-  notify:(message:string)=>void, change:(avatar:string)=>void, memberId:string, selectRail:(line:Line)=>void, send:(intent:Record<string,unknown>)=>boolean) {
+  notify:(message:string)=>void, change:(avatar:string)=>void, memberId:string, selectRail:(line:Line)=>void, send:(intent:Record<string,unknown>)=>boolean,enterBuilding:(v:Visit)=>boolean) {
   const el = (key:string)=>document.getElementById(key)!;
   const panel = el("visit"), message = el("visitText"), choices = el("choices");
   let zoom = 1;
@@ -288,6 +288,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     notify(detail || verb);
   }
   function visit(v:Visit) {
+    if(enterBuilding(v)) return;
     const {tile,sprite}=v;
     if (sprite==="station") {
       const line=LINES.find(l=>l.mode==="train" && l.from.x===tile.x && l.from.y===tile.y);

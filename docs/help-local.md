@@ -63,11 +63,26 @@ Controls on phones and full screen: the game fills the screen. Use the Menu butt
 
 ## Drive and park
 
-1. In town choose **My car**, pick a hotel or apartment entrance and choose **Walk to B1**. You can also click the blue P sign or press E at the door.
+1. In town choose **My car**, pick a hotel or apartment entrance and choose **Walk to B1**. You can also click the blue P sign. Press **E** at the building door to visit its lobby.
 2. At the B1 lift, choose a model and paint. **Claim free car** gives the current test profile one vehicle. The only save file for this feature is `.local/cars.json` on the local game host. It holds the model and a parking address for each owner. The isolated test world uses separate in-memory records.
 3. Click your car or choose **Get in** to walk to its door. Choose a connected destination, then **Drive**. The car waits for a gap, climbs the ramp and follows the selected route. You can cancel while waiting in B1.
 4. Use **W/S** or the up and down arrows to change speed. **Space** brakes for up to 4.5 seconds. Change speed to release it early. **A/D** or left and right reroute at the next available junction toward an open garage in that direction. The destination changes on the driving panel. Touch controls do the same. Lane assist handles signals, pedestrians and traffic queues.
-5. At the next B1, pick an open number. After 45 seconds without input the host parks for you. **Get out**, walk to the lift and press **E**, or use the lift button to walk there. The lift takes you to the building entrance. **Street exit** returns to the sidewalk by the ramp. Hotel and apartment rooms are not part of this build.
+5. At the next B1, pick an open number. After 45 seconds without input the host parks for you. **Get out**, walk to the lift and press **E**, or use the lift button to walk there. Select **Lobby** or your floor in the elevator. **Street exit** returns to the sidewalk by the ramp.
 6. To return later, open **My car** in town and choose **Walk to my car**. A host restart restores the saved parking location. A drive in progress is not saved mid-road.
 
 The browser test `npm run check:browser -- --garage` exercises the full trip. Append `--phone` for a 360-pixel viewport. Run `npm run playtest:local -- --cars` to check shared parking and the moving car with two independent socket clients.
+
+
+## Apartments and hotels
+
+- Choose **My apartment** or **My hotel** under **Walk to**. With no key the guide picks the nearest building of that kind. With a key it takes you back to the right building. You can also click a building or press **E** by the door.
+- After parking, get out and choose **Elevator** in B1. Pick **Lobby** to get a key. If you already have a key here, a star marks your floor and you can go straight there.
+- At **Leasing desk** or **Reception**, choose a vacant unit and select **Get key**. Apartments have five residential floors, hotels have seven guest floors and each floor has four numbered doors. One free apartment and one hotel stay can be active per profile. Keys last until you return them at the original desk. Confirming a return makes the room available to others.
+- Take the elevator, walk to the door marked **Your key** and press **E**, click it, or use **Unlock**. Walk around the room, switch the lamps or change clothes. Choose **Hallway** and use the elevator to return to the lobby or B1.
+- Lobbies and corridors are shared. Room entry requires the matching local profile's key. Like the car records, keys are saved only on the local host in `.local/room-keys.json`. The two browser test profiles are selectable by name and are intended for local testing.
+
+## City lights
+
+Streetlights and illuminated windows start fading in at 17:12 and reach full strength at 18:30 on the city clock. They fade out from 05:48 to 07:00. The market, fountain, train cabins, station, headlamps and tail lamps light up after sunset. Rain adds reflections beneath the streetlights. Both players use the same clock.
+
+Run `npm run playtest:local -- --rooms` for the two-player room checks. The isolated browser tests support `--building`, `--garage` and `--night` after `npm run check:browser --`. The nighttime check samples evening weather without changing the running city's time.

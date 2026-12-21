@@ -1284,3 +1284,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/traffic.ts, navigation.ts, parking.ts and web/src/isometric/garages.ts
+
+### D-108
+- Date: 21 December 2026
+- Area: Connected interiors and elevators
+- Context: The owner wants to walk from a parked car through a lobby or directly to a residential floor and enter a room.
+- Decision: Supersede the direct building-door lift exit in D-106. Give every apartment building and hotel a lobby and shared corridors. Connect the existing B1 where available and keep its separate sidewalk exit. Use five apartment floors or seven hotel floors with four rooms each. Create interior maps on first use.
+- Alternatives considered: Transferring from a parking bay directly into a room.
+- Why: Floor choice, walking and numbered doors make the building navigable and let players meet in shared spaces. Furniture and collisions use the same layout.
+- Evidence: Browser hotel and apartment visits and interior path checks in tests/residences.test.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/properties.ts, src/world/world.ts, web/src/isometric/interiorControls.ts and suiteArt.ts
+
+### D-109
+- Date: 21 December 2026
+- Area: Local room keys and privacy
+- Context: Players need their own rooms and continued access after leaving the building.
+- Decision: Let each local profile hold one apartment key and one hotel key free of charge. Pick a vacant unit at the appropriate desk and explicitly return the key there to release it. Save keys in the local host data folder. Validate building, floor, door, proximity and key on the server. Limit room presence to the occupant.
+- Alternatives considered: Automatic assignment on arrival or a key that expires on disconnect.
+- Why: A player can select a floor and return to the same room without a booking fee. Separate scopes keep lobby and corridor activity out of private rooms.
+- Evidence: Two local clients checked in together, shared a hallway and tried different keys. Tests cover lost storage writes, restoration and invalid floor requests.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/residences.ts, src/registrationFile.ts, scripts/playtest-local.mjs and tests/residences.test.ts
+
+### D-110
+- Date: 21 December 2026
+- Area: Streetlights, illuminated buildings and transport
+- Context: The owner reported dark facades, train windows, vehicles and streets at night.
+- Decision: Refine D-102 and D-103. Apply ambient color to surfaces and keep light sources separate. Stream curb lights with nearby blocks, fade them with twilight and add wet pavement reflections. Vary window patterns by location and hour. Light shops, homes, markets, station entrances, train cabins, vehicles and the fountain.
+- Alternatives considered: Raising brightness uniformly across the whole night scene.
+- Why: The previous scene-wide tint also dimmed light sources. Local pools of light keep the roads, people and individual destinations distinguishable.
+- Evidence: Dry and rainy evening browser captures, twilight checks and curb placement checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/climate.ts, streetLamps.ts, web/src/isometric/nightFX.ts, renderer.ts, actors.ts, railway.ts and motorArt.ts

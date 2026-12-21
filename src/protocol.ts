@@ -20,6 +20,7 @@ export interface ClientEnvelope {
 }
 
 export type Intention =
+  | import("./world/city/properties.js").BuildingIntent
   | import("./world/city/decks.js").MotorIntent
   | { kind: "join"; memberId: string }
   | { kind: "move"; direction: Direction; mapRevision?: string }

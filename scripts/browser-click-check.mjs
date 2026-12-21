@@ -108,9 +108,11 @@ async function main(origin) {
       mkdirSync("dist/checks",{recursive:true});
       writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
     }
+    const buildingRun=process.argv.includes("--building");
+    const nightRun=process.argv.includes("--night");
     const garageRun=process.argv.includes("--garage");
     const layouts=[[1280,800],[360,720]];
-    for (const [width,height] of garageRun?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
+    for (const [width,height] of (garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
       await send("Page.navigate",{url:"about:blank"});
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
@@ -130,38 +132,85 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
-      if(garageRun) {
+      if(nightRun || buildingRun) {
+        for(const [clock,name] of [[780000,"night"],[5100000,"night-rain"]]) {
+          await evaluate("window.sampleWeatherAt="+clock);
+          await waitFor(()=>evaluate("document.getElementById('almanac').textContent.includes('Night')"+
+            (name==="night-rain"?" && document.getElementById('almanac').textContent.endsWith('Summer · Rain')":"")),"city after sunset");
+          await sleep(500);
+          await screenshot(name);
+        }
+        if(nightRun) continue;
+      }
+      if(garageRun || buildingRun) {
         const click=id=>evaluate("document.getElementById('"+id+"').click()");
         const waitButton=id=>waitFor(()=>evaluate("!!document.getElementById('"+id+"')"),id);
-        await click("myCar");
-        await waitButton("enterParking");
-        await click("enterParking");
-        await waitButton("claimCar");
-        await screenshot("garage-kiosk");
-        await click("claimCar");
-        await waitButton("boardCar");
-        await sleep(450);
-        await screenshot("garage-owned");
-        await click("boardCar");
-        await waitButton("driveCar");
-        await click("driveCar");
-        await waitFor(()=>city?.drivers?.some(v=>v.id==="ana" && city.cars[v.index][2]!=="depot"),"player driving");
-        await sleep(1400);
-        await screenshot("garage-turn");
-        await sleep(2100);
-        await send("Input.dispatchKeyEvent",{type:"keyDown",key:"w",code:"KeyW"});
-        await send("Input.dispatchKeyEvent",{type:"keyUp",key:"w",code:"KeyW"});
-        await waitFor(()=>sent.some(m=>m.intention.command==="faster"),"driving controls");
-        await screenshot("garage-road");
-        await waitButton("park2");
-        await click("park2");
-        await waitButton("getOut");
-        await click("getOut");
-        await waitButton("useLift");
-        await sleep(500);
-        await screenshot("garage-arrival");
-        await click("useLift");
-        await waitFor(()=>received.some(m=>m.place==="town-square" && m.parking?.car?.bay===2 && m.parking.car.phase==="parked"),"walk to lift after parking");
+        if(buildingRun) {
+          await evaluate("const el=document.getElementById('guide');el.value='hotel';el.dispatchEvent(new Event('change'))");
+        } else {
+          await click("myCar");
+          await waitButton("enterParking");
+          await click("enterParking");
+          await waitButton("claimCar");
+          await screenshot("garage-kiosk");
+          await click("claimCar");
+          await waitButton("boardCar");
+          await sleep(450);
+          await screenshot("garage-owned");
+          await click("boardCar");
+          await waitButton("driveCar");
+          await click("driveCar");
+          await waitFor(()=>city?.drivers?.some(v=>v.id==="ana" && city.cars[v.index][2]!=="depot"),"player driving");
+          await sleep(1400);
+          await screenshot("garage-turn");
+          await sleep(2100);
+          await send("Input.dispatchKeyEvent",{type:"keyDown",key:"w",code:"KeyW"});
+          await send("Input.dispatchKeyEvent",{type:"keyUp",key:"w",code:"KeyW"});
+          await waitFor(()=>sent.some(m=>m.intention.command==="faster"),"driving controls");
+          await screenshot("garage-road");
+          await waitButton("park2");
+          await click("park2");
+          await waitButton("getOut");
+          await click("getOut");
+          await waitButton("useLift");
+          await sleep(500);
+          await screenshot("garage-arrival");
+          await click("useLift");
+          await waitButton("floor0");
+          await click("floor0");
+        }
+        await waitButton("reception");
+        await sleep(350);
+        await screenshot("lobby");
+        await click("reception");
+        await waitButton("claimKey");
+        await evaluate("document.getElementById('chooseUnit').value='302'");
+        await click("claimKey");
+        await waitButton("callLift");
+        await click("callLift");
+        await waitButton("floor3");
+        await click("floor3");
+        await waitButton("myDoor");
+        await sleep(350);
+        await screenshot("corridor");
+        await click("myDoor");
+        await waitButton("lamps");
+        await sleep(400);
+        await screenshot(buildingRun?"hotel-suite":"apartment");
+        await click("lamps");
+        await waitFor(()=>evaluate("document.getElementById('lamps')?.textContent==='Lights on'"),"bedside light");
+        await click("toHall");
+        await waitButton("callLift");
+        await click("callLift");
+        await waitButton("floor0");
+        await click("floor0");
+        await waitButton("toStreet");
+        await click("toStreet");
+        if(buildingRun) {
+          await waitFor(()=>received.some(m=>m.place==="town-square" && m.residence?.hotel?.unit===302),"hotel key on return");
+          console.log("Hotel check-in, elevator, private suite and lighting passed");continue;
+        }
+        await waitFor(()=>received.some(m=>m.place==="town-square" && m.parking?.car?.bay===2 && m.parking.car.phase==="parked" && m.residence?.apartment?.unit===302),"walk to lift after parking");
         console.log("Underground parking, driving, getting out and lift passed");
         continue;
       }

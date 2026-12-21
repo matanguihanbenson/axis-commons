@@ -14,7 +14,7 @@ const keys:Record<string,CarCommand>={
   a:"left",arrowleft:"left",d:"right",arrowright:"right"
 };
 export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>void,
-    send:(i:MotorIntent)=>boolean,here:()=>Point,close:()=>void,toast:(message:string)=>void) {
+    send:(i:MotorIntent)=>boolean,here:()=>Point,close:()=>void,toast:(message:string)=>void,elevator:()=>void) {
   const deck=deckArt(member);
   const panel=document.getElementById("motoring")!;
   const menu=document.getElementById("myCar")!;
@@ -104,7 +104,7 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
     } else heading("Parking in bay 0"+(car.bay+1));
   }
   function exits() {
-    button("Lift to "+(current?.kind==="hotel"?"hotel":"apartments"),()=>approach(lift,()=>command("street")),"useLift");
+    button("Elevator",elevator,"useLift");
     button("Street exit",()=>approach(lift,()=>command("street","ramp")));
   }
   function board() {
@@ -120,7 +120,7 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
   });
   menu.onclick=open;
   return {
-    root:deck.root,
+    root:deck.root,approach,
     get seated(){return seated();},
     cancel(){pending=undefined;opened=false;if(!current && !seated()) panel.hidden=true;},
     sync(place:string,data?:GarageView,clock=0) {
@@ -149,7 +149,7 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
         if(car?.phase==="arrived" && i>=0) command("park",undefined,i);
         else if(!seated()) {
           if(car && car.garage===current.id && i===car.bay) board();
-          else if(tile.x<=1 && Math.abs(tile.y-lift.y)<=1) approach(lift,()=>command("street"));
+          else if(tile.x<=1 && Math.abs(tile.y-lift.y)<=1) elevator();
           else walk(tile);
         }
         return true;
@@ -172,7 +172,7 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
       if(key!=="e" || repeat) return false;
       if(current) {
         if(view.car?.garage===current.id && near(here(),beside(view.car.bay))) board();
-        else if(near(here(),lift)) command("street");
+        else if(near(here(),lift)) elevator();
         else toast("Walk to your car or the lift, or use the controls below.");
         return true;
       }

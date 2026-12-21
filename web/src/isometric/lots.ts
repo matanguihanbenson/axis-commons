@@ -1,7 +1,14 @@
 import { shutter } from "./garages.js";
 import type { Point } from "../../../src/protocol.js";
+const windows=new WeakMap<PIXI.Container,PIXI.Container>();
 const gates=new WeakMap<PIXI.Container,{owner:string;at:Point;move:ReturnType<typeof shutter>}>();
-export function updateHouseGate(root:PIXI.Container,find:(id:string)=>Point|undefined,ms:number) {
+export function updateHouseGate(root:PIXI.Container,find:(id:string)=>Point|undefined,ms:number,light=0,tint=0xffffff) {
+  for(const item of root.children) if(item instanceof PIXI.Sprite) item.tint=tint;
+  const panes=windows.get(root);
+  if(panes?.parent) {
+    panes.visible=light>0;panes.alpha=light;
+    for(const item of panes.parent.children) if(item!==panes) item.tint=tint;
+  }
   const gate=gates.get(root);
   if(!gate) return;
   const p=find(gate.owner);
@@ -109,6 +116,8 @@ export function drawLots(
       const house = isoHouse(view, houseSpec, scene.height);
       root.addChild(house);
       if(view.house.state==="finished" && view.owner) {
+        const panes=house.getChildByLabel("room lights");
+        if(panes) windows.set(root,panes);
         const gate=root.addChild(new PIXI.Container());
         gate.position.set(center.x-12,center.y+57);
         gate.scale.set(.88);

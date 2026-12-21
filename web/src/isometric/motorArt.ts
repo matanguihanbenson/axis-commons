@@ -69,12 +69,14 @@ export function motorArt(model:number,back:boolean,yaw=0) {
 
 // Paint the windows and roof trim in the existing sprite grid. No light
 // can spill into the transparent part of a building or onto a passerby.
-export function exposure(source:ImageData, snow:boolean, motor:boolean) {
+export function exposure(source:ImageData, snow:boolean, motor:boolean,name="",pattern=0) {
   const {width:w,height:h,data}=source;
   const canvas=document.createElement("canvas");
   canvas.width=w; canvas.height=h;
   const ctx=canvas.getContext("2d")!;
   const mask=ctx.createImageData(w,h),out=mask.data;
+  const rooms=["apartment","hotel","house","hospital","office","mall"].includes(name);
+  const shop=["books","clinic","mart","dessert","arcade","florist","post","bakery","kape","cinema"].includes(name);
   for(let x=0;x<w;x++) {
     let top=h;
     for(let y=0;y<h;y++) {
@@ -87,12 +89,22 @@ export function exposure(source:ImageData, snow:boolean, motor:boolean) {
         if(!lip && (y-top>h*.17 || y>h*.5 || g+r+b<210)) continue;
         out.set([216,240,255,lip?255:162],i);
       } else {
-        const glass=b>=r+14 && g>=r+10 && g>=59 && b>76 && g>b*.56;
-        const pane=glass && y>h*(motor?.14:.24) && y<h*(motor?.63:.91);
-        const bulb=!motor && r>190 && g>123 && r-b>80 && y>h*.47;
-        if(!pane && !bulb) continue;
-        const warm=(Math.floor(x/11)+Math.floor(y/16))%4!==1;
-        out.set(warm?[255,201,88,bulb?128:225]:[255,240,162,motor?219:137],i);
+        const glass=b>=r+14 && g>=r+9 && g>=56 && b>=75 && g>b*.59;
+        const pane=glass && y>h*(motor?.12:rooms?.18:.24) && y<h*(motor?.65:.92);
+        const sign=shop && y>h*.26 && y<h*.7 && Math.max(r,g,b)>168 && Math.max(r,g,b)-Math.min(r,g,b)>74;
+        const warm=!motor && r>148 && g>85 && r-b>65 && y>h*.49;
+        if(!pane && !warm && !sign) continue;
+        if(pane) {
+          const floor=Math.floor((y+Math.abs(x-w*.5)*.4)/14);
+          const index=(Math.floor(x/10)*11+floor*7+pattern*3)%13;
+          if(rooms && index<(name==="office"?3:2)) continue;
+          const cool=(rooms && index%4===0) || name==="clinic" || name==="hospital";
+          const intensity=Math.min(1,.42+g/385);
+          out.set(cool?[147,226,255,220]:[255*intensity,(index%3?194:225)*intensity,
+            (index%3?94:142)*intensity,motor?230:224],i);
+        } else if(sign) {
+          out.set([1.22*r+14,1.22*g+10,1.22*b+12,176],i);
+        } else out.set([255,Math.min(245,g*1.26),b+29,shop?155:111],i);
       }
     }
   }
