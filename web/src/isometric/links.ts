@@ -7,6 +7,7 @@ import {projectWorldPoint,depthKey} from "./projection.js";
 import {motorPose,transportArt} from "./vehicleKit.js";
 import {vesselTexture} from "./vessels.js";
 import type {loadDolls} from "./dolls.js";
+import {vehiclePixelWidth} from "../../../src/world/city/vehicleScale.js";
 
 export function linkTraffic(town:Container,district:Container,textures:Map<string,Texture>,dolls:Awaited<ReturnType<typeof loadDolls>>) {
   const fleet=new Map<string,Sprite>();
@@ -42,7 +43,7 @@ export function linkTraffic(town:Container,district:Container,textures:Map<strin
         }
       } else {
         const a=motorPose(textures,p.heading,p.company*7,p.kind==="private"?undefined:p.kind);
-        const w=p.kind==="bus"?350:190;
+        const w=vehiclePixelWidth(p.kind);
         put("",a.texture,w,a.vertical);
         if(lights && a.lit){
           const lit=put("/lights",a.lit,w,a.vertical);

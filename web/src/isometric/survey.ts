@@ -34,7 +34,7 @@ export function survey(canvas:HTMLCanvasElement,button:HTMLButtonElement) {
   function end(e:PointerEvent) {
     if(e.pointerId!==grab?.id) return;
     grab=undefined;
-    canvas.style.cursor=target?"grab":"";
+    canvas.style.cursor="";
   }
   canvas.addEventListener("pointerup",end);
   canvas.addEventListener("pointercancel",end);

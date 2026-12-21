@@ -1,4 +1,5 @@
 import {transportArt} from "./vehicleKit.js";
+import {vehiclePixelWidth} from "../../../src/world/city/vehicleScale.js";
 import { ellipse } from "./ink.js";
 import { yardPassage } from "./portals.js";
 import { glow, headlight } from "./nightFX.js";
@@ -122,7 +123,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const root = layer.addChild(new Container());
     const bus=car.kind==="bus",van=car.kind==="ambulance";
     const motorcycle=car.kind==="police" && Number(car.id.split("-").at(-1))%3!==0;
-    const half=car.length*(motorcycle?19:32),scale=half/(bus?44:van?31:23);
+    const half=car.length*(motorcycle?19:32),scale=vehiclePixelWidth(car.kind)/(bus||van?144:80);
     const shadow=root.addChild(ellipse(half*1.13,27,0x231932,.36));
     const shadowScale=shadow.scale.x;
     const beams=root.addChild(new Container());

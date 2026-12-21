@@ -55,8 +55,8 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
     assert.ok(res.ok,res.message);
     assert.ok(!act(id,{kind:"move",direction:"left"}).ok);
   }
-  const duration=world.getSnapshot(home,"ana").passport!.trip!.duration;
-  now+=duration-1000;world.stepCity(duration-1000,100);
+  const arrival=world.getSnapshot(home,"ana").passport!.trip!.arriveAfter!;
+  now+=arrival-1000;world.stepCity(arrival-1000,100);
   assert.equal(world.getPlace("ana"),home);
   assert.equal(world.getSnapshot(home,"ana").passport?.trip?.to,east);
   now+=1100;world.stepCity(1100,100);

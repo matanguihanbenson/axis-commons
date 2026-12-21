@@ -7,6 +7,7 @@ import {exchange} from "../src/world/city/exchange.js";
 import {channel,itinerary,main} from "../src/world/city/voyage.js";
 import {avenueVehicle,offsets,loopTrain} from "../src/world/city/outerLoop.js";
 import {vehicleHeadlights} from "../src/world/city/vehicleLighting.js";
+import {vehiclePixelWidth} from "../src/world/city/vehicleScale.js";
 import {TOWN_SQUARE_BUILDING_FOOTPRINTS} from "../src/world/townSquareLayout.js";
 
 test("road passengers travel to their own coast, submerge, emerge and reach the requested curb",()=>{
@@ -19,9 +20,9 @@ test("road passengers travel to their own coast, submerge, emerge and reach the 
     const trip=p.players.get("ben")!.trip!;
     const {vertical,sign}=channel(from,to);
     const axis=vertical?"y":"x";
-    const approach=trip.legs!.find(l=>l.stage==="To the transit")!;
-    assert.equal(approach.place,from);
-    assert.equal(approach.points.at(-1)![axis],sign===1?(from===main?359:239):0);
+    const approaches=trip.legs!.filter(l=>l.stage==="To the transit");
+    assert.equal(approaches[0].place,from);
+    assert.equal(approaches.at(-1)!.points.at(-1)![axis],sign===1?(from===main?359:239):0);
     assert.deepEqual(trip.legs!.filter(l=>l.stage==="Glass passage").map(l=>l.place),[from,to]);
     let now=trip.start;
     for(const leg of trip.legs!) {
@@ -79,7 +80,7 @@ test("a freight manifest crosses, unloads at a real shop and returns to its supp
   for(const [index,company] of companies.entries()) {
     const id="exchange/isle/east/"+index;
     const stops=new Set<string>();
-    for(let t=0;t<440;t+=2){
+    for(let t=0;t<660;t+=2){
       const rows=[...exchange(main,t),...exchange("passage",t),...exchange("isle/east",t)].filter(r=>r.id===id);
       assert.equal(rows.length,1);
       if(rows[0].stop) stops.add(rows[0].stop);
@@ -87,6 +88,16 @@ test("a freight manifest crosses, unloads at a real shop and returns to its supp
     assert.ok(stops.has(company.supplier));
     assert.ok(TOWN_SQUARE_BUILDING_FOOTPRINTS.some(site=>stops.has(site.id)));
   }
+});
+
+test("island through traffic holds the same world position at a red light and resumes smoothly",()=>{
+  const id="exchange/isle/east/0";
+  const at=(clock:number)=>exchange("isle/east",clock).find(p=>p.id===id)!;
+  const approach=at(39),held=at(39.1),still=at(39.2),moving=at(46);
+  assert.equal(approach.kind,"truck");
+  assert.ok(Math.hypot(held.x-approach.x,held.y-approach.y)<.5);
+  assert.ok(Math.hypot(still.x-held.x,still.y-held.y)<.001);
+  assert.ok(Math.hypot(moving.x-still.x,moving.y-still.y)>2);
 });
 
 test("only the owner's carried car can join a tunnel trip and it keeps its model",()=>{
@@ -98,6 +109,35 @@ test("only the owner's carried car can join a tunnel trip and it keeps its model
   const trip=pass.players.get("ana")!.trip!;
   assert.equal(trip.mode,"car");assert.equal(trip.model,23);
   assert.equal(itinerary(trip,trip.start+trip.duration-1).place,to);
+});
+
+test("island taxis and buses share city scale, obey signals and continue after drop-off",()=>{
+  const home=createTownSquareMap(),map=(id:string)=>id===main?home:islandMap(id);
+  assert.equal(vehiclePixelWidth("taxi"),80*2.2*32/23);
+  assert.equal(vehiclePixelWidth("private"),80*2.28*32/23);
+  assert.equal(vehiclePixelWidth("bus"),144*4.15*32/44);
+  for(const mode of ["bus","taxi"] as const) {
+    const pass=new Passage(),to=islands[1].id;
+    assert.equal(pass.act("ana",main,terminals(main).center,
+      {kind:"voyage",to,target:terminals(to).center,mode},3500,map),undefined);
+    const trip=pass.players.get("ana")!.trip!;
+    assert.ok(trip.legs!.some(l=>l.stage==="Traffic signal"),mode+" waits at a red light");
+    assert.ok(trip.arriveAfter!<trip.duration,"passenger arrives before the vehicle leaves");
+    const start=itinerary(trip,trip.start+trip.arriveAfter!);
+    const end=itinerary(trip,trip.start+trip.duration-1);
+    assert.equal(start.stage,"Vehicle departing");
+    assert.equal(start.playerVisible,false);
+    assert.ok(start.vehicle);
+    assert.ok(end.vehicle);
+    assert.ok(Math.hypot(end.vehicle.x-start.vehicle.x,end.vehicle.y-start.vehicle.y)>10);
+    let arrivals=0;
+    assert.equal(pass.advance(trip.start+trip.arriveAfter!,()=>{arrivals++;return true;}),true);
+    assert.equal(trip.arrived,true);
+    assert.equal(pass.advance(trip.start+trip.arriveAfter!+100,()=>{arrivals++;return true;}),false);
+    assert.equal(arrivals,1);
+    assert.equal(pass.advance(trip.start+trip.duration,()=>true),true);
+    assert.equal(pass.players.get("ana")!.trip,undefined);
+  }
 });
 
 test("headlamps stay off in daylight rain and come on after nightfall",()=>{

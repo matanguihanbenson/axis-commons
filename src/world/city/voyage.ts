@@ -1,12 +1,14 @@
 import type {Point} from "../../protocol.js";
 import {findPath,type TileMap} from "../map.js";
 import {CITY_ROADS} from "./cityLayout.js";
+import {profiles} from "./trafficRoutes.js";
+import {roadSignals,roadTimeline} from "./roadMotion.js";
 import {avenues,outer,terminals,type Trip,type Mode} from "./archipelago.js";
 import {shuttle} from "./islandSchedule.js";
 
 type Pose=Point & {z?:number};
-export type Leg={place:string;stage:string;points:Pose[];ms:number;walk?:boolean;ramp?:1|-1};
-export type View=Point & {model?:number;place:string;stage:string;outbound?:boolean;z:number;heading:number;walk:boolean;mode:Mode;u:number;moving:boolean};
+export type Leg={place:string;stage:string;points:Pose[];ms:number;walk?:boolean;ramp?:1|-1;vehiclePath?:Pose[]};
+export type View=Point & {model?:number;place:string;stage:string;outbound?:boolean;z:number;heading:number;walk:boolean;mode:Mode;u:number;moving:boolean;vehicle?:Pose&{heading:number};playerVisible?:boolean};
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const between=(a:Pose,b:Pose,u:number)=>({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,z:(a.z??0)+((b.z??0)-(a.z??0))*u});
 const limit=(x:number)=>Math.min(1,Math.max(0,x));
@@ -81,9 +83,18 @@ export function flightPath(id:string,mode:Mode,bay:number,out:boolean) {
 export const transferBay=(start:number,mode:Mode)=>mode==="jet"?9:mode==="helicopter"?11:Math.floor(start/60000)%3+6;
 export function route(mode:Mode,from:string,to:string,origin:Point,target:Point,clock:number,map:(id:string)=>TileMap|undefined) {
   const legs:Leg[]=[];
-  const leg=(place:string,stage:string,points:Pose[],speed:number,walk=false,ms=0)=>{
+  let elapsed=0;
+  const leg=(place:string,stage:string,points:Pose[],speed:number,walk=false,ms=0,ramp?:1|-1)=>{
     const time=ms||Math.round(length(points)/speed*1000);
-    if(time>0) legs.push({place,stage,points,ms:time,walk});
+    if(time>0) {legs.push({place,stage,points,ms:time,walk,ramp});elapsed+=time;}
+  };
+  const drive=(place:string,points:Point[],stage:string,speed:number)=>{
+    const path=bend(points,2.8);
+    const total=length(path),clearance=mode==="bus"?profiles.bus.length/2+.6:profiles[mode==="taxi"?"taxi":"private"].length/2+.6;
+    for(const slice of roadTimeline(roadSignals(place,path,clearance),total,speed,clock+elapsed)) {
+      const a=follow(path,total?slice.from/total:0),b=follow(path,total?slice.to/total:0);
+      leg(place,slice.hold?"Traffic signal":stage,[a,b],speed,false,slice.ms,slice.ramp);
+    }
   };
   if(mode==="flight" || mode==="jet" || mode==="helicopter") {
     const bay=transferBay(clock,mode);
@@ -124,25 +135,37 @@ export function route(mode:Mode,from:string,to:string,origin:Point,target:Point,
   }
   const a=road(from,origin,true),b=road(to,target,false);
   if(!a || !b) return [];
-  const speed=mode==="bus"?6:7.5;
+  const speed=mode==="bus"?profiles.bus.cruise:mode==="taxi"?profiles.taxi.cruise:profiles.private.cruise;
   leg(from,"Walk to pickup",a.path,2.25,true);
   leg(from,"Boarding",[a.stop],0,false,2100);
   if(from!==to) {
-    leg(from,"To the transit",[a.stop,a.exit],speed);
+    drive(from,[a.stop,a.exit],"To the transit",speed);
     const dive=(p:Point,k:number,z:number)=>({...makePoint(v,along(p)+k*sign,cross(p)),z});
     leg(from,"Entering passage",[a.exit,dive(a.exit,9,-74)],5);
     leg(from,"Glass passage",[dive(a.exit,9,-74),dive(a.exit,49,-74)],6);
     leg(to,"Glass passage",[dive(b.exit,-49,-74),dive(b.exit,-9,-74)],6);
     leg(to,"Leaving passage",[dive(b.exit,-9,-74),b.exit],5);
-    leg(to,"To destination",[b.exit,b.stop],speed);
+    drive(to,[b.exit,b.stop],"To destination",speed);
   } else {
     const turn=avenues.reduce((n,c)=>Math.abs(c-along(a.stop))<Math.abs(n-along(a.stop))?c:n);
     const junction=turn+Math.sign(b.lane-a.lane)*(v?1:-1)*(mode==="bus"?1.18:3.96);
     const path=a.lane===b.lane?[a.stop,b.stop]:[a.stop,makePoint(v,junction,a.lane),makePoint(v,junction,b.lane),b.stop];
-    leg(from,"Local service",bend(path,3),speed);
+    drive(from,path,"Local service",speed);
   }
   leg(to,"Alighting",[b.stop],0,false,1500);
-  leg(to,"Walk to destination",b.path.reverse(),2.25,true);
+  const walking=legs.length;
+  leg(to,"Walk to destination",b.path.slice().reverse(),2.25,true);
+  if(mode==="bus"||mode==="taxi") {
+    const d=distance(b.exit,b.stop),dx=d?(b.stop.x-b.exit.x)/d:1,dy=d?(b.stop.y-b.exit.y)/d:0;
+    const end={x:Math.max(3,Math.min(shore(to)-4,b.stop.x+dx*18)),y:Math.max(3,Math.min(shore(to)-4,b.stop.y+dy*18))};
+    const vehiclePath=bend([b.stop,end],1.2);
+    const walkLeg=legs[walking];
+    if(walkLeg) walkLeg.vehiclePath=[b.stop,end];
+    const departure=legs.length;
+    drive(to,[b.stop,end],"Vehicle departing",speed);
+    for(const leg of legs.slice(departure)) leg.vehiclePath=leg.points;
+    if(legs.length===departure&&vehiclePath.length) legs.push({place:to,stage:"Vehicle departing",points:[target],ms:4500,walk:true,vehiclePath});
+  }
   return legs;
 }
 
@@ -153,13 +176,17 @@ export function itinerary(t:Trip,clock:number):View {
       z:220,heading:wait?0:train.heading,walk:wait,moving:!wait,u:0};
   }
   const legs=t.legs!;
+  const departure=legs.findIndex(leg=>leg.stage==="Vehicle departing");
   let time=Math.max(0,clock-t.start),i=0;
   while(i<legs.length-1 && time>=legs[i].ms) time-=legs[i++].ms;
   const l=legs[i],u=limit(time/l.ms);
-  const p=follow(l.points,l.ramp===1?u*u:l.ramp===-1?1-(1-u)**2:u);
+  const p=departure>=0&&i>=departure?{...t.target,z:0,heading:0}:follow(l.points,l.ramp===1?u*u:l.ramp===-1?1-(1-u)**2:u);
   if(l.points.length===1) {
     const neighbor=legs[i+1]?.walk?legs[i-1]:legs[i+1]??legs[i-1];
     if(neighbor) p.heading=follow(neighbor.points,neighbor===legs[i-1]?1:0).heading;
   }
-  return {...p,stage:l.stage,model:t.model,outbound:l.place===t.from,mode:t.mode,place:l.place,u,walk:!!l.walk,moving:l.points.length>1};
+  const progress=l.ramp===1?u*u:l.ramp===-1?1-(1-u)**2:u;
+  const vehicle=l.vehiclePath?.length?follow(l.vehiclePath,l.stage==="Vehicle departing"?progress:0):undefined;
+  return {...p,stage:l.stage,model:t.model,outbound:l.place===t.from,mode:t.mode,place:l.place,u,walk:!!l.walk,moving:l.points.length>1,
+    vehicle,playerVisible:departure<0||i<departure};
 }

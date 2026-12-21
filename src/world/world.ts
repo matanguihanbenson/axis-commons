@@ -295,6 +295,11 @@ export class World {
     return this.city;
   }
 
+  private isTravelling(memberId:string) {
+    const trip=this.passage.players.get(memberId)?.trip;
+    return !!trip&&!trip.arrived;
+  }
+
   hasTownPlayers() {
     return [...this.connected].some(id=>outer(this.currentPlaceId(id)) || this.currentPlaceId(id)==="town-square" || deckAt(this.currentPlaceId(id)) || inside(this.currentPlaceId(id)) || stationFor(this.currentPlaceId(id)));
   }
@@ -307,7 +312,7 @@ export class World {
     const previousNight=climateAt(city.clock,city.date).night;
     const pedestrians:Point[]=[];
     for (const id of this.connected) {
-      if (this.passage.players.get(id)?.trip || this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
+      if (this.isTravelling(id) || this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
       const path=this.activePaths.get(id);
       const position=this.store.getPosition(id);
       if (!position) continue;
@@ -431,7 +436,7 @@ export class World {
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
       const trip=this.city?.bookings.get(member.id);
-      if (this.passage.players.get(member.id)?.trip || this.cars.seated(member.id) || trip?.vehicle || trip?.platformSlot!==undefined) continue;
+      if (this.isTravelling(member.id) || this.cars.seated(member.id) || trip?.vehicle || trip?.platformSlot!==undefined) continue;
       if (member.id === memberId || !this.connected.has(member.id) || this.currentPlaceId(member.id) !== placeId) {
         continue;
       }
@@ -547,7 +552,7 @@ export class World {
     let result: ServerResult;
 
     const booked=activeMember && this.city?.bookings.get(activeMember);
-    if(activeMember && this.passage.players.get(activeMember)?.trip && !["join","reconnect"].includes(envelope.intention.kind)) {
+    if(activeMember && this.isTravelling(activeMember) && !["join","reconnect"].includes(envelope.intention.kind)) {
       result=fail("You are travelling. Wait for arrival before moving.");
     } else if(activeMember && this.cars.seated(activeMember) &&
        !["motor","join","reconnect","reportIncident"].includes(envelope.intention.kind)) {
@@ -1793,7 +1798,7 @@ export class World {
       place: targetPlace,
       revision: targetMap.revision,
       passport:forMemberId?this.passage.players.get(forMemberId):undefined,
-      travelling:[...this.connected].filter(id=>this.currentPlaceId(id)===targetPlace && this.passage.players.get(id)?.trip),
+      travelling:[...this.connected].filter(id=>this.currentPlaceId(id)===targetPlace && this.isTravelling(id)),
       members: this.store
         .listMembers()
         .filter((member) => this.connected.has(member.id) && this.currentPlaceId(member.id) === targetPlace)

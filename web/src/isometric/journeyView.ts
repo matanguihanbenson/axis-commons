@@ -2,9 +2,10 @@ import {Container,Graphics,Sprite,Texture} from "pixi.js";
 import {islands,type Trip} from "../../../src/world/city/archipelago.js";
 import {itinerary,type View} from "../../../src/world/city/voyage.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
-import {projectWorldPoint} from "./projection.js";
+import {projectWorldPoint,depthKey} from "./projection.js";
 import {vesselTexture} from "./vessels.js";
 import {motorPose,transportArt} from "./vehicleKit.js";
+import {vehiclePixelWidth} from "../../../src/world/city/vehicleScale.js";
 import {facingRow} from "./wardrobe.js";
 import {ellipse} from "./ink.js";
 import type {loadDolls} from "./dolls.js";
@@ -96,8 +97,11 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
   const root=parent.addChild(new Container()),back=root.addChild(new Graphics());
   const shadow=root.addChild(ellipse(110,44,0x12233a,.33));
   const body=root.addChild(new Sprite()),lit=root.addChild(new Sprite()),roof=root.addChild(new Graphics());
+  const vehicle=parent.addChild(new Container()),vehicleShadow=vehicle.addChild(ellipse(110,44,0x12233a,.3));
+  const vehicleBody=vehicle.addChild(new Sprite()),vehicleLit=vehicle.addChild(new Sprite());
   return (v:View|undefined,clock:number,id:string,role:string,tint:number,lights:number)=>{
     root.visible=!!v;
+    vehicle.visible=!!v?.vehicle;
     if(!v) return;
     root.position.copyFrom(projectWorldPoint(v,TOWN_SQUARE_HEIGHT,v.z));
     const {walk,mode,heading,stage}=v;
@@ -106,7 +110,7 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     if(stage.includes("passage")) tube(back,roof,v,secs);
     let width=82,flip=false,anchor=.63;
     lit.visible=false;
-    body.visible=walk || mode!=="metro";
+    body.visible=v.playerVisible!==false&&(walk||mode!=="metro");
     shadow.visible=body.visible;
     if(walk) {
       const x=Math.cos(heading),y=Math.sin(heading);
@@ -115,7 +119,7 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     } else if(mode==="bus" || mode==="taxi" || mode==="car") {
       const door=stage==="Boarding" || stage==="Alighting"?Math.round(6*Math.sin(v.u*Math.PI))/6:0;
       const p=motorPose(textures,heading,v.model??0,mode==="car"?undefined:mode,mode==="car"?0:door);
-      flip=p.vertical;body.texture=p.texture;anchor=.7;width=mode==="bus"?350:mode==="car"?226:190;
+      flip=p.vertical;body.texture=p.texture;anchor=.7;width=vehiclePixelWidth(mode==="car"?"private":mode);
       if(lights && p.lit) {lit.visible=true;lit.texture=p.lit;lit.alpha=lights;}
     } else if(mode==="ferry" || mode==="yacht") {
       body.texture=vesselTexture(mode,Math.cos(heading)<Math.sin(heading)?-1:1);
@@ -128,5 +132,17 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     body.tint=walk?0xffffff:tint;
     lit.anchor.copyFrom(body.anchor);lit.scale.copyFrom(body.scale);
     shadow.y=Math.max(0,v.z);shadow.setSize(width*(walk?.55:.77),width*(walk?.22:.29));shadow.alpha=.34*Math.max(.1,1-v.z/1100);
+    if(v.vehicle&&(mode==="bus"||mode==="taxi")) {
+      const p=motorPose(textures,v.vehicle.heading,v.model??0,mode);
+      const size=vehiclePixelWidth(mode);
+      vehicle.position.copyFrom(projectWorldPoint(v.vehicle,TOWN_SQUARE_HEIGHT));
+      vehicle.zIndex=depthKey(v.vehicle,5);
+      vehicleBody.texture=p.texture;vehicleBody.anchor.set(.5,.7);
+      vehicleBody.scale.set((p.vertical?-1:1)*size/p.texture.width,size/p.texture.width);
+      vehicleBody.tint=tint;
+      vehicleShadow.setSize(size*.77,size*.29);
+      vehicleLit.visible=lights>0&&!!p.lit;
+      if(vehicleLit.visible) {vehicleLit.texture=p.lit!;vehicleLit.anchor.copyFrom(vehicleBody.anchor);vehicleLit.scale.copyFrom(vehicleBody.scale);vehicleLit.alpha=lights;}
+    }
   };
 }

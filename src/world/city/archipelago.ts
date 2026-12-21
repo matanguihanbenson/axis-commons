@@ -78,7 +78,7 @@ export const travelModes=["bus","taxi","car","ferry","yacht","flight","jet","hel
 export type Mode=typeof travelModes[number];
 export type TravelIntent={kind:"voyage";to:string;target:Point;mode:Mode} |
   {kind:"ticket";to:string} | {kind:"registerCraft";mode:Mode};
-export type Trip={model?:number;legs?:Leg[];departAt?:number;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
+export type Trip={model?:number;legs?:Leg[];departAt?:number;arriveAfter?:number;arrived?:boolean;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
 export type Passport={trip?:Trip;ticket?:string;owned:Mode[]};
 export const privateCraft=(m:Mode)=>m==="yacht" || m==="jet" || m==="helicopter";
 export const boarding=(id:string,m:Mode)=>{
@@ -89,7 +89,7 @@ export class Passage {
   readonly players=new Map<string,Passport>();
   act(id:string,from:string,p:Point,action:TravelIntent,clock:number,map:(to:string)=>TileMap|undefined,model?:number) {
     const pass=this.players.get(id)??{owned:[]} as Passport;
-    if(pass.trip) return "You are already travelling.";
+    if(pass.trip&&!pass.trip.arrived) return "You are already travelling.";
     if(from!==home && !outer(from)) return "Go outside to plan an island trip.";
     const mode=action.kind==="ticket"?"flight":action.mode;
     if(!travelModes.includes(mode)) return "Choose a valid service.";
@@ -118,22 +118,28 @@ export class Passage {
       const stop=metroStops.find(s=>Math.hypot(s.x-p.x,s.y-p.y)<=3)!;
       if(stop.x===target.x && stop.y===target.y) return "Choose a different metro stop.";
       const {departAt,arrival}=metroTimes(clock,stop,target);
-      pass.trip={from,to,mode,start:clock,departAt,duration:arrival-clock,origin:stop,target:{x:target.x,y:target.y}};
+      pass.trip={from,to,mode,start:clock,departAt,arriveAfter:arrival-clock,duration:arrival-clock,origin:stop,target:{x:target.x,y:target.y}};
       return;
     }
     const legs=route(mode,from,to,p,target,clock,map);
     if(!legs.length) return "No safe curb found. Walk closer to an avenue and try again.";
     const duration=legs.reduce((total,leg)=>total+leg.ms,0);
-    pass.trip={from,to,mode,model:mode==="car"?model:undefined,start:clock,duration,legs,origin:{...p},target:{x:target.x,y:target.y}};
+    const departure=legs.findIndex(leg=>leg.stage==="Vehicle departing");
+    const arriveAfter=departure<0?duration:legs.slice(0,departure).reduce((total,leg)=>total+leg.ms,0);
+    pass.trip={from,to,mode,model:mode==="car"?model:undefined,start:clock,duration,arriveAfter,legs,origin:{...p},target:{x:target.x,y:target.y}};
     if(mode==="flight") pass.ticket=undefined;
   }
   advance(clock:number,arrive:(id:string,place:string,p:Point)=>boolean) {
     let changed=false;
     for(const [id,pass] of this.players) {
       const t=pass.trip;
-      if(t && clock>=t.start+t.duration && arrive(id,t.to,t.target)) {
-        delete pass.trip;
+      if(!t) continue;
+      if(!t.arrived&&clock>=t.start+(t.arriveAfter??t.duration)&&arrive(id,t.to,t.target)) {
+        t.arrived=true;
         changed=true;
+      }
+      if(t.arrived&&clock>=t.start+t.duration) {
+        delete pass.trip;changed=true;
       }
     }
     return changed;

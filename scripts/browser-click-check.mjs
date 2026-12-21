@@ -172,6 +172,7 @@ async function main(origin) {
         for(const [type,x] of [["mousePressed",475],["mouseMoved",610],["mouseMoved",725],["mouseReleased",725]])
           await send("Input.dispatchMouseEvent",{type,x,y:380,button:"left",buttons:type==="mouseReleased"?0:1,clickCount:1});
         await waitFor(()=>evaluate("!document.getElementById('recenter').hidden"),"drag away from character");
+        assert.equal(await evaluate("document.getElementById('world').style.cursor"),"");
         assert.ok(!sent.slice(start).some(m=>m.intention.kind==="walk"));
         await click("recenter");
         await waitFor(()=>evaluate("document.getElementById('recenter').hidden"),"return to player");

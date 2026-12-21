@@ -132,7 +132,7 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
     draw();
   };
   const open=(m:Mode="bus",to?:string)=>{
-    if(pass.trip) return;
+    if(pass.trip&&!pass.trip.arrived) return;
     for(const o of service.options) o.disabled=o.value==="metro" && !outer(location());
     service.value=m;destination.value=to??(outer(location())?location():islands[1].id);
     refresh();ui.showModal();
@@ -146,7 +146,7 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
     sync(state:Passport|undefined,travelling:string[]=[]) {
       pass=state??{owned:[]};
       waiting.clear();for(const id of travelling) waiting.add(id);
-      const hidden=!!pass.trip || location()!==home && !outer(location());
+      const hidden=(!!pass.trip&&!pass.trip.arrived) || (location()!==home && !outer(location()));
       if(button.hidden!==hidden) button.hidden=hidden;
       if(ui.open) {
         if(button.hidden) close();else draw();

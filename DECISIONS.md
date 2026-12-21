@@ -1596,3 +1596,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Airport pan verified. Stable 60 FPS and live bus cadence remain unverified on this host.
 - Source: scripts/two-player-fps.mjs, src/world/city/simulation.ts, scripts/browser-click-check.mjs and web/src/isometric/survey.ts
+
+### D-134
+- Date: 22 December 2026
+- Area: Island traffic scale, signals and passenger drop-off
+- Context: Linked-island taxis and buses used smaller sprite widths and higher cruise speeds than the city fleet. Their scripted drive-throughs skipped signal phases, a signal hold could snap to the route start, and the player's trip record ended before the service vehicle continued after drop-off. The survey cursor stayed in the grab state after release.
+- Decision: Derive road vehicle display width and cruise speed from city profiles. Use a shared signal timeline for cross-island passenger journeys and linked fleet routes. Transfer passengers at the curb, keep the synchronized service trip through a vehicle departure leg, and clear the grab cursor on pointer release.
+- Alternatives considered: Increasing each island sprite separately, leaving the higher scripted speeds, teleporting to the destination, or retaining a non-moving vehicle beside the passenger.
+- Why: One vehicle class should keep its scale and pace across maps. Signal waits and drop-off should stay tied to the shared world clock.
+- Evidence: `npm test` passed all 157 tests. `tests/journeys.test.ts` checks profile-based sizes, signal holds, smooth resume and vehicle departure after transfer. `tests/archipelago.test.ts` verifies two-player arrival and movement during the vehicle-only tail. `scripts/browser-click-check.mjs --airport-view` passed with an idle-cursor assertion.
+- Status: agent's call, pending owner
+- Outcome: Verified in local build and test fixtures. No deployment.
+- Source: src/world/city/roadMotion.ts, voyage.ts, exchange.ts, archipelago.ts, world.ts, vehicleScale.ts, web/src/isometric/links.ts, journeyView.ts, survey.ts and islandRoutes.ts
