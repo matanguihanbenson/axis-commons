@@ -181,9 +181,8 @@ async function main(origin) {
           ctx.fillStyle="#cce2db";ctx.fillRect(0,0,960,480);
           for(const [i,role] of ["blue","red","police","medic"].entries()) {
             for(let d=0;d<8;d++) for(let k=0;k<6;k++) {
-              const t=window.dolls("sample"+i,role,d,k,["","","rain","winter"][i]);
-              const f=t.frame,src=t.source.resource;
-              const pixels=src.getContext("2d").getImageData(f.x,f.y,40,40).data;
+              const src=window.poseCanvas(window.dolls("sample"+i,role,d,k,["","","rain","winter"][i]));
+              const pixels=src.getContext("2d").getImageData(0,0,40,40).data;
               const bob=[0,1,1,0,1,1][k];
               const eyes=d===4?[]:d===0?[16,23]:d===1||d===7?[20,26]:[26];
               for(const eye of eyes) {
@@ -192,7 +191,7 @@ async function main(origin) {
                 if(red(13)<240 || red(14)>60 || red(15)>60 || red(16)>60)
                   throw Error("Covered eye "+[role,d,k]);
               }
-              if(!k) ctx.drawImage(src,f.x,f.y,40,40,d*120,i*120,120,120);
+              if(!k) ctx.drawImage(src,0,0,40,40,d*120,i*120,120,120);
             }
           }
           return canvas.toDataURL();
@@ -445,7 +444,7 @@ try {
         // Reach distant scenery in this isolated rendering test without adding a travel menu to the game.
         if(id.endsWith("/isometric/actors.ts")) return source.replace("    for(const post of signals)", "    window.carCount=cars.size; for(const post of signals)");
         if(id.endsWith("/src/main.ts")) return source
-          .replace("  hall=concourse(", "  window.dolls=dolls;hall=concourse(")
+          .replace("  hall=concourse(", "  window.dolls=dolls;window.poseCanvas=poseCanvas;hall=concourse(")
           .replace("() => drawFrame(performance.now())","()=>{const at=performance.now();drawFrame(at);(window.drawCosts??=[]).push(performance.now()-at)}")
           .replace("foot(watching ?? position,true)","foot(window.viewTile??(window.sampleCoast?{x:170,y:371}:watching ?? position),true)")
           .replace("explore.zoom*Math.max","(window.sampleZoom??explore.zoom)*Math.max").replace("  updateSeats();",`

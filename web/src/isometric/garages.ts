@@ -1,3 +1,4 @@
+import { fixedInk } from "./ink.js";
 import { Container, Graphics, Text } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import type { CityFrame } from "../../../src/world/city/frame.js";
@@ -9,7 +10,7 @@ import { blockKey } from "./streaming.js";
 export function shutter(root:Container,kind:string) {
   const ward=kind==="hospital",privateDoor=kind==="house";
   const accent=ward?0xff6865:privateDoor?0xffbd6c:0x63ccec;
-  const g=root.addChild(new Graphics());
+  const g=root.addChild(fixedInk());
   const width=93;
   g.poly([-58,-6,31,-56,78,-32,-12,18]).fill(0x484353);
   g.poly([-46,-17,30,-53,58,-39,-16,0]).fill(0x201f30);
@@ -56,11 +57,12 @@ export function garageViews(depth:Container) {
       }
     },
     remove(obj:Container) {active.delete(obj);},
-    update(frame?:CityFrame) {
+    update(focus:Point,w:number,h:number,frame?:CityFrame) {
       if(!frame) return;
       const near:Point[]=[];
       for (const [x,y,,,,,,,ramp] of frame.cars) if(ramp!=null) near.push({x,y});
-      for (const {at,move} of active.values()) {
+      for (const [root,{at,move}] of active) {
+        root.renderable=Math.abs(root.x-focus.x)<w+120 && Math.abs(root.y-focus.y)<h+155;
         const open=near.some(p=>Math.abs(p.x-at.x)<1.4 && Math.abs(p.y-at.road.centerY)<=3.1);
         move(open,Math.max(0,frame.clock-last));
       }

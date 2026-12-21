@@ -18,7 +18,7 @@ export function motorArt(model:number,back:boolean,yaw=0,service?:VehicleKind,do
   const bus=service==="bus",van=service==="ambulance",cab=service==="taxi",patrol=service==="police";
   const tall=bus||van;
   canvas.width=tall?144:80; canvas.height=tall?108:64;
-  const ctx=canvas.getContext("2d")!;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
   const ink="#221f39",sign=back?-1:1;
   const style=model%models.length;
   const [rear,nose,high,length]=bus?[-43,41,33,44]:van?[-30,21,31,31]:service?[-16,9,21,23]:[
@@ -140,12 +140,9 @@ export function motorArt(model:number,back:boolean,yaw=0,service?:VehicleKind,do
 
 // Paint the windows and roof trim in the existing sprite grid. No light
 // can spill into the transparent part of a building or onto a passerby.
-export function exposure(source:ImageData, snow:boolean, motor:boolean,name="") {
+export function exposurePixels(source:ImageData, snow:boolean, motor:boolean,name="") {
   const {width:w,height:h,data}=source;
-  const canvas=document.createElement("canvas");
-  canvas.width=w; canvas.height=h;
-  const ctx=canvas.getContext("2d")!;
-  const mask=ctx.createImageData(w,h),out=mask.data;
+  const mask=new ImageData(w,h),out=mask.data;
   if(!motor && !snow) windowLight(source,name,out);
   else for(let x=0;x<w;x++) {
     let top=h;
@@ -164,6 +161,12 @@ export function exposure(source:ImageData, snow:boolean, motor:boolean,name="") 
       }
     }
   }
-  ctx.putImageData(mask,0,0);
+  return mask;
+}
+
+export function exposure(source:ImageData,snow:boolean,name="") {
+  const canvas=document.createElement("canvas");
+  canvas.width=source.width;canvas.height=source.height;
+  canvas.getContext("2d")!.putImageData(exposurePixels(source,snow,false,name),0,0);
   return canvas;
 }

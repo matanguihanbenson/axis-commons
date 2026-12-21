@@ -1,4 +1,4 @@
-// npm run build && node scripts/two-player-fps.mjs [--rain] [--before]
+// npm run build && node scripts/two-player-fps.mjs [--rain] [--before] [--profile]
 // Isolated Vite and world processes; no probes or clock controls ship in the game.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -8,8 +8,9 @@ import { createServer } from "vite";
 import WebSocket from "ws";
 import { testWorld } from "./local-fixture.mjs";
 
+const profiling=process.argv.includes("--profile");
 const rain=process.argv.includes("--rain");
-const label=(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
+const label=(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
 const profile=resolve("dist/checks/fps-browser");
 const chromePath=process.env.CHROME_PATH || "C:/Users/werk/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe";
 const results={label,viewport:[1280,800],graphics:[],samples:[]};
@@ -71,11 +72,26 @@ async function connect(url) {
     await call("Runtime.enable");
     await call("Emulation.setDeviceMetricsOverride",{width:1280,height:800,mobile:false,deviceScaleFactor:1});
     await call("Page.navigate",{url:origin+"?member="+member});
-    return async expression=>{
+    const evaluate=async expression=>{
       const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
       if(r.exceptionDetails) throw Error(member+" "+r.exceptionDetails.exception.description);
       return r.result.value;
     };
+    evaluate.profile=async start=>{
+      if(start) {
+        await call("Profiler.enable");
+        return call("Profiler.start");
+      }
+      const {profile}=await call("Profiler.stop");
+      await call("Profiler.disable");
+      const counts=new Map();
+      for(const {callFrame:f,hitCount} of profile.nodes) {
+        const name=(f.functionName||"(anonymous)")+" "+f.url.split("/").at(-1).split("?")[0]+":"+(f.lineNumber+1);
+        counts.set(name,(counts.get(name)??0)+hitCount);
+      }
+      return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20);
+    };
+    return evaluate;
   }
   return {open,close:async()=>{
     if(ws.readyState===WebSocket.OPEN) await send("Browser.close").catch(()=>{});
@@ -90,6 +106,40 @@ function inject(source) {
     let row,log=[],started=0;
     app.ticker.add(()=>{started=performance.now()},undefined,100);
     const gl=app.renderer.gl;
+    const metrics={};
+    if(${profiling}) {
+      let scene=0,draws=0,triangles=0,uploads=0,binds=0,glMs=0;
+      for(const method of ["drawElements","drawArrays","texImage2D","texSubImage2D","bindTexture","bufferSubData","bufferData"]) {
+        if(!gl) break;
+        const fn=gl[method].bind(gl);
+        gl[method]=(...args)=>{
+          if(method.startsWith("draw")) {draws++; triangles+=(method==="drawElements"?args[1]:args[2])/3;}
+          if(method.startsWith("tex")) uploads++;
+          if(method==="bindTexture") binds++;
+          const at=performance.now();
+          const result=fn(...args);
+          glMs+=performance.now()-at;
+          return result;
+        };
+      }
+      app.ticker.add(()=>{
+        window.frameTimes={};
+        draws=triangles=uploads=binds=glMs=0;
+      },undefined,90);
+      for(const [obj,key] of [[town,"update"],[rail,"update"],[people,"traffic"],[cityStream,"sample"],[phone,"update"]]) {
+        const run=obj[key].bind(obj);
+        obj[key]=(...args)=>{
+          const at=performance.now(),result=run(...args);
+          window.frameTimes[obj===rail?"rail":obj===phone?"phone":key]=performance.now()-at;
+          return result;
+        };
+      }
+      app.ticker.add(()=>{scene=performance.now()-started},undefined,-5);
+      app.ticker.add(()=>{
+        Object.assign(metrics,window.frameTimes,{scene,draws,triangles,uploads,binds,glMs,
+          draw:performance.now()-started-scene,heap:performance.memory?.usedJSHeapSize/1e6});
+      },undefined,-90);
+    }
     const ext=gl?.getExtension("WEBGL_debug_renderer_info");
     window.probe={
       graphics:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):app.renderer.constructor.name,
@@ -103,9 +153,9 @@ function inject(source) {
       const p=here(),trip=frame.riders.find(v=>v.id===memberId && !v.npc);
       const vehicle=trip?.vehicle && people.vehicle(trip.vehicle,frame);
       const at=performance.now();
-      row={at,submit:at-started,x:vehicle?.x??p.x,y:vehicle?.y??p.y,clock:frame.clock,
+      row={...metrics,at,submit:at-started,x:vehicle?.x??p.x,y:vehicle?.y??p.y,clock:frame.clock,
         members:members.length,visible:!document.hidden,scale:camera?.scale,ride:trip?.vehicle||"",
-        pending:!!trip,booking:trip?.line,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
+        pending:!!trip,booking:trip?.line,driver:trip && !trip.vehicle?frame.calls.find(c=>c.kind==="bus" && c.at===39)?.vehicle:undefined,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
       if(log.length<5000) log.push(row);
     },undefined,-100);
   `).replace("if (isTown()) cityStream.receive(payload);",
@@ -123,8 +173,16 @@ function stats(log,phase,member) {
   const row={phase,member,seconds:round(dt/1000),fps:round(gaps.length*1000/dt),
     medianSubmitMs:round(log.map(r=>r.submit).sort((a,b)=>a-b)[Math.floor(log.length/2)]),
     p95ms:round(gaps[Math.ceil(.95*gaps.length)-1]),worstMs:round(gaps.at(-1)),
+    over33ms:gaps.filter(g=>g>1000/30).length,over100ms:gaps.filter(g=>g>=100).length,
     over50ms:gaps.filter(g=>g>50).length,frames:gaps.length,tiles:round(distance),
     zoom:[Math.min(...scale),Math.max(...scale)].map(round),ride:first.ride,weather:first.weather};
+  if(profiling) {
+    row.cost={};
+    for(const key of ["scene","update","rail","phone","traffic","sample","draw","glMs","draws","binds","uploads","triangles","heap"]) {
+      const values=log.map(r=>r[key]).sort((a,b)=>a-b);
+      row.cost[key]=[.5,.95,1].map(k=>round(values[Math.ceil(k*values.length)-1]));
+    }
+  }
   console.log(JSON.stringify(row));
   if(phase==="ride" && log.some(r=>!r.ride) || phase!=="zoom" && distance<.5 ||
     phase==="zoom" && Math.max(...scale)/Math.min(...scale)<1.45) throw Error("Action not visible during "+phase);
@@ -171,9 +229,28 @@ try {
     writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
   };
   await wait(4500);
-  await Promise.all(windows.map((p,i)=>p("probe.walk({x:"+(i?25:24)+",y:41})")));
-  await wait(600);
-  await measure("walk",()=>wait(8000));
+  const origin=await read();
+  if(profiling) await windows[0].profile(true);
+  await measure("walk",async()=>{
+    await Promise.all(windows.map((p,i)=>p("probe.walk({x:"+(i?25:24)+",y:41})")));
+    let nextTry=Date.now()+3000;
+    await until(async()=>{
+      const rows=await read();
+      const moving=rows.map((r,i)=>Math.hypot(r.x-origin[i].x,r.y-origin[i].y)>.1);
+      if(moving.every(Boolean)) return true;
+      if(Date.now()>=nextTry) {
+        console.log("Waiting for walk",rows.map(p=>[p.x,p.y,p.clock,p.refusal]));
+        for(const [i,ok] of moving.entries()) if(!ok)
+          await windows[i]("probe.walk({x:"+(i?25:24)+",y:41})");
+        nextTry=Date.now()+5000;
+      }
+    },"movement on both clients",25000);
+    await wait(8000);
+  });
+  if(profiling) {
+    results.hotspots=await windows[0].profile(false);
+    console.log("Walking CPU samples",results.hotspots);
+  }
   // Finish on adjacent paving at the park, so both players can share
   // one vehicle instead of waiting for two unrelated dispatches.
   const curb=[{x:38,y:43},{x:39,y:43}];
@@ -195,7 +272,7 @@ try {
   await Promise.all(windows.map(book));
   await until(async()=>{
     const rows=await read();
-    if(++poll%55===0) console.log("Bus",rows.map(p=>[p.clock,p.ride,p.booking]));
+    if(++poll%55===0) console.log("Bus",rows.map(p=>[p.clock,p.ride,p.booking,p.driver]));
     return rows.every(p=>p.ride);
   },"bus boarding",125000);
   const starts=await read();

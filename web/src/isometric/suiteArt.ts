@@ -1,3 +1,4 @@
+import { poseCanvas } from "./spritePages.js";
 import type { loadDolls } from "./dolls.js";
 import {Sprite,Texture} from "pixi.js";
 import {fixtures,threshold,units,type Interior} from "../../../src/world/city/properties.js";
@@ -142,7 +143,7 @@ export function suiteArt(state:Interior,key:number|undefined,dim:boolean,night:b
           const clerk=dolls("desk/"+b.id,inn?"waiter":"cashier",0,0);
           const frame=clerk.frame;
           c.imageSmoothingEnabled=false;
-          c.drawImage(clerk.source.resource as HTMLCanvasElement,frame.x,frame.y,frame.width,26,x+40,y-12,40,26);
+          c.drawImage(poseCanvas(clerk),0,0,frame.width,26,x+40,y-12,40,26);
         }
         panel(x+33,y+30,54,15,dark,gold);text(inn?"CHECK IN":"LEASING",x+60,y+41,8);break;
       case "bed":

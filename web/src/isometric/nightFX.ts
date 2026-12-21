@@ -1,4 +1,4 @@
-import {BufferImageSource,Container,Graphics,Sprite,Texture} from "pixi.js";
+import {BufferImageSource,Container,Graphics,GraphicsContext,Sprite,Texture} from "pixi.js";
 import {lampPosts} from "../../../src/world/city/streetLamps.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import {depthKey,projectWorldPoint} from "./projection.js";
@@ -55,7 +55,8 @@ for(const post of lampPosts) {
   if(!strips.has(key)) strips.set(key,[]);
   strips.get(key)!.push(post);
 }
-export function streetLights(depth:Container) {
+export function streetLights(depth:Container,pools:Container) {
+  const poles=new Map<number,GraphicsContext>();
   const active=new Map<Container,{pool:Sprite;lit:Container;reflection:Sprite}>();
   return {
     load(key:string,objects:Container[]) {
@@ -65,21 +66,27 @@ export function streetLights(depth:Container) {
         root.zIndex=depthKey(p,8);
         root.position.copyFrom(at);
         const x=p.arm*41,y=-144-p.side*18;
-        const pole=root.addChild(new Graphics());
-        pole.ellipse(1,1,17,7).fill({color:0x17162c,alpha:.42});
-        pole.rect(-6,-133,12,132).fill(0x21233d).rect(-3,-132,4,129).fill(0x8192a1);
-        pole.rect(-10,-27,20,26).fill(0x313647).rect(-9,-25,5,22).fill(0x6e8792);
-        pole.rect(-9,-23,18,4).fill(0xd9a968);
-        pole.moveTo(0,-123).lineTo(x*.46,y-5).lineTo(x,y-5).stroke({color:0x202239,width:9});
-        pole.moveTo(0,-126).lineTo(x*.46,y-8).lineTo(x,y-8).stroke({color:0x8797ab,width:3});
-        pole.rect(x-16,y-9,32,14).fill(0x202539).rect(x-12,y-2,24,6).fill(0xffe4a2);
+        const variant=p.arm*10+p.side;
+        let pole=poles.get(variant);
+        if(!pole) {
+          poles.set(variant,pole=new GraphicsContext());
+          pole.batchMode="batch";
+          pole.ellipse(1,1,17,7).fill({color:0x17162c,alpha:.42});
+          pole.rect(-6,-133,12,132).fill(0x21233d).rect(-3,-132,4,129).fill(0x8192a1);
+          pole.rect(-10,-27,20,26).fill(0x313647).rect(-9,-25,5,22).fill(0x6e8792);
+          pole.rect(-9,-23,18,4).fill(0xd9a968);
+          pole.moveTo(0,-123).lineTo(x*.46,y-5).lineTo(x,y-5).stroke({color:0x202239,width:9});
+          pole.moveTo(0,-126).lineTo(x*.46,y-8).lineTo(x,y-8).stroke({color:0x8797ab,width:3});
+          pole.rect(x-16,y-9,32,14).fill(0x202539).rect(x-12,y-2,24,6).fill(0xffe4a2);
+        }
+        root.addChild(new Graphics(pole));
         const lit=root.addChild(new Container());
         glow(lit,x,y,169,157,0xffae4b,.53);
         glow(lit,x,y,65,56,0xffd778,.86);
         lit.addChild(new Graphics().rect(x-12,y-3,24,9).fill(0xfff9ce));
-        const pool=glow(depth,at.x+x,at.y-20*p.side,460,229,0xffac54,.43);
+        const pool=glow(pools,at.x+x,at.y-20*p.side,460,229,0xffac54,.43);
         pool.zIndex=-2;
-        const reflection=glow(depth,at.x+x,at.y+26-20*p.side,29,106,0xffcf76,.44);
+        const reflection=glow(pools,at.x+x,at.y+26-20*p.side,29,106,0xffcf76,.44);
         reflection.zIndex=-1;
         objects.push(root,pool,reflection);
         active.set(root,{pool,lit,reflection});
@@ -88,7 +95,7 @@ export function streetLights(depth:Container) {
     remove(obj:Container) {active.delete(obj);},
     update(intensity:number,wet:number,focus:{x:number;y:number},w:number,h:number) {
       for(const [root,{pool,lit,reflection}] of active) {
-        const near=root.visible && Math.abs(root.x-focus.x)<w+260 && Math.abs(root.y-focus.y)<h+210;
+        const near=root.visible && Math.abs(root.x-focus.x)<w+276 && Math.abs(root.y-focus.y)<h+210;
         root.renderable=near;
         lit.visible=pool.visible=near && intensity>0;
         if(lit.visible) {lit.alpha=intensity;pool.alpha=intensity*(.42+.15*wet);}
@@ -99,7 +106,7 @@ export function streetLights(depth:Container) {
   };
 }
 
-export function siteLights(depth:Container,art:Sprite,sprite:string,building:boolean) {
+export function siteLights(depth:Container,pools:Container,art:Sprite,sprite:string,building:boolean) {
   const neon:Record<string,number>={arcade:0xff8563,clinic:0xffdeb5,cinema:0xff6b58,
     hospital:0xffe3bc,dessert:0xff779c,mart:0xffde82,books:0xffc472,fountain:0xffcf93};
   const lamp=sprite==="lamp",fountain=sprite==="fountain";
@@ -124,7 +131,7 @@ export function siteLights(depth:Container,art:Sprite,sprite:string,building:boo
       light.addChild(new Graphics().rect(x-4,y-4,8,8).fill(0xfff9c2));
     }
   }
-  const pool=glow(depth,art.x,art.y-4,Math.max(242,w*1.65),Math.max(122,w*.78),col,.34);
+  const pool=glow(pools,art.x,art.y-4,Math.max(242,w*1.65),Math.max(122,w*.78),col,.34);
   pool.zIndex=-2;
   return {light,pool};
 }

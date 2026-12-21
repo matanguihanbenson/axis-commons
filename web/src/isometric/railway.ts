@@ -1,3 +1,4 @@
+import { fixedInk } from "./ink.js";
 import { glow, headlight } from "./nightFX.js";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
@@ -33,7 +34,7 @@ function coach(cab:-1|0|1, open:number,angle:number,night:boolean) {
   const canvas=document.createElement("canvas");
   canvas.width=184;
   canvas.height=146;
-  const ctx=canvas.getContext("2d")!;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
   const cos=Math.cos(angle),sin=Math.sin(angle);
   function point(x:number,y:number,z:number):[number,number] {
     const a=x*cos+y*sin,b=y*cos-x*sin;
@@ -112,7 +113,12 @@ function coach(cab:-1|0|1, open:number,angle:number,night:boolean) {
 // Each short deck span follows the same curved alignment as the coaches.
 // Materialize only spans within the camera's prefetch band.
 function drawSpan(start:number,end:number) {
-  const art=new Graphics();
+  const art=fixedInk();
+  const a=trackAt(start),b=trackAt(end);
+  // Only a bend needs half-tile facets. Keep sleepers at their own spacing.
+  const straight=Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-(end-start))<1e-7 &&
+    a.dx===b.dx && a.dy===b.dy;
+  const step=straight?end-start:.5;
   function vertex(s:number,side:number,h:number,track=0) {
     const p=trackAt(s,track);
     return elevated({x:p.x+side*p.dy,y:p.y-side*p.dx},RAIL_HEIGHT+h);
@@ -120,20 +126,23 @@ function drawSpan(start:number,end:number) {
   function quad(a:Point,b:Point,c:Point,d:Point,color:number) {
     art.poly([a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y]).fill(color);
   }
-  for(let s=start;s<end;s+=.5) {
-    const to=Math.min(s+.5,end);
+  for(let s=start;s<end;s+=step) {
+    const to=Math.min(s+step,end);
     for(const edge of [-1.51,1.51]) for(const [z,bottom,color] of [[0,-32,ink],[-4,-27,0x637587],[-7,-12,0xd6be97]]) {
       quad(vertex(s,edge,z),vertex(to,edge,z),vertex(to,edge,bottom),vertex(s,edge,bottom),color);
     }
   }
-  for(let s=start;s<end;s+=.5) {
-    const strip=(w:number,offset:number,h:number,color:number,track=0,l=.505)=>{
+  for(let s=start;s<end;s+=step) {
+    const strip=(w:number,offset:number,h:number,color:number,track=0,l=Math.min(step,end-s)+.005)=>{
       const end=s+l;
       quad(vertex(s,offset-w,h,track),vertex(s,offset+w,h,track),vertex(end,offset+w,h,track),vertex(end,offset-w,h,track),color);
     };
     strip(1.52,0,0,ink);strip(1.45,0,1,0x77757b);
     for(const track of [-.72,.72]) {
-      strip(.62,0,2,0x423a42,track,.19);
+      for(let tie=s;tie<Math.min(s+step,end);tie+=.5) {
+        quad(vertex(tie,-.62,2,track),vertex(tie,.62,2,track),
+          vertex(tie+.19,.62,2,track),vertex(tie+.19,-.62,2,track),0x423a42);
+      }
       for(const edge of [-.38,.38]) strip(.042,edge,4,0xe7d5bc,track);
     }
   }
@@ -150,7 +159,7 @@ export function railway(layer:Container) {
     return {start,end,center:elevated(trackAt(start+6)),art:undefined as Graphics|undefined};
   });
   const pillars=railPiers.map(pos=>{
-    const piers=columns.addChild(new Graphics());
+    const piers=columns.addChild(fixedInk());
     const p=elevated(pos,0);
     piers.ellipse(p.x,p.y,38,17).fill({color:ink,alpha:.27});
     for (const [w,h,z] of [[52,20,0],[32,RAIL_HEIGHT-32,14],[64,24,RAIL_HEIGHT-44]]) {
@@ -270,6 +279,7 @@ export function railway(layer:Container) {
   const farPlatform=layer.addChild(new Container());
   farPlatform.sortableChildren=true;
   const rolling=layer.addChild(new Container());
+  rolling.enableRenderGroup();
   rolling.sortableChildren=true;
   const fleet=trains.map(()=>[ -1,0,1 ].map(index=>{
     const sprite=rolling.addChild(new Sprite());
@@ -297,20 +307,23 @@ export function railway(layer:Container) {
           return {tile:STATIONS[1],sprite:"train"};
       }
     },
-    update(clock:number,focus:Point,w:number,h:number,onFoot:boolean,night=false) {
+    update(clock:number,focus:Point,w:number,h:number,onFoot:boolean,night=false,subject=focus) {
       const near=(p:Point,pad:number)=>Math.abs(p.x-focus.x)<w+pad && Math.abs(p.y-focus.y)<h+pad;
       // A street-level player can walk behind the viaduct. Fade only
       // while the deck, roof or lift covers their screen position.
       let covered=false;
       for (const span of spans) {
-        if(onFoot && near(span.center,810)) {
+        if(onFoot && !covered && Math.abs(span.center.x-subject.x)<660 && Math.abs(span.center.y-subject.y)<390) {
           for(let s=span.start;s<=span.end;s+=1) {
             const p=elevated(trackAt(s));
-            if(Math.abs(p.x-focus.x)<98 && Math.abs(p.y-focus.y+14)<98) covered=true;
+            if(Math.abs(p.x-subject.x)<98 && Math.abs(p.y-subject.y+14)<98) covered=true;
           }
         }
-        if(near(span.center,1050)) span.art??=bridge.addChild(drawSpan(span.start,span.end));
+        if(Math.abs(span.center.x-focus.x)<w+780 && Math.abs(span.center.y-focus.y)<h+535) {
+          span.art??=bridge.addChild(drawSpan(span.start,span.end));
+        }
         else if(span.art && !near(span.center,1500)) {span.art.destroy();span.art=undefined;}
+        if(span.art) span.art.visible=Math.abs(span.center.x-focus.x)<w+702 && Math.abs(span.center.y-focus.y)<h+390;
       }
       for(const {p,piers} of pillars) piers.visible=near(p,310);
       const tint=night?0x867e84:0xffffff;
@@ -319,7 +332,7 @@ export function railway(layer:Container) {
         lit.visible=night;
         deck.tint=piers.tint=tint;
         group.visible=near(point,760);
-        if(group.visible && onFoot && Math.abs(lift.x-focus.x)<170 && focus.y<lift.y && focus.y>lift.y-380)
+        if(group.visible && onFoot && Math.abs(lift.x-subject.x)<170 && subject.y<lift.y && subject.y>lift.y-380)
           covered=true;
       }
       layer.alpha=covered?.19:1;

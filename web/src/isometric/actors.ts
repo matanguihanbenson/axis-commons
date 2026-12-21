@@ -1,3 +1,4 @@
+import { ellipse } from "./ink.js";
 import { yardPassage } from "./portals.js";
 import { glow, headlight } from "./nightFX.js";
 import { axes } from "./motorArt.js";
@@ -54,7 +55,7 @@ export function foot(p: Point, town: boolean) {
 
 function person(layer: Container, name?: string, mine = false) {
   const root = layer.addChild(new Container());
-  root.addChild(new Graphics().ellipse(0, 0, 16, 6).fill({color:0x302a34,alpha:.26}));
+  root.addChild(ellipse(16,6,0x302a34,.26));
   const art = root.addChild(new Sprite());
   art.anchor.set(.5,1);
   if (name) {
@@ -116,8 +117,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const root = layer.addChild(new Container());
     const bus=car.kind==="bus",van=car.kind==="ambulance";
     const half=car.length*32,scale=half/(bus?44:van?31:23);
-    const shadow = root.addChild(new Graphics());
-    shadow.ellipse(0,0,half*1.13,27).fill({color:0x231932,alpha:.36});
+    const shadow=root.addChild(ellipse(half*1.13,27,0x231932,.36));
+    const shadowScale=shadow.scale.x;
     const beams=root.addChild(new Container());
     const pair=[headlight(beams),headlight(beams)];
     const spray=root.addChild(new Container());
@@ -164,7 +165,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       cabin.texture=frames.get(name+"Lit")!;
       shadow.rotation=Math.atan2(across*.5,along);
       const length=Math.hypot(along,across*.5);
-      shadow.scale.x=length/Math.hypot(1,.5);
+      shadow.scale.x=shadowScale*length/Math.hypot(1,.5);
       const back=facing<0;
       bulbs.clear();
       for(const [i,side] of [-1,1].entries()) {
@@ -298,7 +299,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target,ramp,speed,door],i)=>{
         if(state==="depot" || !fleet[i]) return;
         const p=foot({x,y},true);
-        if(Math.abs(p.x-focus.x)>width*.5+300 || Math.abs(p.y-focus.y)>height*.7+240) return;
+        if(Math.abs(p.x-focus.x)>width*.5+300 || Math.abs(p.y-focus.y)>height*.5+300) return;
         let view=cars.get(i);
         if(!view) cars.set(i,view=makeCar(fleet[i]));
         visible.push(view);
@@ -323,13 +324,13 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       });
       for (const pose of frame.actors) {
         const center = waiting.get(pose.id)??foot(pose,true);
-        if (Math.abs(center.x-focus.x)<width*.5+140 && Math.abs(center.y-focus.y)<height*.7+150 &&
+        if (Math.abs(center.x-focus.x)<width*.5+140 && Math.abs(center.y-focus.y)<height*.5+150 &&
           (pose.opacity??1)>.001) draw(pose,true,undefined,false,calls.find(c=>c.id===pose.callId));
       }
     }
     for(const post of signals) {
       const {center,x,y,vertical}=post;
-      if(!town || Math.abs(center.x-focus.x)>=width/2+20 || Math.abs(center.y-focus.y)>=height*.68+100) {
+      if(!town || Math.abs(center.x-focus.x)>=width/2+20 || Math.abs(center.y-focus.y)>=height*.5+100) {
         if(post.view) post.view.root.visible=false;
         continue;
       }

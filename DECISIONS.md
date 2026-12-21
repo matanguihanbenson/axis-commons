@@ -1428,3 +1428,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/traffic.ts and web/src/isometric/portals.ts, depots.ts and actors.ts
+
+### D-120
+- Date: 21 December 2026
+- Area: Frame pacing on two clients
+- Context: The owner asked for 60 FPS with full graphics and population, especially on rainy nights.
+- Decision: Keep camera motion in a render group, batch road and rail geometry, use shared shadow and pose textures, prefetch nearby blocks incrementally and keep a bounded cache through zoom reversals. Stage a scheduled test bus at the curb. Use real boarding, traffic and vehicle motion during the ride. Verify both clients move. Keep CPU and WebGL profiling opt-in.
+- Alternatives considered: Reducing render resolution, removing vehicles, lowering the number of residents or estimating FPS from CPU time.
+- Why: Stable rendering costs less when the scene reuses geometry and only uploads new sprite rows. Completed frame intervals expose stalls that isolated timers miss.
+- Evidence: Two-player measurements in docs/city-visual-spec.md, tests/region.test.ts, tests/visuals.test.ts and the browser facing check.
+- Status: agent's call, pending owner
+- Outcome: Walking and driving improved in the recorded rain sample. Zoom stalls and the stable 60 FPS target remain open.
+- Source: web/src/isometric, web/src/main.ts, scripts/two-player-fps.mjs and scripts/fps-setup.mjs

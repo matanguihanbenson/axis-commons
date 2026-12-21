@@ -1,4 +1,5 @@
-import { Rectangle, Texture } from "pixi.js";
+import { spritePages } from "./spritePages.js";
+import type { Texture } from "pixi.js";
 import { outfitFor, type Outfit } from "./wardrobe.js";
 
 const size=40,ink="#302339",ivory="#fff6d9";
@@ -12,10 +13,8 @@ function shade(color:string,amount:number) {
 
 // One six-step strip per visible facing. Every layer shares a foot anchor,
 // including the profile view, winter coat and the rear of a walking pose.
-function strip(style:Outfit,d:number,outer:string) {
-  const canvas=document.createElement("canvas");
-  canvas.width=size*6;canvas.height=size;
-  const ctx=canvas.getContext("2d")!;
+function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) {
+  ctx.clearRect(0,0,size*6,size);
   ctx.imageSmoothingEnabled=false;
   const {accessory:item,hair,accent,body,trousers}=style;
   const [skin,cheek,lip]=skinTones[style.skin];
@@ -161,12 +160,14 @@ function strip(style:Outfit,d:number,outer:string) {
     }
     ctx.restore();
   }
-  const source=Texture.from(canvas,true).source;
-  source.scaleMode="nearest";
-  return Array.from({length:6},(_,i)=>new Texture({source,frame:new Rectangle(i*size,0,size,size)}));
+  return ctx.getImageData(0,0,size*6,size);
 }
 
 export async function loadDolls() {
+  const canvas=document.createElement("canvas");
+  canvas.width=size*6;canvas.height=size;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true})!;
+  const append=spritePages();
   const identities=new Map<string,Outfit>();
   const strips=new Map<string,Texture[]>();
   return (id:string,role:string,row:number,frame:number,outer="")=>{
@@ -176,7 +177,7 @@ export async function loadDolls() {
     if(!poses) {
       let look=identities.get(identity);
       if(!look) identities.set(identity,look=outfitFor(id,role));
-      poses=strip(look,row,outer);
+      poses=append(strip(ctx,look,row,outer),6);
       // Leave texture lifetime to Pixi where a sprite still references a strip.
       if(strips.size>=1024) strips.delete(strips.keys().next().value!);
       strips.set(key,poses);

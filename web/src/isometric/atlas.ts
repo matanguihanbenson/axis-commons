@@ -1,5 +1,6 @@
+import { spritePages } from "./spritePages.js";
 import { houseArt } from "./houseArt.js";
-import { exposure, motorArt } from "./motorArt.js";
+import { exposure, exposurePixels, motorArt } from "./motorArt.js";
 import { Assets, Rectangle, Texture } from "pixi.js";
 import { ISOMETRIC_TILE_FILES } from "./tiles.js";
 
@@ -142,15 +143,15 @@ export async function loadCity() {
   add("house",houseArt());
   for(const name of [...sheets.skyline,...sheets.village,"house","hospital","tree","pink","palm"]) {
     const pixels=silhouettes.get(frames.get(name)!)!;
-    add(name+"Snow",exposure(pixels,true,false));
-    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,false,name));
+    add(name+"Snow",exposure(pixels,true));
+    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,name));
   }
   return frames;
 }
 
 function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
   const texture=Texture.from(board);
-  texture.source.scaleMode=/^(house|hospital)$|(?:Lit|Snow)$/.test(key) && !key.startsWith("fleet/") && !key.startsWith("auto")?"linear":"nearest";
+  texture.source.scaleMode=/^(house|hospital)$|(?:Lit|Snow)$/.test(key)?"linear":"nearest";
   if(key.endsWith("Snow") || key.endsWith("Lit") && key!=="apartmentLit") {
     frames.set(key,texture);
     return;
@@ -159,14 +160,17 @@ function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
   frames.set(key,texture);
 }
 
+const smallCars=spritePages(),largeCars=spritePages();
 // Project each visible orientation once. Parked vehicles never need an atlas.
 export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,yaw:number,
   service?:import("../../../src/world/city/trafficRoutes.js").VehicleKind,door=0) {
   const key=(service?"fleet/"+service+"/"+door:"auto"+model)+(back?"Back":"")+(yaw?"/"+yaw:"");
   if(!frames.has(key)) {
     const body=motorArt(model,back,yaw,service,door);
-    addTo(frames,key,body);
-    addTo(frames,key+"Lit",exposure(silhouettes.get(frames.get(key)!)!,false,true));
+    const pixels=body.getContext("2d")!.getImageData(0,0,body.width,body.height);
+    const append=body.width>80?largeCars:smallCars;
+    frames.set(key,append(pixels)[0]);
+    frames.set(key+"Lit",append(exposurePixels(pixels,false,true))[0]);
   }
   return key;
 }

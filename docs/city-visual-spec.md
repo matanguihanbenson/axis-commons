@@ -99,3 +99,26 @@ The post-render ticker measures completed game frames per elapsed second, includ
 | Rain at night | Bus | Ben | 11 | 22 | 96.1 | 694.8 |
 
 The two windows share one GPU. Frame times still spike under load. A steady 60 FPS would require a 16.7 ms interval.
+
+### D-120 · Two-player retest on 21 December 2026
+
+Local Chromium used the Intel UHD Direct3D 11 adapter. Both headless windows stayed visible at 1280 × 800 and device pixel ratio 1. The city had 628 vehicles. In daylight, the first client received 314 actor poses and 368 vehicles outside depots. At night in rain, the first client received 309 actor poses and 368 vehicles outside depots.
+
+The post-render ticker measures completed game frames per elapsed second, including stalls. It cannot verify physical monitor presentation. These are short samples from one computer. The bus trip includes braking and yielding. Both players rode the same bus through normal traffic after a staged park pickup.
+
+| Conditions | Activity | Player | Seconds | FPS | P95 interval (ms) | Longest interval (ms) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Day | Walk | Ana | 11.6 | 20.9 | 72.1 | 2320.5 |
+| Day | Walk | Ben | 11.6 | 22.3 | 60.2 | 1430.6 |
+| Day | Zoom | Ana | 11.9 | 23.5 | 67.6 | 2208.9 |
+| Day | Zoom | Ben | 11.9 | 22.8 | 62.5 | 2318.6 |
+| Day | Bus | Ana | 11.1 | 47 | 40.1 | 78.7 |
+| Day | Bus | Ben | 11.1 | 49.7 | 34.4 | 62.9 |
+| Rain at night | Walk | Ana | 11.3 | 52.9 | 32.7 | 60.4 |
+| Rain at night | Walk | Ben | 11 | 50.9 | 35.5 | 85.4 |
+| Rain at night | Zoom | Ana | 9 | 46.1 | 38.4 | 718.9 |
+| Rain at night | Zoom | Ben | 9 | 46.9 | 41.5 | 242.1 |
+| Rain at night | Bus | Ana | 11 | 54.1 | 29.2 | 52 |
+| Rain at night | Bus | Ben | 11 | 54.7 | 29.4 | 59 |
+
+The diagnostic option `--profile` adds CPU samples and WebGL counters. It was off for this table. The dedicated test bus waited at the curb until assigned. The two windows share one GPU. Frame times still spike under load. A steady 60 FPS would require a 16.7 ms interval.

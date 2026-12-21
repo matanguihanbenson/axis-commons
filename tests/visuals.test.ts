@@ -1,3 +1,4 @@
+import { copyPremultiplied } from "../web/src/isometric/pixels.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { yardPassage, yardEnds } from "../web/src/isometric/portals.js";
@@ -41,4 +42,12 @@ test("a person waiting on the sidewalk does not freeze a bus beside the crossing
   Object.assign(bus,{x:39,clock:0,speed:0,served:true});
   for(let t=100;t<=6000;t+=100) stepTraffic([bus],[{x:36,y:43}],t,.8);
   assert.ok(bus.x<35);
+});
+
+test("packing a new pose preserves prior frames and source colors for cabin lighting",()=>{
+  const src=new Uint8ClampedArray([87,130,162,255,255,199,110,128,255,55,7,0]);
+  const page=new Uint8Array(20).fill(22);
+  copyPremultiplied(src,page,4);
+  assert.deepEqual([...page],[22,22,22,22,87,130,162,255,128,100,55,128,0,0,0,0,22,22,22,22]);
+  assert.equal(src[4],255);
 });

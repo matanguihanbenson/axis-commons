@@ -1,5 +1,5 @@
 // The two isolated clients see the same clock and the full running city.
-// Begin with a scheduled westbound bus one tile short of the stop, so that
+// Begin with a scheduled westbound bus already waiting at the curb, so that
 // dispatch distance does not consume the entire two-minute storm.
 import { City } from "../dist/src/world/city/simulation.js";
 import { laneY } from "../dist/src/world/city/trafficRoutes.js";
@@ -13,12 +13,12 @@ City.prototype.step=function(...args) {
     if(args[1].length<2) return;
     if(process.env.FPS_SKY==="rain") this.clock=5_011_000;
     bus=this.fleet.find(v=>v.road.id==="plaza-avenue" && v.direction<0 && v.kind==="bus");
-    Object.assign(bus,{x:plaza.x+2,stop:plaza.x+1,served:false,speed:0,brakeUntil:Infinity});
+    Object.assign(bus,{x:plaza.x+1,stop:plaza.x+1,served:false,speed:0,state:"service",serviceTime:0});
     bus.y=laneY(bus,bus.x);
   }
-  if(bus?.request) {
-    bus.brakeUntil=undefined;
-    bus=undefined;
-  }
+  // Keep the scheduled bus at the curb only until dispatch accepts a job.
+  // From then on use the normal dwell, boarding, traffic and driving code.
+  if(bus?.request) bus=undefined;
+  if(bus) bus.serviceTime=0;
   return step.apply(this,args);
 };

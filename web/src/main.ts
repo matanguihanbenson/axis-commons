@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { poseCanvas } from "./isometric/spritePages.js";
+import { viewCenter } from "./isometric/streaming.js";
 import {phoneApp} from "./isometric/phone.js";
 import { buildings } from "./isometric/interiorControls.js";
 import { inside, interiorMap, levelName } from "../../src/world/city/properties.js";
@@ -410,15 +412,16 @@ function drawFrame(now:number) {
   lamps.position.copyFrom(worldLayer.position);
   lamps.scale.copyFrom(worldLayer.scale);
   railLayer.visible=!!frame;
-  if (frame) rail.update(frame.clock,camera,width/(2*scale),height*.67/scale,!mine && !frame.riders.some(r=>r.id===memberId),climate?.night);
-  if (townView) town.update(camera,width/(2*scale),height*.67/scale,reducedMotion?0:frame?.clock??0,!!watching || !!aboard,
+  const center=viewCenter(camera,height/scale);
+  if (frame) rail.update(frame.clock,center,width/(2*scale),height/(2*scale),!mine && !frame.riders.some(r=>r.id===memberId),climate?.night,camera);
+  if (townView) town.update(center,width/(2*scale),height/(2*scale),reducedMotion?0:frame?.clock??0,!!watching || !!aboard,
     aboard || deckPoint || foot(watching ?? position,true),climate,frame);
   for (const [id,pin] of riderPins) if(!riders.some(r=>r.id===id && r.vehicle && pointFor(r.vehicle))) pin.visible=false;
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
-  people.traffic(frame,camera,width/scale,height/scale,climate);
+  people.traffic(frame,center,width/scale,height/scale,climate);
   if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
   for(const npc of npcs) {
     if(townView) {
@@ -1246,6 +1249,9 @@ async function start() {
   const [city,dolls] = await Promise.all([loadCity(),characters]);
   textures = city;
   worldLayer = app.stage.addChild(new PIXI.Container());
+  // The camera moves continuously. Send its matrix once to the GPU
+  // instead of walking even the invisible subtrees of every parked block.
+  worldLayer.enableRenderGroup();
   sceneLayer = worldLayer.addChild(new PIXI.Container());
   worldGround = sceneLayer.addChild(new PIXI.Container());
   cafeGround = sceneLayer.addChild(createCafe(textures));
@@ -1261,10 +1267,12 @@ async function start() {
   sceneLayer.addChild(driving.root);
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
   depthLayer = worldLayer.addChild(new PIXI.Container());
+  depthLayer.enableRenderGroup();
   depthLayer.sortableChildren = true;
   lamps=app.stage.addChild(new PIXI.Graphics());
   town = createTown(worldGround,depthLayer,textures,lamps);
   railLayer=worldLayer.addChild(new PIXI.Container());
+  railLayer.enableRenderGroup();
   rail=railway(railLayer);
   sky=atmosphere(app.stage,worldGround,reducedMotion);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform,rail.farPlatform);
@@ -1275,9 +1283,9 @@ async function start() {
   portrait=sprite=>{
     if(look===sprite) return;
     look=sprite;
-    const t=dolls("member/"+memberId,sprite,0,0),f=t.frame;
+    const t=dolls("member/"+memberId,sprite,0,0);
     panelIcon.clearRect(0,0,36,36);
-    panelIcon.drawImage(t.source.resource as HTMLCanvasElement,f.x+8,f.y+1,24,24,0,0,36,36);
+    panelIcon.drawImage(poseCanvas(t),8,1,24,24,0,0,36,36);
   };
   phone=phoneApp(memberId,canvas,(mode,target)=>{
     if(driving.seated) return false;

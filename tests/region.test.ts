@@ -10,7 +10,7 @@ import { CITY_ROADS } from "../src/world/city/cityLayout.js";
 import { createTraffic, stepTraffic } from "../src/world/city/traffic.js";
 import { clearCrossing } from "../src/world/city/trafficRoutes.js";
 import { projectWorldPoint } from "../web/src/isometric/projection.js";
-import { blockKey, blocksInView, BLOCK } from "../web/src/isometric/streaming.js";
+import { blockKey, blocksInView, BLOCK, viewCenter } from "../web/src/isometric/streaming.js";
 
 test("the park connects to every district, pickup and resident's real apartment entrance",()=>{
   const map=createTownSquareMap();
@@ -92,5 +92,23 @@ test("idle terminal buses and rank taxis pull over, dwell and return to the lane
       }
     }
     assert.ok(paused && v.x<at-6);
+  }
+});
+
+test("all paving intersecting an offset camera remains loaded across a zoom step",()=>{
+  const target=projectWorldPoint({x:113,y:107},TOWN_SQUARE_HEIGHT);
+  for(const anchor of [.43,.52,.64]) for(const scale of [.24,.4,1,2.7]) {
+    const w=640/scale,h=400/scale;
+    const center=viewCenter({...target,anchor},2*h);
+    assert.ok(Math.abs(center.y-h-(target.y-2*h*anchor))<1e-6);
+    const cells=blocksInView(center,w,h);
+    const paving=new Set(cells.filter(c=>c.paving).map(blockKey));
+    assert.ok(cells.every(c=>!c.paving || c.visible));
+    for(let y=60;y<160;y++) for(let x=60;x<160;x++) {
+      const p=projectWorldPoint({x,y},TOWN_SQUARE_HEIGHT);
+      // Between stream changes the viewport can move and grow within one bucket.
+      if(Math.abs(p.x-center.x)<w+64+64 && Math.abs(p.y-center.y)<h+32+48)
+        assert.ok(paving.has(blockKey({x,y})),[x,y,scale,anchor].join());
+    }
   }
 });
