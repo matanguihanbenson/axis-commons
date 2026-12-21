@@ -41,7 +41,7 @@ const ALLOWED_INTENTIONS = new Set([
   "cancelPlan",
   "stop",
   "wave",
-  "buy", "enterRail", "loadCard", "ride", "cancelRide", "reportIncident", "greet",
+  "buy", "enterRail", "loadCard", "ride", "hail", "cancelRide", "reportIncident", "greet",
   "claimSeat",
   "claimLot",
   "chooseBlueprint",
@@ -94,6 +94,7 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
       (intention.value===undefined || Number.isInteger(intention.value));
     case "enterRail": return typeof intention.station==="string";
     case "loadCard": return true;
+    case "hail": return (intention.mode==="taxi" || intention.mode==="bus") && isPoint(intention.target);
     case "ride": return typeof intention.line==="string";
     case "reportIncident": return typeof intention.callId==="string";
     case "greet": return typeof intention.actorId==="string";

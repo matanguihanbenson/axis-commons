@@ -49,79 +49,6 @@ body {
   outline: none;
 }
 
-.hud-button,
-.location-badge,
-.move-hint {
-  position: absolute;
-  z-index: 5;
-  border: 1px solid rgba(238, 241, 220, 0.2);
-  background: rgba(23, 38, 34, 0.92);
-  color: #f3f0de;
-  box-shadow: 0 5px 18px rgba(11, 20, 17, 0.28);
-  backdrop-filter: blur(8px);
-}
-
-.hud-button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.9rem;
-  border-radius: 0.8rem;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.hud-button:hover {
-  background: #2a5147;
-}
-
-.hud-menu {
-  top: max(0.75rem, env(safe-area-inset-top));
-  left: max(0.75rem, env(safe-area-inset-left));
-}
-
-.hud-fullscreen {
-  top: max(0.75rem, env(safe-area-inset-top));
-  right: max(0.75rem, env(safe-area-inset-right));
-}
-
-.location-badge {
-  top: max(0.75rem, env(safe-area-inset-top));
-  left: 50%;
-  display: grid;
-  gap: 0.05rem;
-  min-width: 10rem;
-  padding: 0.45rem 1rem;
-  border-radius: 0.9rem;
-  text-align: center;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.location-name {
-  color: #f2d58a;
-  font-size: 0.86rem;
-  font-weight: 750;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.location-caption {
-  color: #c4d2c8;
-  font-size: 0.7rem;
-}
-
-.move-hint {
-  bottom: max(0.8rem, env(safe-area-inset-bottom));
-  left: 50%;
-  padding: 0.45rem 0.8rem;
-  border-radius: 999px;
-  color: #e8eee1;
-  font-size: 0.78rem;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
@@ -293,13 +220,6 @@ ul {
   .joystick {
     display: block;
   }
-
-  .move-hint {
-    bottom: max(1rem, env(safe-area-inset-bottom));
-    left: auto;
-    right: max(1rem, env(safe-area-inset-right));
-    transform: none;
-  }
 }
 
 .joystick-base {
@@ -324,16 +244,6 @@ ul {
   border-radius: 50%;
   background: #658879;
   pointer-events: none;
-}
-
-@media (max-width: 480px) {
-  .location-badge {
-    top: max(4.1rem, calc(env(safe-area-inset-top) + 3.4rem));
-  }
-
-  .move-hint {
-    font-size: 0.7rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -363,38 +273,11 @@ ul {
 #loading { top: 45%; }
 #notice { bottom: 8rem; pointer-events: none; }
 #buy { bottom: 4.5rem; background: #ffcf6a; }
-.hud-button, .location-badge, .move-hint {
-  background: #163f3bf2;
-  border-color: #ffe4a775;
+@media(max-width:720px) {
+  #buy, #notice {width:max-content;max-width:80vw;font-size:.8rem}
+  #buy {bottom:9rem}
 }
-.hud-button { font-size: .86rem; border-radius: 1.45rem; }
-#guide, #exitCafe {
-  left: 6rem;
-  top: max(.75rem, env(safe-area-inset-top));
-  width: 7.3rem;
-  background: #fff1ca;
-  color: #20423b;
-}
-.location-badge {
-  border-radius: 2rem;
-  min-width: 13rem;
-  gap: .1rem;
-}
-.location-name { font: bold 1.17rem Georgia,serif; text-transform:none; letter-spacing:.015em; color:#ffe7a8; }
-.location-caption { text-transform:uppercase; font-size:.56rem; letter-spacing:.23em; }
-.move-hint { white-space:nowrap; }
-@media (max-width: 720px) {
-  .location-badge { top: 4.2rem; min-width: 10rem; padding:.36rem .9rem; }
-  .location-name { font-size: .98rem; }
-  .hud-button { padding:.45rem .66rem; font-size: .75rem; }
-  #guide, #exitCafe { left: 4.9rem; width: 6.2rem; }
-  #buy, #notice { width: max-content; max-width: 80vw; font-size: .8rem; }
-  #buy { bottom: 9rem; }
-  #notice { bottom: 12.6rem; }
-  .move-hint { display:none; }
-}
-
-#mapTools, #visit {
+#visit {
   position: absolute;
   z-index: 8;
   color: #fff5d7;
@@ -404,8 +287,8 @@ ul {
   box-shadow: 0 3px #422d32ab;
   border-radius: 10px;
 }
-#mapTools { right: .8rem; bottom: 1rem; }
-#mapTools button, #visit button {
+
+#visit button {
   font: 700 .84rem system-ui;
   color: #25443c;
   background: #ffe3a0;
@@ -416,9 +299,9 @@ ul {
   min-width: 40px;
   cursor: pointer;
 }
-#mapTools button:not(#events), #visit #dismiss { font-size: 1.12rem; padding:.35rem; }
-#mapTools button:hover, #visit button:hover { background: #ffbd60; }
-#mapTools button:focus-visible, #visit button:focus-visible { outline: 3px solid white; }
+#visit #dismiss { font-size: 1.12rem; padding:.35rem; }
+#visit button:hover { background: #ffbd60; }
+#visit button:focus-visible { outline: 3px solid white; }
 #visit {
   left: 50%;
   bottom: 3.8rem;
@@ -432,11 +315,10 @@ ul {
 #choices { display:flex; flex-wrap: wrap; gap:.36rem; }
 #choices button { margin-top:.65rem; }
 #visit #dismiss { float:right; background: #23564e; color:#fff3c9; margin-left:.6rem; }
-#app:has(#visit:not([hidden])) :is(#buy, #rideStatus, .move-hint) { display:none; }
+#app:has(#visit:not([hidden])) :is(#buy, #rideStatus) { display:none; }
 #app:has(#visit:not([hidden])) #notice { bottom: 15rem; }
 @media (max-width:850px), (pointer:coarse) {
   #visit { bottom: 9rem; }
-  .move-hint { display:none; }
   #app:has(#visit:not([hidden])) #notice { bottom: 19rem; }
 }
 #rideStatus {
@@ -465,11 +347,10 @@ ul {
   cursor:pointer;
 }
 #visit { max-height:58vh; overflow-y:auto; }
-#app:has(#rideStatus:not([hidden])) .move-hint { display:none; }
 @media (max-width:850px), (pointer:coarse) {
   #rideStatus { bottom:9rem; }
-  #mapTools { bottom:1rem; right:.55rem; }
-  #mapTools button { padding:.4rem; min-width:36px; }
+
+
 }
 
 #concourse:not([hidden]) {
@@ -484,14 +365,11 @@ ul {
   background:#ffe7ab; border:none; border-radius:6px; cursor:pointer;
 }
 #concourse button:disabled {opacity:.6;cursor:default}
-#app:has(#concourse:not([hidden])) :is(.move-hint,#joystick,#rideStatus) {display:none}
+#app:has(#concourse:not([hidden])) :is(#joystick,#rideStatus) {display:none}
 @media (max-width:550px) {
   #concourse:not([hidden]) {grid-template-columns:1fr 1fr;bottom:.45rem;font-size:.8rem}
 }
-#almanac { letter-spacing:.045em; font-size:.65rem; }
 #choices select { background:#ffeabd; color:#183935; border-radius:.65rem; font:inherit; padding:.62rem; width:100%; }
-@media(max-width:650px) { #almanac { font-size:.58rem; } }
-
 :is(#motoring,#residence):not([hidden]) {
   position:absolute; z-index:10; left:50%; bottom:1rem; transform:translateX(-50%);
   width:min(96vw,32rem); background:#153b38f7; color:#fff1cf; border:2px solid #ffdf94;
@@ -508,10 +386,10 @@ ul {
 :is(#motoring,#residence) :is(#driveCar,#boardCar,#claimCar,#enterParking,#useLift) {background:#83eecc}
 :is(#motoring,#residence) :focus-visible {outline:3px solid white;}
 #preview canvas {image-rendering:pixelated;vertical-align:middle}
-#app:has(:is(#motoring,#residence):not([hidden])) :is(.move-hint,#mapTools,#rideStatus,#guide,#joystick,#buy,#visit) {display:none}
+#app:has(:is(#motoring,#residence):not([hidden])) :is(#mapTools,#rideStatus,#joystick,#buy,#visit) {display:none}
 #app:has(:is(#motoring,#residence):not([hidden])) #notice {bottom:49vh}
 @media(max-width:550px){
-  #mapTools button:not(#events) {font-size:.85rem}
+
   :is(#motoring,#residence):not([hidden]) {bottom:.5rem;padding:.5rem;gap:.3rem;font-size:.83rem;}
   :is(#motoring,#residence) :is(button,select) {font-size:.78rem;padding:.42rem;}
 }

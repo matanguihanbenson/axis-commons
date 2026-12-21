@@ -144,7 +144,7 @@ export async function loadCity() {
     const motor=name.startsWith("auto") || sheets.motors.includes(name);
     if(!motor) add(name+"Snow",exposure(pixels,true,false));
     if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor,name));
-    if(["hotel","apartment","office","house","hospital","mall"].includes(name))
+    if(["hotel","office","house","hospital","mall"].includes(name))
       for(let n=1;n<4;n++) add(name+"Lit"+n,exposure(pixels,false,false,name,n));
   }
   return frames;
@@ -167,4 +167,32 @@ export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,y
     addTo(frames,key+"Lit",exposure(silhouettes.get(frames.get(key)!)!,false,true));
   }
   return key;
+}
+
+// Project the two visible apartment faces onto five floors, four units per
+// floor. Mask the painted glass only, leaving the shared entry illuminated.
+export function apartmentWindows(texture:Texture) {
+  const {width:w,height:h,data}=silhouettes.get(texture)!;
+  const canvas=document.createElement("canvas");
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext("2d")!,image=ctx.createImageData(w,h);
+  const result=Texture.from(canvas);
+  result.source.scaleMode="nearest";
+  let last=-1;
+  return {texture:result,update(mask:number) {
+    if(last===mask) return;
+    last=mask;
+    for(let i=0;i<data.length;i+=4) {
+      if(!data[i+3]) continue;
+      const x=(i/4)%w,y=Math.floor(i/4/w);
+      const depth=(y+Math.abs(x-w/2)*.45)/h;
+      const floor=Math.max(0,Math.min(4,Math.floor((.87-depth)/.123)));
+      const unit=floor*4+Math.min(3,Math.floor(x*4/w));
+      const lit=depth>.87 || !!(mask&(1<<unit));
+      image.data[i]=data[i];image.data[i+1]=data[i+1];image.data[i+2]=data[i+2];
+      image.data[i+3]=lit?data[i+3]:0;
+    }
+    ctx.putImageData(image,0,0);
+    result.source.update();
+  }};
 }

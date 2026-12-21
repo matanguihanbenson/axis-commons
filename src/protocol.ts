@@ -34,6 +34,7 @@ export type Intention =
   | { kind: "wave" }
   | { kind: "enterRail"; station:string }
   | { kind: "loadCard" }
+  | { kind: "hail"; mode:"taxi"|"bus"; target:Point }
   | { kind: "ride"; line:string }
   | { kind: "cancelRide" }
   | { kind: "reportIncident"; callId:string }

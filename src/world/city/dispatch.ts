@@ -1,3 +1,4 @@
+import {driverFor,followRoute} from "./ridePlanner.js";
 import { admit, launchAmbulance } from "./parking.js";
 import { navigate } from "./navigation.js";
 import { worldPosition } from "./traffic.js";
@@ -31,9 +32,9 @@ export function pickup(id:string,line:Line,rider:string,sprite:string,player:boo
   if (line.mode==="train") throw new Error("Rail service uses the station timetable.");
   const curb=curbOf(line.from);
   const side=line.pickupSide??(line.to.x>line.from.x?1:-1);
-  const road=TRAFFIC_ROADS.find(r=>r.centerY===curb-side*2 || (line.from.id==="terminal" && r.centerY===27))!;
+  const road=line.hail?.pickup.road??TRAFFIC_ROADS.find(r=>r.centerY===curb-side*2 || (line.from.id==="terminal" && r.centerY===27))!;
   return {id,kind:line.mode,road:road.id,side,at:line.from.x,curb,destination:line.to.x,
-    rider,sprite,player,line,reason,stage:"waiting",elapsed:0};
+    destinationY:line.hail?line.to.y:undefined,rider,sprite,player,line,reason,stage:"waiting",elapsed:0};
 }
 
 export function report(job:Job) {
@@ -51,6 +52,16 @@ export function view(job:Job):CallView {
 }
 
 function assign(call:Job, fleet:TrafficVehicle[]) {
+  if(call.line?.hail && call.kind!=="police" && call.kind!=="ambulance") {
+    const driver=driverFor(fleet,call.kind,call.line.hail.pickup);
+    if(!driver?.car) return;
+    followRoute(driver.car,driver.route);
+    driver.car.request=call.id;
+    call.car=driver.car;
+    call.stage="responding";
+    call.elapsed=0;
+    return;
+  }
   const road=TRAFFIC_ROADS.find(r=>r.id===call.road)!;
   const stop=call.line ? call.at : [0,-1,1,-2,2,-3,3].map(dx=>call.at+dx).find(x=>
     x>=3 && BOULEVARDS.every(s=>Math.abs(x-s)>=4) && clearCrossing(road,x,call.kind));
@@ -106,12 +117,18 @@ function assign(call:Job, fleet:TrafficVehicle[]) {
 export function cancelJob(job:Job) {
   if (job.car) {
     job.car.request=undefined;
-    if (job.car.state!=="service") job.car.served=true;
+    if (job.car.state!=="service") {
+      job.car.served=true;
+      if(job.line?.hail && !job.car.journey?.reserved) {
+        job.car.journey=undefined;
+        job.car.stop=Infinity;
+      }
+    }
   }
   job.stage="complete";
 }
 
-export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
+export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number,now=0) {
   job.elapsed+=dt;
   const car=job.car;
   const transition=(stage:Stage)=>{job.stage=stage;job.elapsed=0;};
@@ -123,7 +140,10 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       assign(job,fleet);
       break;
     case "responding":
-      if (car?.state==="service") transition("helping");
+      if (car?.state==="service") {
+        if(job.line?.hail && now<job.line.hail.readyAt) car.serviceTime=0;
+        else transition("helping");
+      }
       break;
     case "helping":
       if (!car || car.state==="service") break;
@@ -132,6 +152,8 @@ export function stepJob(job:Job, fleet:TrafficVehicle[],dt:number) {
       if(job.kind==="ambulance") {
         const ward=car.berth!.destination;
         navigate(car,ward.road,ward.x,car.direction,"Emergency department");
+      } else if(job.line?.hail) {
+        followRoute(car,job.line.hail.trip);
       } else if(job.line?.dropSide) {
         const {to,dropSide}=job.line;
         const target=TRAFFIC_ROADS.find(r=>r.centerY===to.y-dropSide*2)!;
@@ -165,6 +187,16 @@ const clamp = (t:number) => Math.min(1,Math.max(0,t));
 
 export function streetActors(call:Job): ActorPose[] {
   const {kind,stage,elapsed,at,curb,car,side,rider:resident,sprite} = call;
+  if(call.line?.hail) {
+    // Players are drawn by the shared avatar layer. Only the driver exits.
+    if(!car || stage!=="helping" || !car.road || kind==="police" || kind==="ambulance") return [];
+    const t=clamp(car.serviceTime/profiles[kind].dwell);
+    const u=Math.min(clamp(t/.24),clamp((1-t)/.32));
+    const p=worldPosition(car),v=Number(!!car.road.vertical);
+    return [{id:car.id+"/staff",sprite:kind+"-driver",phase:car.serviceTime,action:u<1?"walk":"open",
+      x:p.x+(at-p.x)*u-side*(1-v)*.72,y:p.y+(curb-p.y)*u-side*v*.72,
+      facing:side*(t>.68?1:-1),opacity:Math.min(1,t*9,(1-t)*9)}];
+  }
   const notes=purpose[kind];
   if (stage==="complete") return [];
   if (stage==="unloading") {

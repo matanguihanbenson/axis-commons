@@ -1320,3 +1320,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/climate.ts, streetLamps.ts, web/src/isometric/nightFX.ts, renderer.ts, actors.ts, railway.ts and motorArt.ts
+
+### D-111
+- Date: 21 December 2026
+- Area: Resident homes
+- Context: Residents stopped at the front door and the windows followed a decorative schedule.
+- Decision: Extend D-104 and D-108 through D-110. Assign vacant apartments after restoring player keys. Reserve two adjacent doors per building for the local pair. Give drivers spaces at home, a shared lift and a route through their floor. Walkers enter by the lobby. Send room light bits for awake NPCs at home.
+- Alternatives considered: Repeating a lobby scene without linking it to the street.
+- Why: A resident has the same identity in the car, B1 and corridor. A player's indoor activity remains private.
+- Evidence: tests/livingCity.test.ts covers work, parking, hallway entry, room lights and sleep.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/households.ts, residences.ts, playerCars.ts and web/src/isometric/atlas.ts
+
+### D-112
+- Date: 21 December 2026
+- Area: On-demand road transport
+- Context: The owner wants drivers to collect people at their present location.
+- Decision: Supersede fixed player road pickups in D-092. Use the host position and a destination to choose a safe curb, reserve a vehicle, wait for approach and drive to a second curb. Allow a shared bus. Keep NPC services and D-095 rail gates.
+- Alternatives considered: Requiring the rider to find a stand or allowing a vehicle to enter the plaza.
+- Why: A short automatic approach keeps vehicles on roads. A directed turn search covers the districts and keeps stopping points away from crossings.
+- Evidence: Simulated taxi and bus journeys and local browser pickup checks.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/ridePlanner.ts, dispatch.ts, simulation.ts and src/world/world.ts
+
+### D-113
+- Date: 21 December 2026
+- Area: City map, phone and player interface
+- Context: The owner wants to remove the prototype movement menu and follow a driver from a phone.
+- Decision: Replace the route dropdown with direct world interaction, a city map and a phone. Use the same streets, rail and buildings as the world. Label all 25 districts, accept pins and searchable places, and track the assigned vehicle through the host frames.
+- Alternatives considered: Keeping separate destination lists and a debug ride panel.
+- Why: Players can revisit their phone mid-trip without changing their route. The overview fits the city without rendering every district.
+- Evidence: Desktop and mobile-sized browser captures and interaction tests.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/phone.ts, cityMap.ts, web/src/hud.css and scripts/browser-click-check.mjs

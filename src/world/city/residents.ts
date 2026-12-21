@@ -85,7 +85,7 @@ export function planRide(start:Point,end:Point,burdened:boolean) {
   return choice;
 }
 
-function route(c:Citizen,target:Point) {
+export function route(c:Citizen,target:Point) {
   const start={x:Math.round(c.x),y:Math.round(c.y)};
   c.path=findPath(map,start,target,door) ?? [];
 }
@@ -226,7 +226,7 @@ export function react(victim:Citizen,other:Citizen) {
 // Follow a shopper who is actually carrying a purchase to a nearby sidewalk.
 // The shopper may take another route or board before they meet.
 export function pursue(c:Citizen,neighbors:Citizen[]) {
-  if (c.profession!=="pickpocket" || c.caution || c.breakTime>0 || c.activity==="escaping") return;
+  if (c.busy || c.profession!=="pickpocket" || c.caution || c.breakTime>0 || c.activity==="escaping") return;
   const near=neighbors.filter(v=>v.cashBag && !v.busy && v.profession==="local" &&
     v.path.length && !v.caution && manhattan(c,v)<18).sort((a,b)=>manhattan(c,a)-manhattan(c,b));
   for (const shopper of near) {

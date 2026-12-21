@@ -1,3 +1,4 @@
+import {phoneLine} from "./city/ridePlanner.js";
 import { climateAt } from "./city/climate.js";
 import { Residences } from "./city/residences.js";
 import { inside, interiorMap, sharedEntrance, type ResidenceView } from "./city/properties.js";
@@ -116,6 +117,7 @@ export class World {
   private cancelTrip(id:string) {
     const trip=this.city?.bookings.get(id);
     if (!trip || !this.city?.cancel(id)) return false;
+    if(trip.line.hail && this.inTransit(id,this.now())) this.stop(id);
     if (trip.line.mode==="train") {
       this.cards.set(id,(this.cards.get(id)??0)+FARE);
       this.transfer(id,hallId(trip.line.from.id),GATE);
@@ -278,7 +280,7 @@ export class World {
   }
 
   private streets() {
-    return this.city ??= new City();
+    return this.city ??= new City(Math.random,308,this.residences,this.cars);
   }
 
   hasTownPlayers() {
@@ -302,9 +304,13 @@ export class World {
       if (path.waypoints[n]) pedestrians.push(path.waypoints[n]);
     }
     let changed=false;
-    city.step(ms,pedestrians,(id,point)=>{
-      const station=STATIONS.find(s=>s.x===point.x && s.y===point.y);
+    city.step(ms,pedestrians,(id,point,line)=>{
+      const station=line.mode==="train" && STATIONS.find(s=>s.x===point.x && s.y===point.y);
       const arrived=station ? this.transfer(id,hallId(station.id),GATE) : this.transfer(id,"town-square",point);
+      if(arrived && line.hail) {
+        const end=this.findAvailableSpawn(this.currentMap(id),"town-square",id,line.hail.target);
+        if(end && nearStop(end,line.hail.target)) this.walk(id,end);
+      }
       changed=changed || arrived;
     },streetBudget);
     return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock).night;
@@ -312,9 +318,12 @@ export class World {
 
   hallFrame(place:string) {
     const station=stationFor(place);
-    if (!station) return;
+    const deck=deckAt(place);
+    if (!station && !deck && !inside(place)) return;
     const city=this.streets();
-    return {type:"hall",clock:city.clock,serverNow:this.now(),actors:city.halls.poses(station.id,city.clock)};
+    if(!station) return {type:"hall",place,clock:city.clock,serverNow:this.now(),actors:city.homes.visitors(place),
+      vehicles:deck?city.homes.parked(place):undefined};
+    return {type:"hall",place,clock:city.clock,serverNow:this.now(),actors:city.halls.poses(station.id,city.clock)};
   }
 
   cityFrame() {
@@ -322,7 +331,7 @@ export class World {
   }
 
   private streetAction(id:string|null,intent:Extract<ClientEnvelope["intention"],
-    {kind:"enterRail"|"loadCard"|"ride"|"cancelRide"|"reportIncident"|"greet"}>): ServerResult {
+    {kind:"enterRail"|"loadCard"|"hail"|"ride"|"cancelRide"|"reportIncident"|"greet"}>): ServerResult {
     if (!id || !this.connected.has(id)) return fail("Join the town first.");
     const place=this.currentPlaceId(id), hall=stationFor(place);
     const city=this.streets();
@@ -357,6 +366,27 @@ export class World {
     }
     if (place!=="town-square") return fail("Leave the building to use street services.");
     if (intent.kind==="cancelRide") return this.cancelTrip(id)?ok({cancelled:true}):fail("Only a waiting trip can be cancelled.");
+    if(intent.kind==="hail") {
+      if(!ready) return fail("Stop walking before requesting a pickup. No trip was booked.");
+      if(city.bookings.has(id)) return fail("You have a trip already. Cancel it before booking another.");
+      const target={x:intent.target.x,y:intent.target.y};
+      const map=this.currentMap(id);
+      const shared=intent.mode==="bus" && city.jobs.find(j=>j.kind==="bus" && j.line?.hail &&
+        (j.stage==="waiting" || j.stage==="responding") && manhattan(j.line.hail.target,target)===0 &&
+        manhattan(j.line.from,position)<=9)?.line;
+      const line=shared && shared.hail ? {...shared,hail:{...shared.hail}}:
+        phoneLine(map,position,target,intent.mode,this.occupied(place,id),city.fleet);
+      if(!line?.hail) return fail("No suitable street route. Choose another destination at least a block away.");
+      const curb={x:line.from.x,y:line.from.y};
+      const wait=shared?this.findAvailableSpawn(map,place,id,curb):curb;
+      if(!wait || !nearStop(wait,curb)) return fail("This curb is full. Try a nearby street.");
+      const approach=this.walk(id,wait);
+      if(!approach.ok) return approach;
+      const path=this.activePaths.get(id);
+      line.hail.readyAt=city.clock+(path?totalWalkDurationMs(path.stepDurationsMs):0);
+      city.book(id,line);
+      return ok({line:line.id,pickup:line.from,drop:line.to});
+    }
     if (intent.kind==="reportIncident") return city.report(intent.callId)?ok({reported:true}):fail("This incident has already been handled.");
     if (intent.kind==="greet") {
       if (!city.residents.some(c=>c.id===intent.actorId) && this.npcs.get(intent.actorId)?.placeId!=="town-square" &&
@@ -504,14 +534,17 @@ export class World {
         const at=id && this.store.getPosition(id);
         if(!id || !at || !this.connected.has(id)) result=fail("Join the game first.");
         else if(booked || this.inTransit(id,this.now())) result=fail("Finish your trip or walk first.");
-        else if(envelope.intention.kind==="building") result=this.residences.handle(id,this.currentPlaceId(id),at,envelope.intention,
+        else if(envelope.intention.kind==="building") {
+          this.streets();
+          result=this.residences.handle(id,this.currentPlaceId(id),at,envelope.intention,
           (owner,place,p)=>this.transfer(owner,place,p));
-        else result=this.cars.handle(id,this.currentPlaceId(id),at,envelope.intention,this.streets().clock,
+        } else result=this.cars.handle(id,this.currentPlaceId(id),at,envelope.intention,this.streets().clock,
           (owner,place,p)=>this.transfer(owner,place,p));
         break;
       }
       case "loadCard":
       case "enterRail":
+      case "hail":
       case "ride":
       case "cancelRide":
       case "reportIncident":

@@ -23,6 +23,15 @@ const limits=[1.35,2.4,3.5,4.5];
 
 export class PlayerCars {
   private readonly keys=new Map<string,Keys>();
+  private readonly leases=new Map<string,Set<number>>();
+  reserveHomeBay(g:Garage) {
+    let leased=this.leases.get(g.id);
+    if(!leased) this.leases.set(g.id,leased=new Set());
+    for(let i=bays.length-1;i>=0;i--) if(this.free(g.id,i)) {
+      leased.add(i);
+      return i;
+    }
+  }
   private storage?:ParkingFiles;
 
   attach(storage:ParkingFiles) {
@@ -49,6 +58,7 @@ export class PlayerCars {
   }
 
   private free(id:string,bay:number,except?:string) {
+    if(this.leases.get(id)?.has(bay)) return false;
     for(const [member,k] of this.keys) if(member!==except &&
       (k.car.garage===id && k.car.bay===bay ||
        k.car.destination===id && k.reservation===bay)) return false;

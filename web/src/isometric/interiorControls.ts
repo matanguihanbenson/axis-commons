@@ -153,10 +153,6 @@ export function buildings(canvas:HTMLCanvasElement,here:()=>Point,walk:(to:Point
       if(b) enter(b);
       return !!b;
     },
-    find(kind:Property["kind"]) {
-      const p=here(),distance=(b:Property)=>Math.hypot(p.x-b.door.x,p.y-b.door.y);
-      enter(property(view[kind]?.building)??properties.filter(b=>b.kind===kind).sort((a,b)=>distance(a)-distance(b))[0]);
-    },
     click(p:Point) {
       if(!at || at.floor<0) return false;
       const tile={x:Math.floor(p.x/48),y:Math.floor(p.y/48)};

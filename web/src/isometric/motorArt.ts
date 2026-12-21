@@ -97,7 +97,7 @@ export function exposure(source:ImageData, snow:boolean, motor:boolean,name="",p
         if(pane) {
           const floor=Math.floor((y+Math.abs(x-w*.5)*.4)/14);
           const index=(Math.floor(x/10)*11+floor*7+pattern*3)%13;
-          if(rooms && index<(name==="office"?3:2)) continue;
+          if(rooms && name!=="apartment" && index<(name==="office"?3:2)) continue;
           const cool=(rooms && index%4===0) || name==="clinic" || name==="hospital";
           const intensity=Math.min(1,.42+g/385);
           out.set(cool?[147,226,255,220]:[255*intensity,(index%3?194:225)*intensity,

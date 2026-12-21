@@ -1,3 +1,6 @@
+import {Households} from "./households.js";
+import {Residences} from "./residences.js";
+import {PlayerCars} from "./playerCars.js";
 import { rampPose, cityFleet, driverPose, owners, parkStep } from "./parking.js";
 import { climateAt } from "./climate.js";
 import { sendIdle } from "./navigation.js";
@@ -9,6 +12,21 @@ import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from
 import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
 import { departure, trainAt, trains, railSign, type Line } from "./transit.js";
 import type { ActorPose, CityFrame } from "./frame.js";
+
+function vehiclePath(booking:Booking) {
+  const car=booking.job?.car;
+  if(!car) return;
+  let road=car.road;
+  const points:Point[]=[];
+  for(const next of car.journey?.turns??[]) {
+    const x=next.road.centerY,y=road.centerY;
+    points.push(road.vertical?{x:y,y:x}:{x,y});
+    road=next.road;
+  }
+  const {x,y}=booking.vehicle?booking.line.to:booking.line.from;
+  points.push({x,y});
+  return points;
+}
 
 interface Booking {
   id:string;
@@ -23,15 +41,17 @@ export class City {
   readonly fleet=cityFleet();
   readonly halls=new HallVisits();
   readonly residents:Citizen[];
+  readonly homes:Households;
   readonly jobs:Job[]=[];
   readonly bookings=new Map<string,Booking>();
   private readonly waves=new Map<string,number>();
   private serial=0;
   clock=0;
 
-  constructor(private random:()=>number=Math.random,count=308) {
+  constructor(private random:()=>number=Math.random,count=308,leases=new Residences(),cars=new PlayerCars()) {
     this.residents=population(random,count);
     if(count) this.residents.push(...owners(this.fleet));
+    this.homes=new Households(this.residents,this.fleet,leases,cars);
   }
 
   book(id:string,line:Line,npc?:Citizen) {
@@ -39,7 +59,8 @@ export class City {
     let job:Job|undefined;
     if (line.mode!=="train") {
       // Pool bus passengers on the same trip. A cab is exclusive.
-      job=line.mode==="bus"?this.jobs.find(j=>j.line===line && ["waiting","responding"].includes(j.stage)):undefined;
+      job=line.mode==="bus"?this.jobs.find(j=>(j.line===line || line.hail && j.line?.id===line.id) && ["waiting","responding"].includes(j.stage)):undefined;
+      if(job?.line?.hail && line.hail) job.line.hail.readyAt=Math.max(job.line.hail.readyAt,line.hail.readyAt);
       if (!job) {
         if (npc && this.jobs.some(j=>j.line===line && j.stage!=="unloading")) return false;
         const reason=!npc?"Passenger request":npc.cashBag?"Taking shopping home":
@@ -49,6 +70,7 @@ export class City {
         if (npc && job.kind==="taxi" && this.jobs.some(j=>j.kind==="taxi" && j.road===job!.road &&
             j.side===job!.side && j.stage==="waiting")) return false;
         this.jobs.push(job);
+        if(line.hail) stepJob(job,this.fleet,0,this.clock);
       }
     }
     let platformSlot:number|undefined;
@@ -104,7 +126,7 @@ export class City {
     }
   }
 
-  private riders(arrive:(id:string,at:Point)=>void) {
+  private riders(arrive:(id:string,at:Point,line:Line)=>void) {
     this.halls.advance(this.clock);
     const services=trains.map((id,i)=>({id,...trainAt(this.clock/1000,i)})).filter(t=>t.doors);
     for (const [id,b] of this.bookings) {
@@ -129,12 +151,12 @@ export class City {
       }
       this.bookings.delete(id);
       if (b.npc) resume(b.npc,line.to);
-      else arrive(id,{x:line.to.x,y:line.to.y});
+      else arrive(id,{x:line.to.x,y:line.to.y},line);
     }
   }
 
   // The host calls this only while the town is occupied. Rendering never advances this clock.
-  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point)=>void,streetBudget=ms) {
+  step(ms:number,players:readonly Point[],arrive:(id:string,at:Point,line:Line)=>void,streetBudget=ms) {
     // Weather and departures use elapsed time even when the host stalls.
     // Sample each dwell window to avoid skipping boarding or disembarkation.
     const streetTime=Math.min(ms,streetBudget);
@@ -149,8 +171,9 @@ export class City {
       parkStep(this.fleet,dt,this.clock);
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
       for (const c of this.residents) walkCitizen(c,dt*(1-.22*sky.cover-.055*sky.wet),this.random,line=>this.book(c.id,line,c));
+      this.homes.step(this.clock,sky.hour);
       this.encounters();
-      for (const job of this.jobs) stepJob(job,this.fleet,dt);
+      for (const job of this.jobs) stepJob(job,this.fleet,dt,this.clock);
       this.riders(arrive);
       if(this.clock%2400<tick) sendIdle(this.fleet,Math.floor(this.clock/2400));
       for (let i=this.jobs.length-1;i>=0;i--) {
@@ -182,7 +205,7 @@ export class City {
       }
     }
     const seconds=this.clock/1000;
-    return {type:"city",clock:this.clock,serverNow,
+    return {type:"city",clock:this.clock,serverNow,windows:this.homes.lights(),
       drivers:this.fleet.flatMap((v,index)=>v.owner?[{index,id:v.state!=="depot" && visible(v.owner)?v.owner:"",model:v.model!}]:[]),
       cars:this.fleet.map(v=>{
         const pose=rampPose(v),p=v.owner && v.state==="depot"?{x:0,y:0}:pose??worldPosition(v);
@@ -191,6 +214,8 @@ export class City {
       actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
       riders:[...this.bookings.values()].filter(b=>!this.halls.inside(b.id) && (b.npc || visible(b.id))).map(b=>({
         id:b.id,npc:!!b.npc,line:b.line.id,mode:b.line.mode,vehicle:b.vehicle,
+        pickup:b.line.hail && b.job ? {from:b.line.from,to:b.line.to,call:b.job.id,path:vehiclePath(b),
+          driver:b.job.car?this.fleet.indexOf(b.job.car):undefined}:undefined,
         platformSlot:b.vehicle?undefined:b.platformSlot,
         wait:b.line.mode==="train"&&!b.vehicle?departure(seconds,b.line.from,b.line.to):0
       }))};

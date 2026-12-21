@@ -134,7 +134,7 @@ export function deckArt(member:string) {
       if(!c) {
         const group=root.addChild(new Container());
         const body=overhead(group,v.model);
-        const tag=label(group,v.owner===member?"MY CAR":v.owner,0,-53,v.owner===member?mint:white,15);
+        const tag=label(group,v.owner===member?"MY CAR":v.owner.startsWith("driver/")?"RESIDENT":v.owner,0,-53,v.owner===member?mint:white,15);
         tag.style.stroke={color:ink,width:4};
         c={root:group,body};cars.set(v.owner,c);
       }

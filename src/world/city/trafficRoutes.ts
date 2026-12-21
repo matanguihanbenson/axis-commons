@@ -35,7 +35,7 @@ export function laneY(route: Route, x: number): number {
   const { direction, road } = route;
   const bay = route.terminal && direction===-1 && route.stop >= terminal.x && route.stop < terminal.x+terminal.width;
   const lane = direction === 1 ? road.lastLaneY : road.firstLaneY;
-  const edge = bay ? terminal.y + 1.6 : lane + direction * 0.17;
+  const edge = bay ? terminal.y + 1.6 : lane + (road.vertical?-direction:direction) * 0.17;
   const u = Math.min(1, Math.max(0, (Math.abs(x - route.stop) - (bay ? 2.4 : 1)) / (bay ? 4.4 : 3)));
   return edge + (lane - edge) * u * u * (3 - 2 * u);
 }

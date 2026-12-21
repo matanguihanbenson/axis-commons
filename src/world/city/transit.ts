@@ -9,6 +9,7 @@ export interface Line {
   mode:Mode;
   from:Stop;
   to:Stop;
+  hail?:import("./ridePlanner.js").RidePlan;
   pickupSide?:1|-1;
   dropSide?:1|-1;
 }

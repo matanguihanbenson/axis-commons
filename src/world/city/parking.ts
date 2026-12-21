@@ -13,6 +13,7 @@ export interface Garage {
 }
 export interface Berth {
   home:Garage; away:Garage; destination:Garage; here:Garage;
+  homeBay?:number;inside?:boolean;
   driver?:Citizen; parkedFor?:number; retry?:number; wait:number; motion?:"in"|"out"; depth:number;
 }
 const open=(x:number,y:number)=>!townSquareBlocked.has(x+","+y);
@@ -195,7 +196,7 @@ export function parkStep(fleet:TrafficVehicle[],dt:number,now:number) {
     if(b.parkedFor!==undefined) b.parkedFor+=dt;
     b.wait=Math.max(0,b.wait-dt);
     b.retry=Math.max(0,(b.retry??0)-dt);
-    if(b.wait || b.retry) continue;
+    if(b.inside || b.wait || b.retry) continue;
     const to=b.here===b.home?b.away:b.home;
     if(!leave(v,to,to.x>v.x?1:-1,fleet,to===b.home?"Home":to.kind+" parking")) b.retry=.65;
   }
@@ -216,7 +217,7 @@ function apron(garage:Garage) {
 }
 export function driverPose(v:TrafficVehicle):ActorPose[] {
   const b=v.berth;
-  if(!b?.driver || v.state!=="depot") return [];
+  if(!b?.driver || v.state!=="depot" || b.homeBay!==undefined && b.here===b.home) return [];
   const path=apron(b.here);
   if(!path.length) return [];
   const count=path.length-1;

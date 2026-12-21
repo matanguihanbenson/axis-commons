@@ -11,7 +11,7 @@ type Crowd = ReturnType<typeof actors>;
 type Town = ReturnType<typeof createTown>;
 
 export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, walk:(p:Point)=>void,
-  notify:(message:string)=>void, change:(avatar:string)=>void, memberId:string, selectRail:(line:Line)=>void, send:(intent:Record<string,unknown>)=>boolean,enterBuilding:(v:Visit)=>boolean) {
+  notify:(message:string)=>void, change:(avatar:string)=>void, memberId:string, selectRail:(line:Line)=>void, send:(intent:Record<string,unknown>)=>boolean,enterBuilding:(v:Visit)=>boolean,openPhone:(mode?:"bus"|"taxi")=>void) {
   const el = (key:string)=>document.getElementById(key)!;
   const panel = el("visit"), message = el("visitText"), choices = el("choices");
   let zoom = 1;
@@ -39,14 +39,14 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     }
   }
   function lines(mode:Mode,station?:string) {
+    if(mode!=="train") return openPhone(mode);
     const distance=(p:Point)=>Math.hypot(p.x-position.x,p.y-position.y);
     const nearest=LINES.filter(l=>l.mode==="train").reduce((a,b)=>distance(a.from)<=distance(b.from)?a:b);
     if (mode==="train" && !station) station=nearest.from.id;
     const options=LINES.filter(l=>l.mode===mode && (!station || l.from.id===station))
       .sort((a,b)=>distance(a.from)-distance(b.from));
-    const title=mode==="train"?"Skyline rail":mode==="bus"?"City buses":"Taxi stands";
-    show(title,mode==="train"?"Walk to a station, load a Skycard and tap in at the gate.":"Select a route to walk to pickup and board automatically.");
-    if(mode==="train") {
+    show("Skyline rail","Choose your station and destination. Load your Skycard at the counter and tap at the gate.");
+    {
       const from=document.createElement("select");
       from.setAttribute("aria-label","Departure station");
       for(const stop of new Set(LINES.filter(l=>l.mode==="train").map(l=>l.from)))
@@ -61,15 +61,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     }
     departures(frame?.clock??0);
   }
-  function planner() {
-    if (planned || requested || riding) return notify("Your current trip is shown below.");
-    const passengers=frame?.riders.filter(r=>r.mode==="train" && r.vehicle).length??0;
-    show("Ride across town","Skyline rail · 25 districts · "+passengers+" aboard");
-    button("Train",()=>lines("train"));
-    button("Taxi",()=>lines("taxi"));
-    button("Bus",()=>lines("bus"));
+  function planner() { close(); openPhone(); }
+  function hail(mode:"bus"|"taxi",target:Point) {
+    if(requested || riding || planned) return false;
+    cancel();
+    requested=send({kind:"hail",mode,target});
+    return requested;
   }
-  el("rides").onclick=planner;
   cancelRide.onclick=()=>{
     if (planned) {
       planned=undefined;
@@ -90,7 +88,8 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (rider) {
       requested=false;
       planned=undefined;
-      riding=routeById.get(rider.line);
+      riding=rider.pickup?{id:rider.line,mode:rider.mode,from:{...rider.pickup.from,id:"pickup",name:"Pickup"},
+        to:{...rider.pickup.to,id:"drop",name:DISTRICTS[districtIndex(rider.pickup.to)]}}:routeById.get(rider.line);
     } else if (city && riding) {
       if (!nearStop(p,riding.from)) notify("Arrived at "+riding.to.name+".");
       riding=undefined;
@@ -107,10 +106,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     }
     status.hidden=!(rider || requested || planned);
     cancelRide.hidden=!!rider?.vehicle || requested;
+    el("trackTrip").hidden=!rider?.pickup;
     if (status.hidden) return;
+    const job=rider?.pickup && city?.calls.find(c=>c.id===rider.pickup!.call);
     const description=planned ? "Walking to "+planned.from.name+" · "+planned.mode :
       !rider || !riding ? "Requesting pickup…" :
       rider.vehicle ? "Aboard "+rider.mode+" · "+riding.to.name+" · "+(city?.riders.filter(r=>r.vehicle===rider.vehicle).length??0)+" aboard" :
+      rider.pickup ? (moving?"Meeting your "+rider.mode:job?.stage==="helping"?"Boarding "+rider.mode:"Waiting for "+rider.mode) :
       "Waiting for "+rider.mode+" · "+riding.to.name+(rider.wait?" · "+rider.wait+"s":"");
     if (info.textContent!==description) info.textContent=description;
   }
@@ -180,10 +182,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     lastCall=people.calls.indexOf(c);
     button("Next call",nextCall);
     button("Watch a driver",()=>followDriver());
-    button("Walk there",()=>{
-      const arrived=watch?.stage==="unloading"||watch?.stage==="complete";
-      walk({x:arrived?c.destination:c.at,y:arrived && c.destinationY!==undefined?c.destinationY:c.curb===23?(arrived?25:22):c.curb});
-    });
+
     report=button("Report now",()=>{
       send({kind:"reportIncident",callId:c.id});
     });
@@ -193,7 +192,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     show("City calls","No open requests. Check back when someone needs a ride or help.");
     button("Watch a driver",()=>followDriver());
   }
-  el("events").onclick=nextCall;
+
 
   function examine(hit:NonNullable<ReturnType<Crowd["pick"]>>) {
     if (hit.call) {
@@ -210,13 +209,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     const name = hit.role[0].toUpperCase()+hit.role.slice(1).replace("-"," ");
     show(name,vehicle ? hit.state==="yield"?"Waiting for a clear lane.":
       hit.state==="service"?"On a break at the stand.":hit.role==="bus"?"Between stops on a route from the bus depot.":
-      hit.role==="taxi"?"On duty from the taxi garage. Use Ride to call a cab.":"On the road. No active call." :
+      hit.role==="taxi"?"On duty from the taxi garage. Open your phone to call a cab.":"On the road. No active call." :
       conversation(hit.role,hit.state));
     if("target" in hit && hit.target) message.textContent+=" Heading to "+hit.target+".";
     if (hit.home) {
       const [x,y,unit]=hit.home;
       message.textContent+=" I live in "+(unit?"apartment "+unit:"a house")+" in "+DISTRICTS[districtIndex({x,y})]+".";
-      button(unit?"Find apartment":"Find house",()=>walk({x,y}));
+
     }
     if (vehicle) {
       if (hit.role==="taxi" || hit.role==="bus") button("Plan a ride",()=>lines(hit.role as Mode));
@@ -352,7 +351,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     choices.querySelector("button")?.click();
     return true;
   }
-  return {visit,nearby,examine,cancel,update,interact,failed,
+  return {visit,nearby,examine,cancel,update,interact,failed,hail,nextCall,rail:()=>lines("train"),
     get booked(){return !!riding || requested;},
     get zoom(){return driver!==undefined?Math.max(zoom,1.75):watch?Math.max(zoom,1.45):zoom;},
     get resting(){return resting;}};

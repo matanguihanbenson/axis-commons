@@ -10,7 +10,7 @@ import {
 } from "../../../src/world/townSquareLayout.js";
 import { depthKey, projectWorldPoint } from "./projection.js";
 import type { Visit } from "./visits.js";
-import { opaque } from "./atlas.js";
+import { apartmentWindows, opaque } from "./atlas.js";
 import { TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 
 import { depotArt } from "./depots.js";
@@ -146,8 +146,8 @@ function mosaic() {
 }
 
 export function createTown(ground: Container, depth: Container, textures: Map<string, Texture>,lighting:Graphics) {
-  type Site=Visit & {width:number;building?:boolean};
-  type Target=Site & {art:Sprite;glow?:ReturnType<typeof siteLights>;lit?:Sprite;frost?:Sprite};
+  type Site=Visit & {width:number;building?:boolean;address?:string};
+  type Target=Site & {art:Sprite;windows?:ReturnType<typeof apartmentWindows>;glow?:ReturnType<typeof siteLights>;lit?:Sprite;frost?:Sprite};
   type Block={floor:Container;ink:Container;objects:Container[];sites:Target[];snow:Graphics;rain:Graphics};
   const lamps=streetLights(depth);
   const parking=garageViews(depth);
@@ -170,7 +170,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     catalog.get(key)!.push(site);
   }
   for (const b of TOWN_SQUARE_BUILDING_FOOTPRINTS)
-    register({sprite:b.sprite,tile:{x:b.x+1,y:b.y+1},width:sizes[b.sprite]??305,building:true});
+    register({address:b.id,sprite:b.sprite,tile:{x:b.x+1,y:b.y+1},width:sizes[b.sprite]??305,building:true});
   for (const item of scenery) register({sprite:item.sprite,tile:item,width:item.width});
   register({sprite:"boat",tile:{x:55.5,y:33},width:132});
   register({sprite:"bridge",tile:{x:55.5,y:36},width:334});
@@ -244,7 +244,10 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       };
       const glow=siteLights(depth,art,sprite,!!building);
       if(glow) block.objects.push(glow.light,glow.pool);
-      block.sites.push({...site,art,glow,lit:mask("Lit"),frost:mask("Snow")});
+      const lit=mask("Lit");
+      const windows=sprite==="apartment" && lit?apartmentWindows(lit.texture):undefined;
+      if(lit && windows) lit.texture=windows.texture;
+      block.sites.push({...site,art,glow,lit,windows,frost:mask("Snow")});
       if (sprite!=="boat") shadows.ellipse(center.x+width*.065,center.y,width*.47,width*(building ? .23:.12))
         .fill({color:0x382f28,alpha:.18});
       if (sprite==="fountain") {
@@ -264,7 +267,8 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     return block;
   }
   function unload(key:string,block:Block) {
-    for (const {art} of block.sites) {
+    for (const {art,windows} of block.sites) {
+      windows?.texture.destroy(true);
       fountains.delete(art);
       lights.get(art)?.destroy();
       lights.delete(art);
@@ -354,7 +358,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       const intensity=sky?.lights??0;
       lamps.update(intensity,wet);
       lighting.clear();
-      for(const {art,sprite,tile,lit,frost,glow} of shown) {
+      for(const {art,sprite,tile,lit,frost,glow,windows,address} of shown) {
         art.tint=sky?.tint??0xffffff;
         if(textures.has(sprite+"1")) {
           const frame=Math.floor(time/260+tile.y)%6;
@@ -400,9 +404,11 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         const overlap = Math.min(art.width * .45 - dx, dy + 4, art.height - dy - 4);
         art.alpha = 1 - Math.min(following ? .93 : .72, Math.max(0, overlap / 30));
         if(lit && intensity>0) {
-          // Stagger which floors are occupied across buildings and hours.
-          const phase=(tile.x*13+tile.y*5+Math.floor((sky!.hour+tile.x%3)/2))%4;
-          lit.texture=textures.get(sprite+"Lit"+phase)??textures.get(sprite+"Lit")!;
+          if(windows && address) windows.update(frame?.windows?.[address]??0);
+          else {
+            const phase=(tile.x*13+tile.y*5+Math.floor((sky!.hour+tile.x%3)/2))%4;
+            lit.texture=textures.get(sprite+"Lit"+phase)??textures.get(sprite+"Lit")!;
+          }
           lit.alpha=art.alpha*intensity;
         }
         if(glow) {

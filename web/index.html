@@ -15,14 +15,51 @@
       </div>
       <div id="movementHelp" class="move-hint">Click to explore · Arrows or WASD to walk · E to interact · Space to stop</div>
       <div id="notice" role="status" hidden></div>
-      <div id="mapTools" role="group" aria-label="Town view">
-        <button id="closer" aria-label="Zoom in">+</button>
-        <button id="wider" aria-label="Zoom out">−</button>
-        <button id="rides" aria-label="Plan a train, taxi or bus ride">Ride</button>
-        <button id="myCar">My car</button>
-        <button id="events" aria-label="Watch street calls">Calls</button>
-      </div>
-      <div id="rideStatus" hidden><span id="rideInfo" role="status"></span>
+      <button id="menuButton" type="button" aria-label="Player menu" aria-expanded="false" aria-controls="panel">
+        <canvas id="portrait" width="36" height="36" aria-hidden="true"></canvas><span>Menu</span>
+      </button>
+      <button id="mini" aria-label="Open city map" aria-haspopup="dialog" title="City map (M)">
+        <canvas width="300" height="300" id="miniMap"></canvas><span>City map</span>
+      </button>
+      <nav id="mapTools" aria-label="City controls">
+        <div><button id="wider" aria-label="Zoom out">−</button><button id="closer" aria-label="Zoom in">+</button></div>
+        <button id="myCar"><svg viewBox="0 0 32 25" aria-hidden="true"><path fill="#172736" d="M7 2h18v3h2v4h3v3h2v9h-3v4h-6v-4H9v4H3v-4H0v-9h2V9h3V5h2z"/><path fill="#ff985b" d="M9 4h14v2h2v5h4v2h1v6H2v-6h1v-2h4V6h2z"/><path fill="#5897b3" d="M10 6h12v2h1v3H9V8h1z"/><path fill="#baf3ee" d="M10 6h7v2h-7z"/><path fill="#fff8ba" d="M4 13h6v4H4zm18 0h6v4h-6z"/><path fill="#26364c" d="M12 15h8v3h-8z"/></svg>My car</button>
+        <button id="openPhone" aria-haspopup="dialog" title="Phone (P)"><svg viewBox="0 0 24 32" aria-hidden="true"><path fill="#182637" d="M4 0h16v2h2v28h-2v2H4v-2H2V2h2z"/><path fill="#fff1be" d="M4 2h16v28H4z"/><path fill="#20314c" d="M6 5h12v20H6zM10 27h4v2h-4z"/><path fill="#5dcec0" d="M7 6h10v18H7z"/><path fill="#cbffda" d="M7 6h10v3h-4v4h-3v4H7z"/><path fill="#ef7754" d="M9 19h6v3H9z"/></svg>Phone</button>
+      </nav>
+      <dialog id="phone" aria-labelledby="appTitle">
+        <div class="rim"><span id="phoneTime"></span><i></i><span aria-hidden="true">▂▄▆ ◩</span></div>
+        <header><h2 id="appTitle">City rides</h2><button id="closePhone" aria-label="Close">×</button></header>
+        <div class="rideTabs" role="group" aria-label="Transport">
+          <button id="cab">Taxi</button><button id="bus">Bus</button><button id="skyline">Rail</button>
+        </div>
+        <div class="atlasBody">
+          <div class="artboard">
+            <canvas id="routeMap" width="820" height="820" role="img" aria-label="City streets and stations"></canvas>
+            <button id="expandMap">City map</button>
+          </div>
+          <div class="tripDesk">
+            <div id="legend"><span>You</span><span>Driver</span><span>Destination</span><span id="pickupLegend" hidden>P · Pickup</span></div>
+            <section id="booking">
+              <label for="placeSearch">Where to?</label>
+              <input id="placeSearch" type="search" placeholder="Search places or districts" autocomplete="off">
+              <div id="places" role="group" aria-label="Destinations"></div>
+              <div id="confirmation" hidden>
+                <button id="changePlace" aria-label="Change destination">Change</button>
+                <strong id="selectedName"></strong>
+                <p id="pickupHelp">Your pickup is at the closest safe curb. Any short walk to the road is automatic.</p>
+                <button id="bookTrip" class="go"></button>
+              </div>
+            </section>
+            <section id="tracking" hidden>
+              <strong id="driverName"></strong>
+              <p id="tripProgress" role="status"></p>
+              <button id="stopTrip">Cancel pickup</button>
+            </section>
+            <p role="alert" id="tripError" hidden></p>
+          </div>
+        </div>
+      </dialog>
+      <div id="rideStatus" hidden><button id="trackTrip">Track</button><span id="rideInfo" role="status"></span>
         <button id="cancelRide">Cancel pickup</button>
       </div>
       <section id="residence" aria-label="Building, elevator and room" aria-live="polite" hidden></section>
@@ -41,11 +78,6 @@
       </section>
       <button id="buy" class="hud-button" hidden></button>
       <button id="exitCafe" class="hud-button" hidden>Exit café</button>
-      <select class="hud-button" id="guide" aria-label="Walk to a landmark">
-        <option value="">Walk to…</option>
-      </select>
-      <button id="menuButton" class="hud-button hud-menu" type="button" aria-label="Open controls" aria-expanded="false" aria-controls="panel">Menu</button>
-      <button id="fullscreenButton" class="hud-button hud-fullscreen" type="button" aria-label="Toggle full screen">Full screen</button>
       <div id="joystick" class="joystick" aria-hidden="true">
         <div class="joystick-base">
           <div class="joystick-knob"></div>
@@ -56,15 +88,21 @@
         <h1>Axis Commons</h1>
         <p id="status">Connecting...</p>
         <p id="identity"></p>
+        <button id="fullscreenButton" type="button">Full screen</button>
+        <button id="events">City news</button>
+        <details><summary>How to play</summary>
+          <p>Click to explore, or use the arrows or WASD. E interacts, Space stops, P opens your phone and M opens the city map.</p>
+          <p>Use your phone for taxis and buses. Visit a station to ride the train. Tap a building to go inside.</p>
+        </details>
         <section>
           <h2>Market bag</h2>
           <p id="inventory"></p>
-          <p>Choose a stall under Walk to, then press E or Buy. Select Calls to follow local events. Press Escape to return. Each item uses one free ticket. Your bag resets on a new visit.</p>
+          <p>Tap a stall and choose Buy. Each item uses a ticket. Your bag resets on a new visit.</p>
         </section>
         <p id="reconnect" hidden>Reconnecting...</p>
 
         <section>
-          <h2>Present</h2>
+          <h2>Nearby</h2>
           <ul id="present"></ul>
         </section>
 
@@ -75,12 +113,12 @@
           <select id="lotSelect"></select>
           <button id="claimLot" type="button">Claim lot</button>
           <div id="blueprintPicker" hidden>
-            <p>Pick a blueprint for your lot:</p>
+            <p>Pick a blueprint for your lot.</p>
             <div id="blueprintChoices" class="blueprint-choices"></div>
           </div>
         </section>
 
-        <section>
+        <section data-cafe>
           <h2>Actions</h2>
           <label for="seatSelect">Seat</label>
           <select id="seatSelect"></select>
@@ -92,7 +130,7 @@
           <button id="stop" type="button">Stop</button>
         </section>
 
-        <section>
+        <section data-cafe>
           <h2>Table chat</h2>
           <label for="chatInput">Message (Table only)</label>
           <input id="chatInput" type="text" maxlength="280" />
@@ -102,7 +140,7 @@
 
         <section>
           <h2>Orbit</h2>
-          <p>State: <span id="orbitState">none</span></p>
+          <p><span id="orbitState">none</span></p>
           <label for="orbitTarget">Member</label>
           <select id="orbitTarget"></select>
           <button id="orbitInvite" type="button">Invite to Orbit</button>
@@ -112,7 +150,7 @@
         </section>
 
 
-        <section>
+        <section data-cafe>
           <h2>Plans</h2>
           <p id="plansStatus">No plans yet.</p>
           <label for="planTarget">Plan with</label>
@@ -128,7 +166,6 @@
           <ul id="plansList"></ul>
         </section>
         <section>
-          <h2>Server messages</h2>
           <p id="refusals" aria-live="polite"></p>
         </section>
       </aside>

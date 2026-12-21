@@ -178,6 +178,33 @@ async function parkingDrive() {
   } finally {ana.close();ben.close();}
 }
 
+async function phoneChecks() {
+  const ana=new Client("ana"),ben=new Client("ben");
+  await Promise.all([ana.open(),ben.open()]);
+  try {
+    await ana.join();await ben.join();
+    const call=c=>c.request({kind:"hail",mode:"bus",target:{x:14,y:43}},8000);
+    const a=await call(ana),b=await call(ben);
+    if(!a.ok || !b.ok) throw Error(a.message??b.message);
+    let frame;
+    for(let i=0;i<90;i++) {
+      frame=[...ana.frames.values()].find(f=>ben.frames.has(f.clock) && f.riders.filter(r=>!r.npc && r.pickup).length===2);
+      if(frame) break;
+      await sleep(100);
+    }
+    if(!frame) throw Error("Both clients did not receive a shared ride.");
+    const trips=frame.riders.filter(r=>!r.npc);
+    const vehicle=trips[0].pickup.driver;
+    record("Shared bus",vehicle!==undefined && vehicle===trips[1].pickup.driver &&
+      frame.cars[vehicle][3]===trips[0].pickup.call &&
+      JSON.stringify(frame.cars[vehicle])===JSON.stringify(ben.frames.get(frame.clock).cars[vehicle]),
+      "The two phones track the same vehicle at the same host time.");
+    const first=await ana.request({kind:"cancelRide"});
+    const second=await ben.request({kind:"cancelRide"});
+    record("Separate bookings",first.ok && second.ok,"Each rider can independently leave the shared request.");
+  } finally {ana.close();ben.close();}
+}
+
 async function buildingVisit() {
   const {properties,buildingId,desk,threshold}=await import("../dist/src/world/city/properties.js");
   const {lift}=await import("../dist/src/world/city/decks.js");
@@ -449,6 +476,7 @@ async function standardChecks() {
 let exitCode = 0;
 try {
   if(process.argv.includes("--cars")) await parkingDrive();
+  else if(process.argv.includes("--rides")) await phoneChecks();
   else if(process.argv.includes("--rooms")) await buildingVisit();
   else await standardChecks();
 } catch (error) {

@@ -1,10 +1,12 @@
 /// <reference types="vite/client" />
+import {phoneApp} from "./isometric/phone.js";
 import { buildings } from "./isometric/interiorControls.js";
 import { inside, interiorMap, levelName } from "../../src/world/city/properties.js";
 import { deckMap, deckAt } from "../../src/world/city/decks.js";
 import { motoring } from "./isometric/motoring.js";
 import { atmosphere } from "./isometric/atmosphere.js";
 import "./style.css";
+import "./hud.css";
 import * as PIXI from "pixi.js";
 import type { Direction, Point } from "../../src/protocol.js";
 import { cafeMap, townSquareMap, maps } from "./map.js";
@@ -12,7 +14,7 @@ import { cafeScene, townSquareScene } from "./scene.js";
 import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
 import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
-import { inZoo, inFair, FAIR, ZOO, DISTRICTS, districtIndex, districtStops, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
+import { inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
@@ -22,7 +24,7 @@ import { stationFor } from "../../src/world/city/station.js";
 import { CityStream } from "./isometric/stream.js";
 import { nearStop } from "../../src/world/city/transit.js";
 import { interactions } from "./isometric/interactions.js";
-import { availableStall, landmarks, stallAt, type Visit } from "./isometric/visits.js";
+import { availableStall, stallAt } from "./isometric/visits.js";
 import { loadDolls } from "./isometric/dolls.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
@@ -67,7 +69,7 @@ if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconne
   throw new Error("Missing UI elements.");
 }
 
-identityEl.textContent = `You are ${memberId}. Open another profile with ?member=ben`;
+identityEl.textContent = memberId.charAt(0).toUpperCase()+memberId.slice(1);
 
 interface MemberView {
   id: string;
@@ -174,7 +176,8 @@ let signature = "";
 let lotSprites: PIXI.Container[] = [];
 let bag: string[] = [];
 const buy = document.querySelector<HTMLButtonElement>("#buy")!;
-const guide = document.querySelector<HTMLSelectElement>("#guide")!;
+let phone:ReturnType<typeof phoneApp>;
+let portrait:(look:string)=>void;
 const notice = document.querySelector<HTMLElement>("#notice")!;
 const isTown = () => currentPlace === townSquareMap.id;
 const self = () => members.find(m => m.id === memberId) ?? localPreviewMember;
@@ -335,7 +338,7 @@ function updateLocationLabel(mode?:string) {
 function render() {
   worldGround.visible = isTown();
   cafeGround.visible = currentPlace===cafeMap.id;
-  guide.hidden = !isTown();
+  document.getElementById("events")!.hidden=!isTown();
   exitCafe.hidden = currentPlace!==cafeMap.id;
   const seat = cafeMap.seats.get(mySeat ?? "");
   coffee.visible = Boolean(seat && self().drink?.status === "delivered");
@@ -375,8 +378,10 @@ function drawFrame(now:number) {
   const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
     completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
   hall.update(position,moving);
-  driving.update(position,moving);
-  const frame=townView?cityStream.sample(stamp):undefined;
+  const sample=cityStream.sample(stamp);
+  driving.update(position,moving,sample?.vehicles,sample?.clock);
+  const frame=townView?sample:undefined;
+  phone.update(position,frame,townView);
   const watching=explore.update(position,moving,townView,frame);
   const riders=[...(frame?.riders.filter(r=>r.vehicle && !r.npc)??[]),
     ...(frame?.drivers??[]).filter(d=>frame!.cars[d.index]?.[2]!=="depot").map(d=>({id:d.id,vehicle:"owned/"+d.id,mode:"car"}))];
@@ -412,7 +417,7 @@ function drawFrame(now:number) {
     positionAlongWalk(m,stamp,false) ?? myPosition);
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,camera,width/scale,height/scale,climate);
-  if (stationFor(currentPlace)) for(const pose of cityStream.sample(stamp)?.actors??[]) people.draw(pose,false);
+  if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
   for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
   for (const [i,m] of visible.entries()) {
     if(driving.aboard(m.id) || (townView && m.id===memberId && driving.seated && !mine)) {
@@ -443,6 +448,7 @@ function drawFrame(now:number) {
     const dy = next && from ? next.y-from.y : 0;
     const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
     const sprite = looks[m.avatar ?? ""] ?? (m.id==="ben"?"blue":"red");
+    if(m.id===memberId) portrait(sprite);
     people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":m.id===memberId && explore.resting?"rest":"idle",
       phase:now/1000, facing:townView?dx-dy:dx,dy:townView?dx+dy:dy },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId);
     if (m.id === memberId) {
@@ -606,7 +612,7 @@ function switchPlace(place: string, revision?: string): void {
     camera = undefined;
     clearKeyboardIntent();
     movementReadyAt = 0;
-    guide.disabled = !isTown();
+
   }
   if (revision) {
     currentRevision = revision;
@@ -720,6 +726,7 @@ function handlePresence(payload: any): void {
     switchPlace(String(payload.place), payload.revision ? String(payload.revision) : undefined);
   }
   driving.sync(currentPlace,payload.parking,payload.railClock);
+  phone.sync(payload.residence);
   propertyUI.sync(currentPlace,payload.residence,payload.railClock);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];
@@ -811,7 +818,8 @@ function applyResult(result: any): void {
   }
   const resultKind = pendingAction.kind;
   if (result.ok === false) {
-    if (resultKind==="ride" || resultKind==="walk") explore.failed();
+    if (resultKind==="ride" || resultKind==="walk" || resultKind==="hail") explore.failed();
+    if(resultKind==="hail" || resultKind==="cancelRide") phone.fail(String(result.message));
     if(resultKind==="motor" || resultKind==="walk") driving.cancel();
     setRefusal(String(result.message ?? "Request refused."));
     if (pendingAction.movementDirection || pendingAction.movementBarrier) {
@@ -926,7 +934,7 @@ function connect(): void {
       return;
     }
     if (payload?.type==="hall") {
-      if (stationFor(currentPlace)) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
+      if (payload.place===currentPlace) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
       return;
     }
     if (payload?.type==="city") {
@@ -947,6 +955,7 @@ function connect(): void {
 
     cityStream.clear();
     explore.failed();
+    phone.fail("Connection lost. Check your trip after reconnecting.");
     statusEl.textContent = "Disconnected";
     toast("Connection lost. Rejoining the town…");
     reconnectEl.hidden = false;
@@ -984,6 +993,9 @@ function clearKeyboardIntent(): void {
 
 window.addEventListener("keydown", (event) => {
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
+  if(isTown() && !event.repeat && ["m","p"].includes(event.key.toLowerCase())) {
+    event.preventDefault();phone.open(event.key.toLowerCase()==="m"?"city":undefined);return;
+  }
   if(event.key.toLowerCase()==="e" && !event.repeat && !driving?.seated && !explore?.booked && propertyUI?.interact()) {
     event.preventDefault();return;
   }
@@ -1097,6 +1109,7 @@ function openPanel(): void {
   }
   panel.hidden = false;
   menuButton.setAttribute("aria-expanded", "true");
+  document.querySelectorAll<HTMLElement>("[data-cafe]").forEach(e=>e.hidden=currentPlace!==cafeMap.id);
   closePanelButton?.focus({ preventScroll: true });
 }
 
@@ -1113,6 +1126,7 @@ menuButton?.addEventListener("click", openPanel);
 closePanelButton?.addEventListener("click", closePanel);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    if(document.querySelector("dialog[open]")) return;
     explore?.cancel();
     closePanel();
   }
@@ -1206,28 +1220,6 @@ if (joystickBase) {
 }
 
 
-const destinations: [string, Point, Visit?][] = [
-  ["Liwasan Park", TOWN_SQUARE_SPAWN], ["Kape · Enter", TOWN_SQUARE_CAFE_DOOR],
-  ["West General Hospital",{x:6,y:52}],["East General Hospital",{x:67,y:52}],["Canopy Zoo",ZOO],["Orchard Fair · amusement park",FAIR],
-  ["Hotel parking · underground",{x:9,y:43}],["Garden house · garage",{x:32,y:47}],
-  ...MARKET.map(s => [s.item, s] as [string,Point]), ["Bus terminal",{x:36,y:22}],["Taxi rank · Liwasan Park",{x:38,y:43}],
-  ...STATIONS.map(station=>[station.name+" · Rail",station,{tile:station,sprite:"station"}] as [string,Point,Visit]),
-  ["West waterfront",{x:1,y:36}],
-  ...districtStops.map(d=>[d.name,{x:d.x,y:d.y}] as [string,Point]),
-  ...LOT_SPECS.map(l => [l.name,{x:l.tiles[0].x-1,y:l.tiles[0].y}] as [string,Point])
-];
-
-guide.addEventListener("change", () => {
-  if (guide.value) {
-    if(guide.value==="apartment" || guide.value==="hotel") {
-      propertyUI.find(guide.value);guide.value="";return;
-    }
-    const [,tile,target] = destinations[Number(guide.value)];
-    if (target) explore.visit(target);
-    else walkTo(tile);
-  }
-  guide.value = "";
-});
 buy.addEventListener("click", () => {
   send({kind:"buy",stallId:buy.dataset.id});
   canvas.focus({preventScroll:true});
@@ -1265,16 +1257,23 @@ async function start() {
   rail=railway(railLayer);
   sky=atmosphere(app.stage,worldGround,reducedMotion);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform);
-  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send,propertyUI.visit);
-  for (const [sprite,[name]] of Object.entries(landmarks)) {
-    if (["train","boat","shelter"].includes(sprite)) continue;
-    const target = town.targets.filter(t=>t.sprite===sprite && t.tile.y>=0 && t.tile.y<townSquareMap.height)
-      .sort((a,b)=>manhattan(a.tile,TOWN_SQUARE_SPAWN)-manhattan(b.tile,TOWN_SQUARE_SPAWN))[0];
-    if (target) destinations.push([name,target.tile,target]);
-  }
-  guide.add(new Option("My apartment · or nearest","apartment"));
-  guide.add(new Option("My hotel · or nearest","hotel"));
-  destinations.forEach(([name], index) => guide.add(new Option(name,String(index))));
+  explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send,propertyUI.visit,mode=>phone.open(mode));
+  const panelIcon=document.querySelector<HTMLCanvasElement>("#portrait")!.getContext("2d")!;
+  panelIcon.imageSmoothingEnabled=false;
+  let look="";
+  portrait=sprite=>{
+    if(look===sprite) return;
+    look=sprite;
+    const t=dolls("member/"+memberId,sprite,0,0),f=t.frame;
+    panelIcon.clearRect(0,0,36,36);
+    panelIcon.drawImage(t.source.resource as HTMLCanvasElement,f.x+8,f.y+1,24,24,0,0,36,36);
+  };
+  phone=phoneApp(memberId,canvas,(mode,target)=>{
+    if(driving.seated) return false;
+    driving.cancel();clearKeyboardIntent();
+    return explore.hail(mode,target);
+  },()=>send({kind:"cancelRide"}),explore.rail,people.vehicle);
+  document.getElementById("events")!.onclick=()=>{closePanel();explore.nextCall();};
   updateSeats();
   render();
   canvas.addEventListener("click", event => {

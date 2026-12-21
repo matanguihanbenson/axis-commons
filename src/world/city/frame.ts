@@ -35,6 +35,7 @@ export interface RiderView {
   id:string;
   npc:boolean;
   line:string;
+  pickup?:{from:Point;to:Point;call:string;driver?:number;path?:Point[]};
   mode:Mode;
   vehicle?:string;
   wait:number;
@@ -50,6 +51,8 @@ export interface CityFrame {
   actors:ActorPose[];
   calls:CallView[];
   riders:RiderView[];
+  vehicles?:import("./decks.js").GarageView["vehicles"];
+  windows?:Record<string,number>;
   waves:string[];
 }
 

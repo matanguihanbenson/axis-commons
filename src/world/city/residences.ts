@@ -10,6 +10,23 @@ type Transfer=(member:string,place:string,p:Point)=>boolean;
 
 export class Residences {
   private readonly keys=new Map<string,Tenancy>();
+  private readonly leases=new Map<string,number[]>();
+  reserveHome(building:string,seed:number) {
+    const b=property(building)!;
+    let leases=this.leases.get(building);
+    if(!leases) this.leases.set(building,leases=[]);
+    const rooms=numbers(b),taken=this.taken(building);
+    // Keep two adjacent apartments available to the pilot pair, even downtown.
+    const pair=units(Math.ceil(b.levels/2)).slice(0,2);
+    for(let i=0;i<rooms.length;i++) {
+      const unit=rooms[(seed+i)%rooms.length];
+      if(!taken.includes(unit) && !pair.includes(unit)) {
+        leases.push(unit);
+        return unit;
+      }
+    }
+  }
+
   private readonly dim=new Set<string>();
   private storage?:KeyFile;
 
@@ -27,8 +44,8 @@ export class Residences {
   }
 
   private taken(building:string) {
-    return [...this.keys.values()].flatMap(k=>[k.hotel,k.apartment]
-      .flatMap(a=>a?.building===building?[a.unit]:[]));
+    return (this.leases.get(building)??[]).concat([...this.keys.values()].flatMap(k=>[k.hotel,k.apartment]
+      .flatMap(a=>a?.building===building?[a.unit]:[])));
   }
 
   private change(id:string,kind:keyof Tenancy,address?:Address) {

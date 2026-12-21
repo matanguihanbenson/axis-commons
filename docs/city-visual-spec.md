@@ -39,7 +39,7 @@ An elevated double track follows five north-south corridors joined by curved via
 
 Each station is a separate walkable place. An empty Skycard can be loaded for five credits at the counter. The host checks the completed walk, gate, station, direction and balance before deducting one credit. Cancellation or disconnect before boarding refunds that credit. A boarded passenger reaches the destination hall. The card stays private and persists only for the life of the local server. Commuters use the same fare and load values and keep their identities at the counter and turnstiles.
 
-For road service a player chooses a directed route. The server checks the route ID, place, arrival and pickup distance before accepting a booking. The browser follows the booked vehicle. The server assigns an available destination tile on arrival. People can share trains and buses. A taxi accepts one request. A local pool serves linear routes. Drivers can also choose a connected street and a safe stopping point. Through services from the park approach the destination on its curb side. A turning driver reserves the junction, waits for earlier traffic and steers along a curve. Host snapshots carry world positions, lane orientation and turn heading.
+For road service the player selects a destination on the phone. The server plans a curb pickup and a legal journey from the actual location. The browser follows the booked vehicle. The server assigns an available destination tile on arrival. People can share trains and buses. A taxi accepts one request. A local pool serves linear routes. Drivers can also choose a connected street and a safe stopping point. Through services from the park approach the destination on its curb side. A turning driver reserves the junction, waits for earlier traffic and steers along a curve. Host snapshots carry world positions, lane orientation and turn heading.
 
 The host calendar starts on a representative March day at 08:00. Each game hour takes one active minute and each month lasts one game day. The repeating year includes a winter from December through February. Forecasts change every two game hours. Temperature determines whether precipitation freezes. Rain and snowmelt add to road water, which drains and evaporates. Road grip changes cornering speed, braking, acceleration and spacing. The surface model is shared across town. Clients project local patches of snow, water, tire spray, lit windows and headlamps. Reduced motion disables particles.
 
@@ -63,7 +63,11 @@ The server checks completed walks, proximity, floor bounds, occupancy, and the r
 
 ## Night lighting
 
-The ground and unlit sprite surfaces take the sky tint. Separate masks restore lit windows, signs and vehicle cabins. Window patterns vary with address and city hour. The streamed road blocks add poles, soft light on the pavement and wet streaks in rain. Decorative fixtures, markets and the fountain have their own light colors. Station and train lighting follows the same clock. Rail headlights and tail markers swap ends with the direction of travel. The room light switch affects only that room.
+The ground and unlit sprite surfaces take the sky tint. Separate masks restore lit windows, signs and vehicle cabins. Apartment glass follows awake residents at home. Other window patterns vary by address and hour. The streamed road blocks add poles, soft light on the pavement and wet streaks in rain. Decorative fixtures, markets and the fountain have their own light colors. Station and train lighting follows the same clock. Rail headlights and tail markers swap ends with the direction of travel. The room light switch affects only that room.
+
+## Phone and map
+
+The overview uses a cached drawing of the actual streets, parks, rail line and buildings. Selecting a location changes the phone destination. The driver and route use the current vehicle position and pending turns. B1 and corridors receive only the resident poses at that address.
 
 ## Checks
 

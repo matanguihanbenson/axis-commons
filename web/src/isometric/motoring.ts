@@ -59,9 +59,9 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
     if(!current && !seated()) {
       heading(own?title+" · "+garageName(own):"Underground parking · Your first car is free");
       const options=nearest(here());
-      if(own) button("Walk to my car",()=>enter(own),"findCar");
+      if(own) button("Find my car",()=>enter(own),"findCar");
       const list=select("Parking entrance",options.map(garageName));
-      button("Walk to B1",()=>enter(options[list.selectedIndex]),"enterParking");
+      button("Enter B1",()=>enter(options[list.selectedIndex]),"enterParking");
       button("Close",()=>{opened=false;show();canvas.focus();});
     } else if(!car || current && current!==own) {
       heading("B1 · "+garageName(current!));
@@ -132,8 +132,8 @@ export function motoring(member:string,canvas:HTMLCanvasElement,walk:(p:Point)=>
       const state=JSON.stringify([place,view]);
       if(state!==previous) {previous=state;show();}
     },
-    update(p:Point,moving:boolean) {
-      if(current) deck.update(view,performance.now()-delta);
+    update(p:Point,moving:boolean,guests:GarageView["vehicles"]=[],clock?:number) {
+      if(current) deck.update({...view,vehicles:[...view.vehicles,...guests]},clock??performance.now()-delta);
       if(pending && !moving && near(p,pending.at)) {
         const run=pending.action;pending=undefined;run();
       }

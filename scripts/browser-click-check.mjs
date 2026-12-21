@@ -108,6 +108,7 @@ async function main(origin) {
       mkdirSync("dist/checks",{recursive:true});
       writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
     }
+    const ridesRun=process.argv.includes("--rides");
     const buildingRun=process.argv.includes("--building");
     const nightRun=process.argv.includes("--night");
     const garageRun=process.argv.includes("--garage");
@@ -132,6 +133,40 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
+      if(ridesRun) {
+        const click=id=>evaluate("document.getElementById('"+id+"').click()");
+        assert.ok(await evaluate("!document.getElementById('guide') && !document.getElementById('rides')"));
+        await screenshot("hud-"+width);
+        await click("mini");
+        await waitFor(()=>evaluate("document.getElementById('phone').open"),"city map");
+        await screenshot("city-map-"+width);
+        await click("closePhone");
+        await click("openPhone");await click("expandMap");
+        await evaluate("if(document.getElementById('phone').classList.contains('expanded'))document.getElementById('expandMap').click()");
+        await screenshot("phone-"+width);
+        const mode=width>500?"taxi":"bus";
+        await click(mode==="taxi"?"cab":"bus");
+        await evaluate("[...document.querySelectorAll('#places button')].find(b=>b.textContent==='West Gardens').click()");
+        await click("bookTrip");
+        const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.mode===mode);
+        await waitFor(()=>passenger()?.pickup?.driver!=null,"assigned "+mode);
+        assert.ok(Math.hypot(passenger().pickup.from.x-38,passenger().pickup.from.y-38)<9);
+        await waitFor(()=>evaluate("document.getElementById('driverName').textContent.includes('#')"),"driver tracking");
+        await screenshot("tracking-"+width);
+        await click("closePhone");
+        await click("trackTrip");
+        assert.ok(await evaluate("document.getElementById('phone').open"));
+        await click("closePhone");
+        if(width<500) {
+          await click("cancelRide");
+          await waitFor(()=>!passenger(),"cancelled bus");
+        } else {
+          await waitFor(()=>!!passenger()?.vehicle,"boarding");
+          await waitFor(()=>!passenger() && received.some(m=>m.place==="town-square" && m.members?.some(p=>p.id==="ana" && p.position.x===14)),"street arrival");
+        }
+        console.log(mode+" pickup, driver tracking and "+(width<500?"cancellation":"arrival")+" passed");
+        continue;
+      }
       if(nightRun || buildingRun) {
         for(const [clock,name] of [[780000,"night"],[5100000,"night-rain"]]) {
           await evaluate("window.sampleWeatherAt="+clock);
@@ -146,7 +181,7 @@ async function main(origin) {
         const click=id=>evaluate("document.getElementById('"+id+"').click()");
         const waitButton=id=>waitFor(()=>evaluate("!!document.getElementById('"+id+"')"),id);
         if(buildingRun) {
-          await evaluate("const el=document.getElementById('guide');el.value='hotel';el.dispatchEvent(new Event('change'))");
+          await evaluate("window.visitSite('hotel')");
         } else {
           await click("myCar");
           await waitButton("enterParking");
@@ -239,7 +274,7 @@ async function main(origin) {
         send("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37})));
       await waitFor(()=>sent.length>count,"keyboard tap");
       assert.deepEqual(sent.at(-1).intention.destination,{x:38,y:38});
-      await evaluate("document.querySelector('#guide').value=[...document.querySelectorAll('#guide option')].find(o=>o.text==='BBQ skewer').value;document.querySelector('#guide').dispatchEvent(new Event('change'))");
+      await evaluate("window.visitSite('grill')");
       await waitFor(()=>evaluate("!document.querySelector('#buy').hidden"),"stall arrival");
       const walk=received.filter(m=>m.data?.stepDurationsMs).at(-1).data;
       const arrival=walk.startedAt+walk.stepDurationsMs.reduce((a,b)=>a+b,0);
@@ -259,11 +294,11 @@ async function main(origin) {
         await screenshot("commute");
         console.log("Private driver camera passed");
         await evaluate("document.querySelector('#dismiss').click()");
-        await evaluate("let guideEl=document.querySelector('#guide');guideEl.value=[...guideEl.options].find(o=>o.text==='Liwasan fountain').value;guideEl.dispatchEvent(new Event('change'))");
+        await evaluate("window.visitSite('fountain')");
         await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#choices button')?.textContent==='Make a wish'"),"fountain action");
         await evaluate("document.querySelector('#choices button').click()");
         assert.equal(await evaluate("document.querySelector('#visit').hidden"),true);
-        await evaluate("document.querySelector('#guide').value='1';document.querySelector('#guide').dispatchEvent(new Event('change'))");
+        await evaluate("window.visitSite('kape')");
         await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="cafe-corner"),"walking through Kape door");
         const cafe = received.find(m=>m.place==="cafe-corner");
         for (const sprite of ["cashier","waiter","barista"]) assert.ok(cafe.npcs.some(n=>n.sprite===sprite),sprite);
@@ -272,7 +307,7 @@ async function main(origin) {
         received.length = 0;
         await evaluate("document.querySelector('#exitCafe').click()");
         await waitFor(()=>received.some(m=>m.type==="presence" && m.place==="town-square"),"leaving Kape");
-        await evaluate("document.querySelector('#rides').click();document.querySelector('#choices button').click()");
+        await evaluate("document.querySelector('#openPhone').click();document.querySelector('#skyline').click()");
         await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
         const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
         await waitFor(()=>received.some(m=>m.place==="station/central") &&
@@ -297,7 +332,7 @@ async function main(origin) {
         await sleep(900);
         await screenshot("rail-arrival");
         console.log("Station entrance, load, tap, boarding and arrival passed");
-        await evaluate("guideEl.value=[...guideEl.options].find(o=>o.text==='Orchard End').value;guideEl.dispatchEvent(new Event('change'))");
+        await evaluate("window.visitSite('fairGate')");
         await waitFor(()=>received.some(m=>m.data?.destination?.y>100),"a route into the new districts");
         const outer=received.find(m=>m.data?.destination?.y>100).data;
         await waitFor(()=>Date.now()>=outer.startedAt+outer.stepDurationsMs.reduce((s,t)=>s+t,0) &&
@@ -320,7 +355,7 @@ async function main(origin) {
         }
         await evaluate("delete window.sampleWeatherAt");
         console.log("Four seasonal render samples passed");
-        await evaluate("guideEl.value=[...guideEl.options].find(o=>o.text==='Bamboo grove').value;guideEl.dispatchEvent(new Event('change'))");
+        await evaluate("window.visitSite('panda')");
         await waitFor(()=>evaluate("!document.querySelector('#visit').hidden && document.querySelector('#choices button')?.textContent==='Watch the pandas'"),"zoo habitat");
         await evaluate("document.querySelector('#choices button').click()");
         await sleep(800);
@@ -346,6 +381,13 @@ try {
     plugins:[{
       name:"season-samples",enforce:"pre",
       transform(source,id) {
+        // Reach distant scenery in this isolated rendering test without adding a travel menu to the game.
+        if(id.endsWith("/src/main.ts")) return source.replace("  updateSeats();",`
+          window.visitSite=kind=>{
+            const hit=town.targets.filter(v=>v.sprite===kind).sort((a,b)=>manhattan(a.tile,here())-manhattan(b.tile,here()))[0];
+            explore.visit(hit);
+          };
+          updateSeats();`);
         if(id.endsWith("/isometric/atmosphere.ts"))
           return source.replace("climateAt(clock)","climateAt(window.sampleWeatherAt ?? clock)");
       }
