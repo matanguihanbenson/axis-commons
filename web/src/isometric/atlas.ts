@@ -183,28 +183,49 @@ export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,y
 
 // Project the two visible apartment faces onto five floors, four units per
 // floor. Mask the painted glass only, leaving the shared entry illuminated.
+// All copies of a facade use the same unit boundaries. Compute them once
+// and share exactly matching light patterns across the active blocks.
+const facades=new WeakMap<Texture,{indices:number[][];active:Map<number,{texture:Texture;refs:number}>}>();
 export function apartmentWindows(texture:Texture) {
   const {width:w,height:h,data}=silhouettes.get(texture)!;
-  const canvas=document.createElement("canvas");
-  canvas.width=w;canvas.height=h;
-  const ctx=canvas.getContext("2d")!,image=ctx.createImageData(w,h);
-  const result=Texture.from(canvas);
-  result.source.scaleMode="linear";
-  let last=-1;
-  return {texture:result,update(mask:number) {
-    if(last===mask) return;
-    last=mask;
-    for(let i=0;i<data.length;i+=4) {
-      if(!data[i+3]) continue;
-      const x=(i/4)%w,y=Math.floor(i/4/w);
+  let cache=facades.get(texture);
+  if(!cache) {
+    const indices=Array.from({length:21},()=>[] as number[]);
+    for(let i=3;i<data.length;i+=4) {
+      if(!data[i]) continue;
+      const x=((i-3)/4)%w,y=Math.floor((i-3)/4/w);
       const depth=(y+Math.abs(x-w/2)*.45)/h;
       const floor=Math.max(0,Math.min(4,Math.floor((.87-depth)/.123)));
-      const unit=floor*4+Math.min(3,Math.floor(x*4/w));
-      const lit=depth>.87 || !!(mask&(1<<unit));
-      image.data[i]=data[i];image.data[i+1]=data[i+1];image.data[i+2]=data[i+2];
-      image.data[i+3]=lit?data[i+3]:0;
+      indices[depth>.87?20:floor*4+Math.min(3,Math.floor(x*4/w))].push(i);
     }
-    ctx.putImageData(image,0,0);
-    result.source.update();
+    cache={indices,active:new Map()};
+    facades.set(texture,cache);
+  }
+  const {indices,active}=cache;
+  let last:number|undefined;
+  function release() {
+    if(last===undefined) return;
+    const entry=active.get(last)!;
+    if(--entry.refs===0) {entry.texture.destroy(true);active.delete(last);}
+    last=undefined;
+  }
+  return {release,update(mask:number) {
+    if(mask===last) return active.get(mask)!.texture;
+    release();
+    let entry=active.get(mask);
+    if(!entry) {
+      const canvas=document.createElement("canvas");
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext("2d")!,image=ctx.createImageData(w,h);
+      image.data.set(data);
+      for(let unit=0;unit<20;unit++) if(!(mask&(1<<unit)))
+        for(const offset of indices[unit]) image.data[offset]=0;
+      ctx.putImageData(image,0,0);
+      const result=Texture.from(canvas,true);
+      result.source.scaleMode="linear";
+      active.set(mask,entry={texture:result,refs:0});
+    }
+    entry.refs++;last=mask;
+    return entry.texture;
   }};
 }

@@ -35,19 +35,14 @@ export function deliveryAt(i:number,s:number) {
   return {x,y,side,leg,parked:local<6,loading:leg===0,progress:local/6,
     destination:leg?companies[i].name:companies[i].supplier};
 }
-export function shuttle(s:number) {
-  const phase=s%120,dir=phase<60?1:-1;
-  const t=phase%60,stop=Math.floor(t/20);
-  const f=smooth(clamp((t%20-5)/15));
-  return {x:113.25,y:dir===1?72+40*(stop+f):192-40*(stop+f),dir,doors:t%20<5};
-}
+export {loopTrain as shuttle} from "./outerLoop.js";
 export function bridgeHeight({x,y}:Point) {
   const d=Math.abs(y-120);
   return Math.abs(x-108)<=1.5?Math.min(133,Math.max(0,(10-d)*32)):0;
 }
 export function lampSites() {
   const sites:Point[]=[];
-  for(const road of avenues) for(let x=10;x<240;x+=10)
+  for(const road of avenues) for(let x=20;x<=220;x+=20)
     if(x%40) sites.push({x,y:road},{x:road,y:x});
   return sites;
 }

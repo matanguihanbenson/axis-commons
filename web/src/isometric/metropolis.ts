@@ -1,12 +1,18 @@
+import {linkTraffic} from "./links.js";
+import {airfield} from "./aerodrome.js";
 import {facade} from "./civic.js";
 import type {ActorPose} from "../../../src/world/city/frame.js";
 import {Container,Graphics,Sprite,Text,Texture} from "pixi.js";
 import type {Point} from "../../../src/protocol.js";
-import {companies,landmarks,extent,avenues,outer,islands,crossings,metroStops,terminals} from "../../../src/world/city/archipelago.js";
-import {green,walkSignal,deliveryAt,bridgeHeight,trafficAt,shuttle,lampSites,supplyY} from "../../../src/world/city/islandSchedule.js";
+import {companies,landmarks,extent,avenues,outer,islands,crossings,metroStops,terminals,lane} from "../../../src/world/city/archipelago.js";
+import {green,walkSignal,deliveryAt,bridgeHeight,shuttle,lampSites,supplyY} from "../../../src/world/city/islandSchedule.js";
 import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import {projectWorldPoint} from "./projection.js";
+import {avenueVehicle,trainTrack} from "../../../src/world/city/outerLoop.js";
+import {bend,follow} from "../../../src/world/city/voyage.js";
+import {facingRow} from "./wardrobe.js";
 import {turnFrame} from "./atlas.js";
+import {motorPose,transportArt} from "./vehicleKit.js";
 import type {loadDolls} from "./dolls.js";
 import {fixedInk,ellipse} from "./ink.js";
 import {glow} from "./nightFX.js";
@@ -27,56 +33,122 @@ function sign(root:Container,text:string,x:number,y:number,color:number) {
   root.addChild(name);
 }
 function street(g:Graphics,road:number,vertical:boolean) {
-  const paint=(a:number,b:number,w:number,d:number,c:number)=>vertical?
-    slab(g,road+b,a,d,w,c):slab(g,a,road+b,w,d,c);
-  paint(0,-6.65,extent,13.3,0xe0cda9);
-  paint(0,-5.76,extent,11.52,0x454c58);
+  const paint=(a:number,b:number,w:number,d:number,c:number,z=0)=>vertical?
+    slab(g,road+b,a,d,w,c,z):slab(g,a,road+b,w,d,c,z);
+  const ring=road===10 || road===230;
+  const first=ring?4:0,span=240-2*first;
+  paint(first,-6.5,span,13,0xe0cda9);
+  paint(first,-5.76,span,11.52,0x454c58);
+  const breaks=[0,10,...avenues,...crossings,230,240].sort((a,b)=>a-b);
   for(const side of [-1,1]) {
-    const marking=(a:number,b:number,w:number,d:number,c:number)=>paint(a,side*b-(side<0?d:0),w,d,c);
-    marking(0,4.84,extent,.86,0x45877c);
-    marking(0,3.39,extent,1.4,0x8a5151);
-    marking(0,3.33,extent,.065,sand);
-    marking(0,4.76,extent,.065,0xfff7df);
-    for(let x=1;x<extent;x+=2) if(Math.abs(x%40-20)<14.5)
-      marking(x,1.9,1.13,.079,0xf7efd6);
-  }
-  for(let x=0;x<extent;x+=40) {
-    paint(x+5.8,-.5,28.4,1,0xecd7a3);
-    paint(x+6,-.39,28,.78,0x619157);
+    const mark=(a:number,b:number,w:number,d:number,c:number,z=0)=>paint(a,side*b-(side<0?d:0),w,d,c,z);
+    mark(first,4.84,span,.86,0x348879);
+    mark(first,.45,span,1.4,0x974f4b);
+    mark(first,4.76,span,.066,0xfff7df);
+    for(let x=5;x<235;x+=2) if(Math.abs(x%40-20)<14.4) mark(x,3.33,1.08,.066,0xf7efd6);
+    const gap=(x:number)=>crossings.includes(x)?1.42:5.8;
+    for(let i=1;i<breaks.length;i++){
+      const x=breaks[i-1]+gap(breaks[i-1]),w=breaks[i]-gap(breaks[i])-x;
+      if(w<=.1) continue;
+      mark(x,0,w,.48,0x293343);
+      mark(x,0,w,.46,0xa0aab3,9);
+      mark(x,0,w,.32,0x59865e,11);
+      mark(x,1.78,w,.19,0x202e41);
+      mark(x,1.78,w,.19,0xa9baca,8);
+      mark(x,1.81,w,.08,0xffedbd,11);
+      for(let a=x+.2;a<x+w;a+=1.75) mark(a,1.78,.08,.18,0xffae4e,14);
+    }
   }
   for(const x of crossings) {
-    paint(x-1.48,-.6,3,1.2,0x454c58);
     for(let n=0;n<22;n++) paint(x-1.17,-5.4+n*.5,2.34,.23,0xfff1d9);
   }
 }
-
-function terminalsArt(layer:Container,city:string) {
-  const {air,port}=terminals(city);
-  const runway=fixedInk();
-  const start=air.x+5,y=air.y;
-  const span=outer(city)?58:14;
-  if(outer(city)) {
-    slab(runway,173,174,59,12,0x677481);
-    for(const edge of [174,185.6]) slab(runway,194,edge,12,.4,ink);
+const skyRoad=bend([{x:120,y:65},{x:218,y:65},{x:218,y:210},{x:22,y:210},{x:22,y:65},{x:120,y:65}],12);
+function raised(deck:Graphics,path:Point[],z:number,rail=false) {
+  const line=(width:number,color:number,h:number)=>{
+    for(const [i,p] of path.entries()){
+      const t=project(p,z+h);
+      if(!i) deck.moveTo(t.x,t.y);else deck.lineTo(t.x,t.y);
+    }
+    deck.stroke({color,width,cap:"round",join:"round"});
+  };
+  line(rail?104:190,0x263849,-14);
+  line(rail?106:194,0xe3dfcf,0);
+  line(rail?90:175,rail?0x665b59:0x505968,1);
+  if(rail) {
+    line(54,0xd4e0df,2);
+    line(42,0x534d50,2);
+  } else line(4,sand,2);
+}
+function interchange(deck:Graphics,upper:Container) {
+  const pier=(p:Point,z:number)=>{
+    const at=project(p);
+    deck.rect(at.x-16,at.y-z,32,z).fill(0x4e6175).rect(at.x-11,at.y-z,14,z).fill(0x99afba)
+      .rect(at.x-38,at.y-z,76,26).fill(0x25394d);
+  };
+  for(let n=28;n<218;n+=8) if(!lane(n)) {
+    for(const x of [22,218]) pier({x,y:n},142);
+    for(const y of [65,210]) pier({x:n,y},142);
   }
-  slab(runway,start,y-4,span,7,0x374556);
-  for(const d of [-3.8,2.7]) slab(runway,start,y+d,span,.09,sand);
-  for(let x=0;x<span-1;x+=2) slab(runway,start+x,y-.5,1,.08,sand);
-  for(let i=0;i<6;i++) slab(runway,start+.6,y-3+i*.85,.9,.4,0xf8ebce);
-  layer.addChild(runway);
+  raised(deck,skyRoad,142);
+  for(const x of [113.25,171.25]) for(let y=70;y<=194;y+=8) if(!lane(y)) pier({x,y},218);
+  for(const x of [129,145,153]) for(const y of [59,204]) pier({x,y},218);
+  for(const [i,p] of metroStops.entries()) {
+    raised(deck,trainTrack(i),218,true);
+    slab(deck,p.x+.46,p.y-4,1.72,8,ink,211);
+    slab(deck,p.x+.46,p.y-4,1.72,8,0xe7dfc4,220);
+    slab(deck,p.x+.53,p.y-4,.18,8,0xffb838,221);
+    for(const y of [-3,0,3]){
+      const t=project({x:p.x+1.8,y:p.y+y},220);
+      deck.rect(t.x-5,t.y-124,10,124).fill(ink);
+    }
+    slab(deck,p.x+.88,p.y-3.6,1.46,7.2,0x317485,336);
+    slab(deck,p.x+.88,p.y-3.6,1.46,7.2,0x88d7d5,346);
+    const at=project(p,390);
+    sign(upper,(i<4?"Central":"East")+" · "+p.y,at.x,at.y,ink);
+  }
+}
+
+function footbridge(upper:Container) {
+  const g=upper.addChild(fixedInk());
+  for(const x of [107,109]) for(const y of [113.6,126.4]) {
+    const p=project({x,y});
+    g.rect(p.x-13,p.y-133,26,133).fill(ink).rect(p.x-10,p.y-133,10,132).fill(0x9ab7bf);
+  }
+  for(let y=110;y<130;y+=.25) {
+    const h=bridgeHeight({x:108,y:y+.125});
+    slab(g,106.5,y,3,.27,ink,h);
+    slab(g,106.58,y,2.84,.27,0xc8d6d5,h+9);
+    slab(g,106.66,y,2.68,.21,0xf1cd91,h+11);
+    for(const x of [106.55,109.33]) {
+      slab(g,x,y,.12,.27,0x236271,h+57);
+      slab(g,x,y,.12,.27,0xb5f0df,h+60);
+      if(Number.isInteger(y)){
+        const rail=project({x,y},h);
+        g.rect(rail.x-3,rail.y-57,6,57).fill(ink).rect(rail.x-5,rail.y-61,10,7).fill(0xffdd96);
+      }
+    }
+  }
+  for(let y=114;y<=126;y++) {
+    const p=project({x:106.52,y},131),q=project({x:109.48,y},131);
+    const arch=[p.x,p.y,p.x,p.y-128,p.x+74,p.y-143,q.x,q.y-132,q.x,q.y];
+    if(y%2===0) g.poly(arch,false).stroke({width:10,color:0x28556b}).poly(arch,false).stroke({width:4,color:0xe5f4df});
+    if(y<126) for(const j of [2,4]) {
+      const [a,b,c,d]=arch.slice(j,j+4);
+      g.poly([a,b,c,d,c-64,d+32,a-64,b+32]).fill({color:0x63c5d1,alpha:.42});
+    }
+  }
+}
+
+function terminalsArt(layer:Container,city:string,dolls:Awaited<ReturnType<typeof loadDolls>>) {
+  const {air,port}=terminals(city);
+  const airport=layer.addChild(new Container());
+  let service:ReturnType<typeof airfield>|undefined;
   const put=(p:Point,t:Texture,w:number,z=0)=>{
     const a=layer.addChild(new Sprite(t));a.anchor.set(.5,.68);
     a.position.copyFrom(project(p,z));a.scale.set(w/t.width);
     return a;
   };
-  for(let j=0;j<5;j++) {
-    const p={x:start+j*(outer(city)?4.2:2.65),y:y-5.6};
-    slab(runway,p.x-1,p.y-1.1,2.15,.06,sand);
-    put(p,vesselTexture(j===4?"helicopter":j%2?"jet":"flight"),outer(city)?215:175);
-  }
-  const plane=put(air,vesselTexture("flight"),348);
-  const building=put({x:air.x+2.6,y:y-2.75},vesselTexture("airport"),456);
-  building.anchor.y=.83;
   const pier=layer.addChild(fixedInk());
   slab(pier,port.x-2,port.y,4,10,0xad774b);
   for(let k=0;k<18;k++) slab(pier,port.x-2,port.y+.52*k,4,.06,0x6e5044);
@@ -87,10 +159,12 @@ function terminalsArt(layer:Container,city:string) {
   const ship=put(port,vesselTexture("ferry"),330);
   put({x:port.x-3.2,y:port.y+6},vesselTexture("yacht"),210);
   const fishing=put({x:port.x-8,y:port.y+13},vesselTexture("fishing"),135);
-  return (s:number)=>{
-    const u=s%38/38,f=u<.5?u*2:2-u*2;
-    plane.position.copyFrom(project({x:start+(span-2)*f*f,y:y-.5},Math.max(0,f-.6)*650));
-    plane.scale.x=Math.abs(plane.scale.x)*(u<.5?1:-1);
+  return (s:number,id:string,showAir:boolean)=>{
+    airport.visible=showAir;
+    if(airport.visible) {
+      service??=airfield(airport,city,dolls);
+      service(s*1000,id);
+    }
     ship.position.copyFrom(project({x:port.x+3.2,y:port.y+7+18*(1-Math.cos(s/9))},4*Math.sin(s)));
     fishing.y=project({x:port.x-8,y:port.y+13}).y+6*Math.cos(s);
   };
@@ -136,7 +210,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
     // Paving seams follow the two world axes. Shared geometry keeps them
     // aligned with the building entrances and the cycle lanes at any zoom.
     for(let x=7;x<234;x+=8) for(let y=7;y<234;y+=8) {
-      if(x>82 && x<156 && y>82 && y<156) continue;
+      if(lane(x) || lane(y) || x>82 && x<156 && y>82 && y<156) continue;
       if((x*y+x+y)%7===2) {
         const tree=ground.addChild(new Sprite(textures.get((x+y)%3?"tree":"pink")));
         tree.anchor.set(.5,.93);tree.position.copyFrom(project({x,y}));
@@ -154,10 +228,11 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
     }
     slab(land,86,138,28,14,0x91be60);
     for(let i=0;i<4;i++) slab(land,85,supplyY(i)+2.23,68,2.23,0x5b5b65);
+    const network=[10,...avenues,230];
+    for(const vertical of [true,false]) for(const road of network) street(ground.addChild(fixedInk()),road,vertical);
     const roads=ground.addChild(fixedInk());
-    for(const vertical of [true,false]) for(const road of avenues) street(roads,road,vertical);
-    for(const x of avenues) for(const y of avenues) {
-      slab(roads,x-5.8,y-6.67,11.6,13.34,0x434b59);
+    for(const x of network) for(const y of network) {
+      slab(roads,x-5.8,y-5.8,11.6,11.6,0x434b59);
       for(const side of [-1,1]) for(let i=-5;i<=5;i++) {
         slab(roads,x-5.6,y+i,.56,.13,0xfff1d1);
         slab(roads,x+5.1,y+i,.56,.13,0xfff1d1);
@@ -169,7 +244,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       const lamp=(offset:number)=>ground.addChild(new Graphics().circle(p.x+offset,p.y-129,9).fill(0xffffff));
       signals.push({east:lamp(-12),north:lamp(12)});
     }
-    for(const road of avenues) for(const v of [false,true]) for(const a of crossings) {
+    for(const road of network) for(const v of [false,true]) for(const a of crossings) {
       const at=project(v?{x:road,y:a+1.65}:{x:a+1.65,y:road});
       roads.rect(at.x-3,at.y-68,6,68).rect(at.x-12,at.y-82,24,29).fill(ink);
       const lamp=ground.addChild(new Graphics().circle(at.x,at.y-68,8).fill(0xffffff));
@@ -227,62 +302,32 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       sign(ground,"E-PASS · 0",p.x,p.y-40,ink);
     }
     const deck=upper.addChild(fixedInk());
-    for(const x of [107,109]) for(const y of [113,127]) {
-      const p=project({x,y});
-      deck.rect(p.x-9,p.y-133,18,133).fill(ink);
-    }
-    for(let y=110;y<130;y+=.25) {
-      const h=bridgeHeight({x:108,y:y+.125});
-      slab(deck,106.5,y,3,.27,ink,h);
-      slab(deck,106.65,y,2.7,.27,0xe8bb78,h+4);
-      for(const x of [106.55,109.33]) {
-        slab(deck,x,y,.12,.27,0x27706e,h+37);
-        if(Number.isInteger(y)) {
-          const rail=project({x,y},h);
-          deck.rect(rail.x-3,rail.y-37,6,37).fill(ink);
-        }
-      }
-    }
-    // The metro runs on its own north-south viaduct and the expressway
-    // crosses east-west north of the developed district.
-    for(let n=8;n<=232;n+=8) {
-      if(n%40) {
-        const p=project({x:n,y:65});deck.rect(p.x-10,p.y-141,20,141).fill(ink);
-      }
-    }
-    for(const y of [72,87,97,107,127,137,147,153,167,177,187,192]) {
-      const q=project({x:113.25,y});
-      deck.rect(q.x-13,q.y-215,26,215).fill(0x566174);
-    }
-    slab(deck,2,63.1,236,3.8,ink,137);
-    slab(deck,2,63.2,236,3.6,0x657081,142);
-    for(let n=4;n<238;n+=2) slab(deck,n,65,1,.06,sand,143);
-    slab(deck,112,69,2.5,126,ink,216);
-    for(let n=70;n<195;n+=.6) slab(deck,112.1,n,2.32,.19,0x705854,217);
-    for(const x of [112.32,112.98,113.52,114.17]) slab(deck,x,69,.07,126,0xdce3da,218);
-    for(const p of metroStops) {
-      slab(deck,114.5,p.y-3,1.4,6,sand,219);
-      const at=project(p,282);
-      sign(upper,"M · "+p.y,at.x,at.y,ink);
-    }
-    animate=terminalsArt(ground,city);
+    footbridge(upper);
+    interchange(deck,upper);
+    animate=terminalsArt(ground,city,dolls);
   }
-  type Walker=Point & {id:string;name:string;role:string;moving:boolean};
-  return (city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number)=>{
+  let links:ReturnType<typeof linkTraffic>|undefined;
+  const facing=new Map<string,number>();
+  type Walker=Point & {id:string;name:string;role:string;dx:number;dy:number};
+  return (city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number,town:Container)=>{
     root.visible=outer(city);
     const air=project(terminals(city).air),port=project(terminals(city).port);
     const near=(p:Point,pad=400)=>Math.abs(p.x-focus.x)<w+pad && Math.abs(p.y-focus.y)<h+pad;
-    harbour.visible=city==="town-square" && (near(air,1700) || near(port,2600));
+    const delta=(focus.x-air.x)/128,rise=(focus.y-air.y)/64,pad=w/128+h/64+8;
+    const showAir=Math.abs(delta+rise)<68+pad && Math.abs(rise-delta+28)<28+pad;
+    harbour.visible=city==="town-square" && (showAir || near(port,2600));
     const s=clock/1000;
     if(harbour.visible) {
-      portArt??=terminalsArt(harbour,city);
-      portArt(s);
+      portArt??=terminalsArt(harbour,city,dolls);
+      portArt(s,city,showAir);
     }
+    links??=linkTraffic(town,depth,textures,dolls);
+    links(city,s,near,tint,lights);
     if(!root.visible) return;
     if(!current) build(city);
     const theme=islands.find(i=>i.id===city)!;
     ground.tint=tint;
-    animate?.(s);
+    animate?.(s,city,showAir);
     for(const item of props) {
       item.root.visible=near(item.at??item.root,item.art?650:330);
       if(item.art) item.art.tint=tint;
@@ -310,35 +355,47 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       view.visible=true;
       view.texture=texture();
       view.position.copyFrom(at);
-      view.zIndex=at.y+z;
+      view.zIndex=Math.round((at.y+z)/16)*16;
       view.scale.set((flip?-1:1)*width/view.texture.width,width/view.texture.width);
       view.tint=tint;
       return view;
     }
-    const motor=(model:number,side:number,bus=false)=>textures.get(turnFrame(textures,model,side<0,0,bus?"bus":undefined))!;
+    function motor(id:string,p:Point & {heading:number},model:number,kind?:"bus"|"taxi",z=0) {
+      if(!near(project(p,z))) return;
+      const {texture,vertical,lit}=motorPose(textures,p.heading,model,kind);
+      const width=kind==="bus"?350:190;
+      sprite(id,p,()=>texture,width,vertical,z,z>0);
+      if(lit && lights>0) {
+        const window=sprite("lit/"+id,p,()=>lit,width,vertical,z,z>0);
+        if(window) {window.tint=0xffffff;window.alpha=lights;window.zIndex+=.1;}
+      }
+    }
     for(const road of avenues) for(const vertical of [false,true]) for(const side of [-1,1]) {
       for(let lane=0;lane<4;lane++) for(let k=0;k<6;k++) {
-        const {along}=trafficAt(s,vertical,side,lane,k);
-        const across=road+side*[1.21,2.61,4.05,5.31][lane]*(vertical?-1:1);
-        const p=vertical?{x:across,y:along}:{x:along,y:across};
-        // The north-south road dips under the airport apron.
-        if(vertical && road===200 && along>174 && along<186) continue;
-        const bike=lane===3,moto=lane===1 && k%2===0;
+        const p=avenueVehicle(s,vertical,side,road,lane,k);
         const id=[road,vertical,side,lane,k].join();
-        sprite(id,p,()=>bike || moto?vesselTexture(bike?"cycle":"motorbike",side):
-          motor((k*7+lane+road)%37,side,lane===2),bike?84:moto?114:lane===2?350:195,vertical);
+        if(lane===3 || lane===1 && k%2===0) {
+          const bike=lane===3;
+          const vehicle=sprite(id,p,()=>transportArt(bike?"cycle":"motorbike",p.heading,[0x1a4773,0xc64239,0x417253][k%3]),bike?110:142);
+          if(vehicle) vehicle.anchor.y=.63;
+        } else motor(id,p,(k*7+lane+road)%37,lane===2?"bus":undefined);
       }
     }
     for(const side of [1,-1]) for(let i=0;i<12;i++) {
-      const d=(s*5.6+i*20)%240;
-      sprite("express"+side+"/"+i,{x:side>0?d:240-d,y:65+side*.86},()=>motor(i,side),175,false,145,true);
+      const d=(s/121+i/12)%1;
+      const p=follow(skyRoad,side>0?d:1-d);
+      if(side<0) p.heading+=Math.PI;
+      p.x-=Math.sin(p.heading)*.82;p.y+=Math.cos(p.heading)*.82;
+      motor("express"+side+"/"+i,p,i,undefined,145);
     }
-    const train=shuttle(s);
-    for(let n=-1;n<=1;n++) sprite("metro"+n,{x:train.x,y:train.y+n*3.23},
-      ()=>vesselTexture("metro",train.dir),260,true,222,true);
+    for(let n=-1;n<=1;n++) {
+      const p=shuttle(s,n*3.23);
+      const carriage=sprite("metro"+n,p,()=>transportArt("metro",p.heading),280,false,222,true);
+      if(carriage) carriage.anchor.y=.63;
+    }
     for(const [i,c] of companies.entries()) {
       const v=deliveryAt(i,s);
-      sprite("delivery"+i,v,()=>vesselTexture("truck",v.side,c.brand,c.supplier),247);
+      sprite("delivery"+i,v,()=>transportArt("truck",v.side<0?Math.PI:0,c.brand,c.supplier),282);
       if(v.parked) {
         const p={x:v.x+1.55,y:v.y-.62-1.45*Math.sin(v.progress*Math.PI)};
         sprite("box"+i,p,()=>vesselTexture("crate"),39,false,17);
@@ -347,26 +404,39 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
     }
     for(let i=0;i<110;i++) {
       const u=(s*(1+i%4*.13)+i*9.73)%48,side=u<24?1:-1;
+      let row=facingRow(-side,-side);
       const p={x:(i%2?86:126)+Math.abs(24-u),y:[86,96,106,113,126,136,151][i%7]};
       if(i%12===0) {
         const t=(s+i*1.65)%36;
+        row=facingRow(t<18?-1:1,t<18?1:-1);
         p.x=108+((i/12)%3-1)*.52;p.y=110+20*(1-Math.abs(t-18)/18);
       }
-      sprite("ped"+i,p,()=>dolls("visitor"+i,i%6?"blue":"red",side>0?1:5,Math.floor(s*8+i)%6),78,false,bridgeHeight(p),i%12===0);
+      sprite("ped"+i,p,()=>dolls("visitor"+i,i%6?"blue":"red",row,Math.floor(s*8+i)%6),78,false,bridgeHeight(p),i%12===0);
     }
     for(const a of arrivals) {
       if(a.action==="transfer") {
+        if(a.sprite==="ownedcar") {
+          const pose=motorPose(textures,Math.atan2(a.dy??0,a.facing),a.vehicleModel??0);
+          const car=sprite(a.id,a,()=>pose.texture,226,pose.vertical);
+          if(car && lights>0 && pose.lit) {
+            const glowCar=sprite("light/"+a.id,a,()=>pose.lit!,226,pose.vertical);
+            if(glowCar) {glowCar.tint=0xffffff;glowCar.alpha=lights;}
+          }
+          continue;
+        }
         const role=a.sprite==="bus"?"bus":a.sprite==="police"?"police":"taxi";
         const car=sprite(a.id,a,()=>textures.get(turnFrame(textures,0,a.facing<0,0,role))!,role==="bus"?350:186,!!a.dy);
         if(car) car.alpha=Math.min(1,a.phase,92-a.phase);
       } else {
-        const person=sprite(a.id,a,()=>dolls(a.id,a.sprite,a.facing>0?1:5,a.action==="walk"?Math.floor(a.phase*8)%6:0),78);
+        const person=sprite(a.id,a,()=>dolls(a.id,a.sprite,facingRow(a.facing,a.dy??a.facing),a.action==="walk"?Math.floor(a.phase*8)%6:0),78);
         if(person) person.alpha=a.opacity??1;
       }
     }
     for(const a of walkers) {
       const z=bridgeHeight(a);
-      const person=sprite("user"+a.id,a,()=>dolls("member/"+a.id,a.role,0,a.moving?Math.floor(s*8)%6:0),78,false,z,true);
+      const row=facingRow(a.dx-a.dy,a.dx+a.dy,facing.get(a.id));
+      facing.set(a.id,row);
+      const person=sprite("user"+a.id,a,()=>dolls("member/"+a.id,a.role,row,a.dx||a.dy?Math.floor(s*8)%6:0),78,false,z,true);
       if(!person) continue;
       const parent=upper;
       if(person.parent!==parent) parent.addChild(person);

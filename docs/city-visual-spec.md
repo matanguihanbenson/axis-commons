@@ -136,7 +136,7 @@ Start the game with `npm run dev`. The local address is `http://localhost:5173`.
 
 The four new maps share a 240 × 240 plan. The core has shopping streets, suppliers, a business district, public services and an amusement park. Outside the core there are open plots, avenues, a skyway, a metro, a port and an airport. Streets have two general lanes, a bus lane and a cycle track in each direction. The crossing lights follow the last bike through the crossing. The skyway and metro have separate supports.
 
-This is the first playable version. Island transfers are timed journeys with animated views. The airline, crew and boat animations illustrate travel. Players choose the destination and ride as passengers. Gate counters use the planner. Airline tickets and tolls cost zero. Original-city player cars stay local. The supplier tours visit matching shops and return to their own loading bays on a schedule. They do not manage stock. Open plots are reserved for a future building tool. Outer-island traffic follows shared schedules and has simpler routing, lighting and weather responses than Liwasan.
+This is the first playable version. Island transfers use the same isometric world and shared travel clock. Players choose destinations on the map. Airliners follow ticket, boarding, taxiing, takeoff and landing stages. A registered player car can cross with its owner. Branded island suppliers drive to assigned Liwasan shops and return to their own berths. Freight routes do not manage stock. Open plots remain reserved for a future building tool. Outer-island traffic follows shared schedules.
 
 ### D-120, D-126 and D-127 · Expanded city retest on 21 December 2026
 
@@ -166,3 +166,17 @@ The development fixture used two foreground Chromium clients at 1280 × 800 on I
 | Moving bus | 19.3 | 19.4 | 132.5 | 124.6 | 239.1 | 300.1 |
 
 The host took longer than real time to drain the backlog. This completed journey does not establish stable performance. Run `node scripts/two-player-fps.mjs --rain` after building to repeat the test.
+
+### D-129 to D-132 · Two-player rain retest and travel improvements
+
+The same two-client foreground Chromium fixture ran at 1280 × 800 on Intel UHD. It retained 628 vehicles, 329 actor poses and 369 active vehicles. Both players walked, zoomed and boarded the same bus during night-time summer rain.
+
+| Activity | Ana FPS | Ben FPS | Ana P95 ms | Ben P95 ms | Ana worst ms | Ben worst ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Walking | 37.1 | 41.1 | 51.9 | 48.7 | 550.2 | 435.3 |
+| Zooming | 44.4 | 50.1 | 51.4 | 42.9 | 320.9 | 117.1 |
+| Moving bus | 59.1 | 59.4 | 22.9 | 22.6 | 69.4 | 47.4 |
+
+Both clients rode the same plaza bus and moved 8.6 tiles during the eleven-second ride sample. Bus travel is close to 60 FPS. Walking and zooming still miss the target, and intermittent long frames remain. Stable 60 FPS is not established. The browser checks also completed the Liwasan-to-Solara glass passage and the ticketed return flight. A separate drag-and-zoom check showed the full runway and terminal.
+
+The follow-up two-client rainy-night ride-only check boarded both players onto `plaza-avenue--1-0`, then timed out after 90 seconds without one tile of visible movement. Its shared world clock advanced 3.6 simulation seconds during that wait. A direct replay of the staged server simulation moved the same bus 7.8 tiles in five simulated seconds, which confirms the route advances in that isolated case but does not validate live browser/server cadence. Chromium took 29 seconds to receive Ana's first frame and 103 seconds to receive Ben's first frame in this attempt. The airport screenshot was refreshed after the raised causeway was added and shows the full airport within the drag limits. Treat the last performance run as failed; the 60 FPS target and live bus cadence remain open.

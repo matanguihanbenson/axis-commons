@@ -273,6 +273,7 @@ for (let d=1;d<DISTRICTS.length;d++) {
   const ox=d%DISTRICT_COLUMNS*DISTRICT_SIZE,oy=Math.floor(d/DISTRICT_COLUMNS)*DISTRICT_SIZE;
   const open=(x:number,y:number,w:number,h:number)=>{
     if (x<ox+3 || y<oy+3 || x+w>ox+DISTRICT_SIZE-3 || y+h>oy+DISTRICT_SIZE-3) return false;
+    // Keep the reclaimed old airfield as landscaped public space.
     if(x<149 && x+w>123 && y<330 && y+h>313) return false;
     if(d===5 && y<=112 && y+h>=93) return false;
     if(y<8 || y<348 && y+h>340 || RAIL_COLUMNS.some(r=>r>=x-3 && r<x+w+3)) return false;

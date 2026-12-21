@@ -129,7 +129,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     message.textContent=body;
   }
   function resize(factor:number) {
-    zoom=Math.max(.63,Math.min(2.7,zoom*factor));
+    zoom=Math.max(.12,Math.min(2.7,zoom*factor));
     canvas.focus({preventScroll:true});
   }
   el("closer").onclick=()=>resize(1.25);

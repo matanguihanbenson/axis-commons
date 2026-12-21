@@ -136,8 +136,7 @@ dialog.journey {background:#fef0cf;color:#152f40;margin:auto;border:4px solid #1
 .passages .lineMap {width:min(100%,53dvh)}
 .passages [role=status] {margin:8px 0;font-size:14px}
 #depart {background:#a03d26}
-#voyage {position:fixed;inset:0;background:#113348;z-index:22;color:#fff3d4;pointer-events:all}
-#voyage>canvas {width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+#voyage {position:fixed;inset:0;z-index:22;color:#fff3d4;pointer-events:none}
 #voyage div {display:grid;gap:10px;position:absolute;left:50%;transform:translateX(-50%);bottom:9%;padding:14px 22px;border:2px solid #eac176;background:#142c44ed;border-radius:14px}
 #voyage progress {accent-color:#ffba63;width:min(60vw,320px)}
 #otherIsland {margin:5px 0;width:100%}

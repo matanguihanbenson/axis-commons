@@ -140,7 +140,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   const lamps=streetLights(depth,pools);
   const parking=garageViews(depth);
   const grass=new Map<Sprite,number>();
-  let currentSeason="";
+  let currentSeason="",lastLampFrame=-1,hasLampImage=false;
   function lawnColor(base:number) {
     return currentSeason==="Winter"?0xccbbb7:currentSeason==="Autumn"?0xffc578:currentSeason==="Summer"?0xdbeb99:base;
   }
@@ -269,7 +269,6 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       if(glow) block.objects.push(glow.light,glow.pool);
       const lit=mask("Lit");
       const windows=sprite==="apartment" && lit?apartmentWindows(lit.texture):undefined;
-      if(lit && windows) lit.texture=windows.texture;
       block.sites.push({...site,art,glow,lit,windows,frost:mask("Snow")});
       if(building || sprite==="tree" || sprite==="pink" || sprite==="palm") {
         const x=center.x,y=center.y,a=width*.45,b=width*.19;
@@ -298,7 +297,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   }
   function unload(key:string,block:Block) {
     for (const {art,windows} of block.sites) {
-      windows?.texture.destroy(true);
+      windows?.release();
       fountains.delete(art);
       lights.get(art)?.destroy();
       lights.delete(art);
@@ -340,6 +339,10 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         display(block,visible,paving);
         if(visible) shown.push(...block.sites);
       }
+      // Build the nearest edge first, even when reversing a zoom.
+      const gap=(p:Point)=>Math.max(Math.abs((p.x-p.y+TOWN_SQUARE_HEIGHT)*64-focus.x)-w,
+        Math.abs((p.x+p.y+8)*32-focus.y)-h);
+      pending.sort((a,b)=>gap(b)-gap(a));
       for(const [key,block] of chunks) if(!keep.has(key)) display(block,false,false);
       // The streaming margin includes neighboring blocks. Avoid updating
       // hundreds of hidden roofs while retaining them for the next pan.
@@ -423,7 +426,14 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       }
       const intensity=sky?.lights??0;
       lamps.update(intensity,wet,focus,halfWidth,halfHeight);
-      lighting.clear();
+      const night=!!sky?.night;
+      const lampFrame=night?Math.floor(time/420):-1;
+      const drawLamps=lampFrame!==lastLampFrame;
+      if(drawLamps && (night || hasLampImage)) {
+        lighting.clear();
+        hasLampImage=night;
+      }
+      lastLampFrame=lampFrame;
       for(const {art,sprite,tile,lit,frost,glow,windows,address} of inRange) {
         art.tint=sky?.tint??0xffffff;
         if(textures.has(sprite+"1")) {
@@ -452,13 +462,13 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
           // The animal and its entire pen are the subject of a viewing
           // action. Keep the animal opaque and the visitor in front of it.
           art.alpha=1;
-          if(sky?.night) {
+          if(drawLamps && night) {
             lighting.ellipse(art.x,art.y-105,155,85).fill({color:0xffd07f,alpha:.13});
             for(const side of [-1,1]) lighting.rect(art.x+side*137-4,art.y-134,8,9).fill(0xffe290);
           }
           continue;
         }
-        if(sky?.night && sprite==="wheel") {
+        if(drawLamps && night && sprite==="wheel") {
           for(let i=0;i<36;i++) {
             const a=i*Math.PI/18;
             const x=art.x+art.width*.39*Math.cos(a),y=art.y-art.height*.55+art.width*.39*Math.sin(a);
@@ -476,7 +486,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         const opacity=covered?1-Math.min(following?.93:.72,overlap/48):1;
         art.alpha=Math.abs(opacity-art.alpha)<.01?opacity:art.alpha+(opacity-art.alpha)*.38;
         if(lit && intensity>0) {
-          if(windows && address) windows.update(frame?.windows?.[address]??0);
+          if(windows && address) lit.texture=windows.update(frame?.windows?.[address]??0);
           lit.alpha=art.alpha*intensity;
         }
         if(glow) {

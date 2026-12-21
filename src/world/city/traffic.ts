@@ -167,7 +167,9 @@ function beforeStripes(road:RoadBand,sign:number,front:number,length:number,limi
   if(limit-front>18) return limit;
   for(let i=0;i<road.crossings.length;i++) {
     const at=road.crossings[sign>0?road.crossings.length-1-i:i]*sign;
-    if(at<front-.0001 || at-crossingMargin>limit) continue;
+    // Stripes are sorted along the road. The rest are behind this car.
+    if(at<front-.0001) break;
+    if(at-crossingMargin>limit) continue;
     if(at+length+crossingMargin>limit+.0001) limit=Math.max(front,at-crossingMargin);
   }
   return limit;
@@ -202,9 +204,7 @@ function advance(car: TrafficVehicle, lead: TrafficVehicle | undefined, people: 
   for (const person of people) {
     const gap = (person.x - car.x) * sign - car.length / 2;
     if (gap < 0 || gap > 12) continue;
-    if (car.road.crossings.some(x => Math.abs(x - person.x) < 0.55)) {
-      clearance = Math.min(clearance, gap - 1.05);
-    }
+    clearance = Math.min(clearance, gap - 1.05);
   }
   // Reserve the whole box for a crossing. A queue on the far side must
   // have space for the tail before a vehicle can cross the stop line.
@@ -301,6 +301,12 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   }
   // A vehicle crossing to a far-side ramp occupies both lanes until
   // its wheels are clear. Approaching drivers stop behind the driveway.
+  const byRoad=new Map<RoadBand,TrafficVehicle[]>();
+  for(const car of fleet) {
+    let row=byRoad.get(car.road);
+    if(!row) byRoad.set(car.road,row=[]);
+    row.push(car);
+  }
   const driveway=fleet.filter(v=>{
     const b=v.berth;
     if(!b || !b.motion && !(v.kind==="private" && v.road===b.destination.road && Math.abs(b.destination.x-v.x)<2.5)) return false;
@@ -308,19 +314,13 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     // Never claim the opposing lane from behind a queue. A car stopped
     // before the turn can otherwise trap the vehicle clearing the junction
     // and prevent its own leader from ever getting a green light.
-    if(!b.motion && fleet.some(w=>w!==v && w.road===v.road && w.direction===v.direction &&
+    if(!b.motion && byRoad.get(v.road)!.some(w=>w!==v && w.direction===v.direction &&
       w.state!=="depot" && (w.x-v.x)*v.direction>0 &&
       (w.x-at.x)*v.direction<(w.length+v.length)/2+.58+(1-grip)*.72)) return false;
-    if(!b.motion && fleet.some(w=>w!==v && w.road===v.road && w.state!=="depot" &&
+    if(!b.motion && byRoad.get(v.road)!.some(w=>w!==v && w.state!=="depot" &&
       w.direction===-v.direction && (at.x-w.x)*w.direction>=0 && Math.abs(at.x-w.x)<v.length/2+w.length/2+.55)) return false;
     return (at.y-at.road.centerY)*v.direction<0;
   });
-  const byRoad=new Map<RoadBand,TrafficVehicle[]>();
-  for(const car of fleet) {
-    let row=byRoad.get(car.road);
-    if(!row) byRoad.set(car.road,row=[]);
-    row.push(car);
-  }
   const turns=new Map<TrafficVehicle,number>();
   for(const v of fleet) if(v.journey?.turns.length)
     turns.set(v,turnSignal(v,fleet,locks,now));
@@ -344,7 +344,8 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     // A passenger on the sidewalk at the end of a zebra crossing is
     // outside the carriageway. The host also supplies the next walking
     // tile, so an approaching pedestrian still reserves the crossing.
-    const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<1.8);
+    const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<1.8 &&
+      road.crossings.some(x=>Math.abs(x-p.x)<.55));
     const sign=lane[0].direction;
     // Work from the front of each lane. A following driver sees the
     // updated rear bumper, regardless of the vehicle creation order.

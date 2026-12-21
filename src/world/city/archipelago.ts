@@ -1,3 +1,5 @@
+import {route,type Leg} from "./voyage.js";
+import {metroPeriod,metroOffset} from "./outerLoop.js";
 import type {Point} from "../../protocol.js";
 import type {TileMap} from "../map.js";
 import {TOWN_SQUARE_ID as home,TOWN_SQUARE_SPAWN,BEACH} from "../townSquareLayout.js";
@@ -13,9 +15,9 @@ export const outer=(id:string)=>id!==home && islands.some(i=>i.id===id);
 export const extent=240;
 export const avenues=[40,80,120,160,200];
 export const terminals=(id:string)=>outer(id)?{
-  port:{x:113,y:230},air:{x:167,y:181},rail:{x:114,y:112},center:{x:101,y:101}
+  port:{x:111,y:237},air:{x:102,y:2},rail:{x:114,y:112},center:{x:101,y:101}
 }:{
-  port:{x:BEACH.x,y:BEACH.y},air:{x:127,y:326},rail:{x:19,y:33},center:TOWN_SQUARE_SPAWN
+  port:{x:BEACH.x,y:BEACH.y},air:{x:137,y:2},rail:{x:19,y:33},center:TOWN_SQUARE_SPAWN
 };
 
 export const companies=[
@@ -50,14 +52,12 @@ site(102,145,"Carousel","carousel",0xae4664);
 site(110,146,"Playland","playground",0x995433);
 site(145,146,"Aqua Gardens","fountain");
 for(const p of [72,112,152,192]) site(114,p-4,"Central Line","station");
-site(114,227,"Passenger Pier","gate");
-site(170,178,"Airport","station");
+for(const p of [72,112,152,192]) site(172,p-4,"East Line","station");
 for(let x=86;x<=146;x+=10) if(x!==116) site(x,154,"Skyline "+x,x%4?"apartment":"office");
 
-export const crossings=[12,28,52,68,92,108,132,148,172,188,212,228];
-export const lane=(n:number)=>avenues.some(v=>Math.abs(v-n)<=5);
+export const crossings=[28,52,68,92,102,108,111,132,148,172,188,212];
+export const lane=(n:number)=>[10,...avenues,230].some(v=>Math.abs(v-n)<=5);
 const zebra=(n:number)=>crossings.some(v=>Math.abs(v-n)<=1);
-export const airfield=(x:number,y:number)=>x>=173 && x<=231 && y>=174 && y<=189;
 export const blockedParcel=(x:number,y:number)=>landmarks.some(p=>Math.abs(p.x-x)<=2 && Math.abs(p.y-y)<=2);
 let shared:Set<string>|undefined;
 export function islandMap(id:string):TileMap {
@@ -66,7 +66,7 @@ export function islandMap(id:string):TileMap {
     shared=new Set<string>();
     for(let y=2;y<extent-2;y++) for(let x=2;x<extent-2;x++) {
       if((lane(x) && !zebra(y)) || (lane(y) && !zebra(x)) ||
-        airfield(x,y) || blockedParcel(x,y)) continue;
+        blockedParcel(x,y)) continue;
       shared.add(x+","+y);
     }
   }
@@ -74,11 +74,11 @@ export function islandMap(id:string):TileMap {
     seats:new Map(),tables:new Map(),exits:[]};
 }
 
-export const travelModes=["bus","taxi","ferry","yacht","flight","jet","helicopter","metro"] as const;
+export const travelModes=["bus","taxi","car","ferry","yacht","flight","jet","helicopter","metro"] as const;
 export type Mode=typeof travelModes[number];
 export type TravelIntent={kind:"voyage";to:string;target:Point;mode:Mode} |
   {kind:"ticket";to:string} | {kind:"registerCraft";mode:Mode};
-export type Trip={departAt?:number;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
+export type Trip={model?:number;legs?:Leg[];departAt?:number;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
 export type Passport={trip?:Trip;ticket?:string;owned:Mode[]};
 export const privateCraft=(m:Mode)=>m==="yacht" || m==="jet" || m==="helicopter";
 export const boarding=(id:string,m:Mode)=>{
@@ -87,12 +87,13 @@ export const boarding=(id:string,m:Mode)=>{
 };
 export class Passage {
   readonly players=new Map<string,Passport>();
-  act(id:string,from:string,p:Point,action:TravelIntent,clock:number,map:(to:string)=>TileMap|undefined) {
+  act(id:string,from:string,p:Point,action:TravelIntent,clock:number,map:(to:string)=>TileMap|undefined,model?:number) {
     const pass=this.players.get(id)??{owned:[]} as Passport;
     if(pass.trip) return "You are already travelling.";
     if(from!==home && !outer(from)) return "Go outside to plan an island trip.";
     const mode=action.kind==="ticket"?"flight":action.mode;
     if(!travelModes.includes(mode)) return "Choose a valid service.";
+    if(mode==="car" && model===undefined) return "Your car is unavailable here. Return to the island where you left it or use a local service.";
     const gate=boarding(from,mode);
     if(mode==="metro" && metroStops.every(s=>Math.hypot(s.x-p.x,s.y-p.y)>3)) return "Walk to a metro stop first.";
     if(gate && mode!=="metro" && Math.hypot(gate.x-p.x,gate.y-p.y)>3) return "Go to the marked boarding point first.";
@@ -115,13 +116,15 @@ export class Passage {
     if(mode==="metro" && !metroStops.some(s=>s.x===target.x && s.y===target.y)) return "Pick a metro stop.";
     if(mode==="metro") {
       const stop=metroStops.find(s=>Math.hypot(s.x-p.x,s.y-p.y)<=3)!;
-      if(stop.y===target.y) return "Choose a different metro stop.";
-      const {departAt,arrival}=metroTimes(clock,stop.y,target.y);
+      if(stop.x===target.x && stop.y===target.y) return "Choose a different metro stop.";
+      const {departAt,arrival}=metroTimes(clock,stop,target);
       pass.trip={from,to,mode,start:clock,departAt,duration:arrival-clock,origin:stop,target:{x:target.x,y:target.y}};
       return;
     }
-    const duration=mode==="flight" || mode==="jet"?26500:to===from?11000:21000;
-    pass.trip={from,to,mode,start:clock,duration,origin:{...p},target:{x:target.x,y:target.y}};
+    const legs=route(mode,from,to,p,target,clock,map);
+    if(!legs.length) return "No safe curb found. Walk closer to an avenue and try again.";
+    const duration=legs.reduce((total,leg)=>total+leg.ms,0);
+    pass.trip={from,to,mode,model:mode==="car"?model:undefined,start:clock,duration,legs,origin:{...p},target:{x:target.x,y:target.y}};
     if(mode==="flight") pass.ticket=undefined;
   }
   advance(clock:number,arrive:(id:string,place:string,p:Point)=>boolean) {
@@ -136,12 +139,11 @@ export class Passage {
     return changed;
   }
 }
-export const metroStops=[{x:114,y:72},{x:114,y:112},{x:114,y:152},{x:114,y:192}];
-
-// A train takes 20 seconds per stop, including five seconds with doors open.
-// A rider joining during the dwell can still catch the departing train.
-export function metroTimes(clock:number,origin:number,target:number) {
-  const first=(target>origin?(origin-72)/40:3+(192-origin)/40)*20000+5000;
-  const departAt=first+Math.ceil((clock-first)/120000)*120000;
-  return {departAt,arrival:departAt+Math.abs(target-origin)/40*20000-5000};
+export const metroStops=[...[72,112,152,192].map(y=>({x:114,y})),...[192,152,112,72].map(y=>({x:172,y}))];
+export function metroTimes(clock:number,origin:Point,target:Point) {
+  const index=(p:Point)=>metroStops.findIndex(stop=>stop.x===p.x && stop.y===p.y);
+  const base=metroOffset(index(origin)),first=base+5000;
+  const departAt=first+Math.ceil((clock-first)/metroPeriod)*metroPeriod;
+  const ride=(metroOffset(index(target))-base+metroPeriod)%metroPeriod;
+  return {departAt,arrival:departAt+ride-5000};
 }

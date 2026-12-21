@@ -1536,3 +1536,63 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Both passengers moved on the same bus in the browser run. Frame stalls and the 60 FPS target remain open.
 - Source: src/world/city/streetClock.ts, traffic.ts, simulation.ts, src/server.ts and web/src/isometric
+
+### D-129
+- Date: 21 December 2026
+- Area: Island journey rendering
+- Context: Trips previously replaced the isometric world with a separate canvas and instantly switched between island locations.
+- Decision: Keep the isometric projection through pickup, loading, road travel, the glass passage, arrival and alighting. Use the same vehicle for shore ramps and the submerged passage.
+- Alternatives considered: A standalone screen, instant map transfer, and spawning a second decorative vehicle after travel.
+- Why: Passengers should follow a real vehicle along one continuous route.
+- Evidence: tests/journeys.test.ts and scripts/browser-click-check.mjs --islands --flight.
+- Status: agent's call, pending owner
+- Outcome: The local route, offshore passage, return and airliner arrival passed in Chromium.
+- Source: src/world/city/voyage.ts, archipelago.ts, web/src/isometric/journeyView.ts and web/src/main.ts
+
+### D-130
+- Date: 21 December 2026
+- Area: Connected island transport
+- Context: Railway and road districts contained terminal ends, the airport occupied the city centre and freight vans did not serve matching distant suppliers.
+- Decision: Run roads and the metro as closed loops. Place a standalone northern airfield with a runway, taxiways, eleven gates and scheduled aircraft. Let registered player cars and branded freight vans travel between the islands.
+- Alternatives considered: Extending dead ends, adding buildings around the central airstrip, or showing unrelated freight scenery.
+- Why: Ring infrastructure connects districts and moves routine transport through the network.
+- Evidence: tests/journeys.test.ts covers loop direction, airliner stages, supplier stops and player-car model retention. The airport Chromium route taxis to the runway and returns by air.
+- Status: agent's call, pending owner
+- Outcome: Four timed airline routes and shared freight manifests are available locally.
+- Source: src/world/city/outerLoop.ts, airService.ts, exchange.ts, playerCars.ts, web/src/isometric/aerodrome.ts and links.ts
+
+### D-131
+- Date: 21 December 2026
+- Area: Vehicle lights and airport camera limits
+- Context: Vehicle beam graphics were enabled in daylight. The camera drag clamp cut off the northern airport.
+- Decision: Enable active vehicle headlamps only when the shared world clock marks night. Extend the Liwasan camera drag area beyond the northern shoreline.
+- Alternatives considered: Turning lights on whenever the road is wet or placing the airport beyond the map boundary.
+- Why: Rain alone does not require daytime headlamps. The runway should be reachable by ordinary camera dragging.
+- Evidence: Night and rain two-player rendering and scripts/browser-click-check.mjs --airport-view.
+- Status: agent's call, pending owner
+- Outcome: Chromium dragged north and zoomed out to show the full standalone terminal, apron and both ends of its runway.
+- Source: web/src/isometric/actors.ts, survey.ts and web/src/main.ts
+
+### D-132
+- Date: 21 December 2026
+- Area: Full-population frame pacing
+- Context: The two-client rainy-night benchmark showed 19 to 25 FPS and stalls during a bus ride. The world retains hundreds of residents and 628 vehicles.
+- Decision: Reuse window masks, avoid rebuilding rain spray and sort moving actors in bounded depth steps. Keep the full population and texture resolution.
+- Alternatives considered: Hiding rain, removing residents or vehicles, reducing display resolution, or treating the bus-only sample as a full pass.
+- Why: Avoid expensive render rebuilds during tiny position changes while preserving the populated city.
+- Evidence: node scripts/two-player-fps.mjs --rain measured 37.1 and 41.1 FPS walking, 44.4 and 50.1 zooming and 59.1 and 59.4 aboard one moving bus. All 628 vehicles and 329 actor poses were present.
+- Status: agent's call, pending owner
+- Outcome: Bus travel is close to 60 FPS. Walking and zooming still miss 60 FPS. Stable 60 FPS is not established.
+- Source: web/src/isometric/actors.ts, renderer.ts, atlas.ts, scripts/two-player-fps.mjs and docs/city-visual-spec.md
+
+### D-133
+- Date: 21 December 2026
+- Area: Performance retest and airport camera verification
+- Context: A later two-client rainy-night retest reported low frame rates and a bus movement timeout. The airport received a raised access causeway after the previous full-pan screenshot.
+- Decision: Keep the 60 FPS target open until a two-client run records consistent simulation and render progress. Do not count a bus sample if the bus does not move during its deadline. Recheck the whole runway and terminal with the causeway in place.
+- Alternatives considered: Treating a booked rider as a completed ride, accepting one strong sample as a stable result, or shrinking the population.
+- Why: Passenger attachment, vehicle motion, and on-screen cadence are separate measurements.
+- Evidence: The latest isolated Chromium ride check boarded both players on `plaza-avenue--1-0` but timed out after 90 seconds without a tile of bus motion. The clock advanced 3,600 ms during that wait. A direct `City` replay of the staged fixture moved the bus 7.8 tiles in five simulated seconds; this does not validate live two-client cadence. Chromium's refreshed full-pan screenshot shows the standalone airport, causeway, apron, and both runway ends.
+- Status: agent's call, pending owner
+- Outcome: Airport pan verified. Stable 60 FPS and live bus cadence remain unverified on this host.
+- Source: scripts/two-player-fps.mjs, src/world/city/simulation.ts, scripts/browser-click-check.mjs and web/src/isometric/survey.ts

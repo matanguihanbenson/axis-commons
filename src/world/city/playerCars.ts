@@ -3,6 +3,7 @@ import {bays,beside,connections,deckAt,deckId,garageName,lift,manoeuvreMs,near,p
   type CarView,type GarageView,type MotorIntent,type Registration} from "./decks.js";
 import {leave,parked,type Garage} from "./parking.js";
 import type {TrafficVehicle} from "./traffic.js";
+import type {ActorPose} from "./frame.js";
 import {CROSS_TRAFFIC,TRAFFIC_ROADS} from "./cityLayout.js";
 import type {Sign} from "./navigation.js";
 
@@ -18,12 +19,33 @@ interface Keys {
   car:CarView;
   vehicle:TrafficVehicle;
   reservation?:number;
+  away?:string;
+  tourAt?:Point;
+  tourHeading?:number;
 }
 const limits=[1.35,2.4,3.5,4.5];
 
 export class PlayerCars {
   private readonly keys=new Map<string,Keys>();
   private readonly leases=new Map<string,Set<number>>();
+  touringModel(id:string,place:string) {
+    const k=this.keys.get(id);
+    return k?.car.phase==="parked" && (k.away??"town-square")===place ? k.car.model:undefined;
+  }
+  valet(id:string,place:string,at:Point,heading=0) {
+    const k=this.keys.get(id);
+    if(!k) return;
+    k.away=place==="town-square"?undefined:place;
+    k.tourAt={...at};k.tourHeading=heading;
+  }
+  islandCars(place:string):ActorPose[] {
+    const result:ActorPose[]=[];
+    for(const [id,k] of this.keys) if(k.tourAt && (k.away??"town-square")===place) {
+      result.push({id:"owner-car/"+id,sprite:"ownedcar",action:"transfer",phase:0,
+        x:k.tourAt.x,y:k.tourAt.y,facing:Math.cos(k.tourHeading??0),dy:Math.sin(k.tourHeading??0),vehicleModel:k.car.model});
+    }
+    return result;
+  }
   reserveHomeBay(g:Garage) {
     let leased=this.leases.get(g.id);
     if(!leased) this.leases.set(g.id,leased=new Set());
@@ -76,10 +98,10 @@ export class PlayerCars {
 
   view(place:string,id:string):GarageView {
     const g=deckAt(place);
-    const car=this.keys.get(id)?.car;
+    const entry=this.keys.get(id),car=entry?.away?undefined:entry?.car;
     const reserved=g?bays.flatMap((_,i)=>this.free(g.id,i,id)?[]:[i]):undefined;
-    return {car:car?{...car}:undefined,reserved,vehicles:g?[...this.keys].flatMap(([owner,{car}])=>
-      car.garage===g.id && car.phase!=="street"?[{...car,destination:undefined,owner}]:[]):[]};
+    return {car:car?{...car}:undefined,reserved,vehicles:g?[...this.keys].flatMap(([owner,{car,away}])=>
+      !away && car.garage===g.id && car.phase!=="street"?[{...car,destination:undefined,owner}]:[]):[]};
   }
 
   handle(id:string,place:string,at:Point,intent:MotorIntent,now:number,move:Transfer):ServerResult {

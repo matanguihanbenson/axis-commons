@@ -326,7 +326,11 @@ export class World {
       }
       changed=changed || arrived;
     },streetBudget);
-    if(this.passage.advance(city.clock,(id,place,p)=>this.transfer(id,place,p))) changed=true;
+    if(this.passage.advance(city.clock,(id,place,p)=>{
+      if(!this.transfer(id,place,p)) return false;
+      if(this.passage.players.get(id)?.trip?.mode==="car") this.cars.valet(id,place,p);
+      return true;
+    })) changed=true;
     return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock,city.date).night;
   }
 
@@ -336,7 +340,7 @@ export class World {
     if(outer(place)) {
       const {clock,date,fleet}=this.streets();
       return {type:"hall",place,clock,date,serverNow:this.now(),
-        actors:[...passengers(place,clock),...connectingTraffic(fleet,place,clock)]};
+        actors:[...passengers(place,clock),...connectingTraffic(fleet,place,clock),...this.cars.islandCars(place)]};
     }
     if (!station && !deck && !inside(place)) return;
     const city=this.streets();
@@ -347,7 +351,7 @@ export class World {
 
   cityFrame() {
     const frame=this.streets().snapshot(this.now(),id=>this.connected.has(id) && this.currentPlaceId(id)==="town-square");
-    frame.actors.push(...passengers("town-square",frame.clock));
+    frame.actors.push(...passengers("town-square",frame.clock),...this.cars.islandCars("town-square"));
     return frame;
   }
 
@@ -559,7 +563,7 @@ export class World {
         else if(booked || this.inTransit(id,this.now())) result=fail("Finish your current walk or trip before boarding.");
         else {
           const reason=this.passage.act(id,this.currentPlaceId(id),at,envelope.intention,
-            this.streets().clock,place=>this.destination(place));
+            this.streets().clock,place=>this.destination(place),this.cars.touringModel(id,this.currentPlaceId(id)));
           result=reason?fail(reason):ok({accepted:true});
         }
         break;

@@ -91,7 +91,7 @@ async function main(origin) {
 
     const evaluate = async expression => (await send("Runtime.evaluate", {expression,returnByValue:true})).result.value;
     async function waitFor(check, description) {
-      const end = Date.now()+95000;
+      const end = Date.now()+(process.argv.includes('--islands')?260000:95000);
       while (Date.now()<end) {
         if (await check()) return;
         await sleep(150);
@@ -137,7 +137,8 @@ async function main(origin) {
       await screenshot("rail-arrival");
       console.log("Station entrance, load, tap, boarding and arrival passed");
     }
-    const islandRun=process.argv.includes("--islands");
+    const airportView=process.argv.includes("--airport-view");
+    const islandRun=process.argv.includes("--islands") || airportView;
     const railRun=process.argv.includes("--rail");
     const coastRun=process.argv.includes("--coast");
     const ridesRun=process.argv.includes("--rides");
@@ -174,10 +175,23 @@ async function main(origin) {
         assert.ok(!sent.slice(start).some(m=>m.intention.kind==="walk"));
         await click("recenter");
         await waitFor(()=>evaluate("document.getElementById('recenter').hidden"),"return to player");
+        if(airportView) {
+          for(let i=0;i<13;i++) {
+            await send("Input.dispatchMouseEvent",{type:"mousePressed",x:475,y:380,button:"left",buttons:1,clickCount:1});
+            await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:205,y:318,button:"left",buttons:1,clickCount:1});
+            await send("Input.dispatchMouseEvent",{type:"mouseReleased",x:205,y:318,button:"left",buttons:0,clickCount:1});
+          }
+          await waitFor(()=>evaluate("!document.getElementById('recenter').hidden"),"pan to the end of the north airport causeway");
+          for(let i=0;i<14;i++) await click("wider");
+          await sleep(900);
+          await screenshot("airport-pan");
+          continue;
+        }
         await click("islands");
         await screenshot("island-map");
         await click("depart");
         await waitFor(()=>evaluate("document.querySelector('#voyage strong').textContent.includes('Glass')"),"submerged crossing");
+        assert.equal(await evaluate("!!document.querySelector('#voyage canvas')"),false);
         await screenshot("crossing");
         await waitFor(()=>received.some(m=>m.place==="isle/east"),"arrival on Solara");
         await sleep(1700);
@@ -200,6 +214,8 @@ async function main(origin) {
           await click("depart");
           await waitFor(()=>evaluate("document.getElementById('depart').textContent==='Board Airliner'"),"flight ticket");
           await click("depart");
+          await waitFor(()=>evaluate("document.querySelector('#voyage strong').textContent.includes('Taxi to runway')"),"taxiway");
+          await screenshot("apron");
           await waitFor(()=>evaluate("document.querySelector('#voyage strong').textContent.includes('Above the islands')"),"flight path");
           await screenshot("airliner");
           await waitFor(async()=>!await underway(),"landing");

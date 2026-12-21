@@ -1,3 +1,4 @@
+import {metroPeriod} from "../src/world/city/outerLoop.js";
 import {DISTRICTS,districtIndex,TOWN_SQUARE_BUILDING_FOOTPRINTS as buildings} from "../src/world/townSquareLayout.js";
 import {connectingTraffic,enterPassage,passengers} from "../src/world/city/islandLinks.js";
 import {routeById} from "../src/world/city/transit.js";
@@ -23,18 +24,23 @@ test("all airport, marina, metro and central landing points are open",()=>{
   }
 });
 
-test("metro journeys board and arrive on the same clock as the visible shuttle",()=>{
-  for(const from of metroStops) for(const target of metroStops) for(const clock of [500,5100,27300,60900,123000]) {
-    const pass=new Passage();
-    const result=pass.act("ana",east,from,{kind:"voyage",to:east,mode:"metro",target},clock,()=>islandMap(east));
-    if(from===target) {assert.ok(result);continue;}
-    assert.equal(result,undefined);
-    const {departAt,duration}=pass.players.get("ana")!.trip!;
-    assert.ok(departAt!>=clock && departAt!<clock+120000);
-    assert.equal(shuttle(departAt!/1000).y,from.y);
-    const arrived=shuttle((clock+duration)/1000);
-    assert.ok(arrived.doors);
-    assert.equal(arrived.y,target.y);
+test("the island metro closes its loop and matches every passenger's departure and arrival",()=>{
+  for(let i=0;i<metroStops.length;i++) {
+    const from=metroStops[i];
+    for(const target of metroStops) for(const clock of [500,5100,27300,60900,123000,267550]) {
+      const pass=new Passage();
+      const result=pass.act("ana",east,from,{kind:"voyage",to:east,mode:"metro",target},clock,()=>islandMap(east));
+      if(from===target) {assert.ok(result);continue;}
+      assert.equal(result,undefined);
+      const {departAt,duration}=pass.players.get("ana")!.trip!;
+      assert.ok(departAt!>=clock && departAt!<clock+metroPeriod);
+      const boarding=shuttle(departAt!/1000),arrived=shuttle((clock+duration)/1000);
+      assert.equal(boarding.y,from.y);
+      assert.equal(boarding.x,from.x-.75);
+      assert.ok(arrived.doors);
+      assert.equal(arrived.y,target.y);
+      assert.equal(arrived.x,target.x-.75);
+    }
   }
 });
 test("two players can share a crossing, arrive separately, walk and return",()=>{
@@ -49,7 +55,8 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
     assert.ok(res.ok,res.message);
     assert.ok(!act(id,{kind:"move",direction:"left"}).ok);
   }
-  now+=20000;world.stepCity(20000,100);
+  const duration=world.getSnapshot(home,"ana").passport!.trip!.duration;
+  now+=duration-1000;world.stepCity(duration-1000,100);
   assert.equal(world.getPlace("ana"),home);
   assert.equal(world.getSnapshot(home,"ana").passport?.trip?.to,east);
   now+=1100;world.stepCity(1100,100);
@@ -60,7 +67,8 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
   assert.ok(r.ok,r.message);
   now+=12000;world.stepCity(12000,100);
   assert.ok(act("ana",{kind:"voyage",to:home,mode:"taxi",target:terminals(home).center}).ok);
-  now+=21100;world.stepCity(21100,100);
+  const back=world.getSnapshot(east,"ana").passport!.trip!.duration;
+  now+=back+100;world.stepCity(back+100,100);
   assert.equal(world.getPlace("ana"),home);assert.equal(world.getPlace("ben"),east);
   assert.equal(world.cityFrame().clock,world.hallFrame(east)?.clock);
 });
@@ -77,7 +85,7 @@ test("planes require a departure ticket and private craft require personal regis
     assert.equal(depart(),undefined);
     assert.deepEqual(trips.players.get(mode)?.trip?.target,boarding(east,mode));
     assert.equal(trips.players.get(mode)?.ticket,undefined);
-    assert.ok(trips.advance(30000,()=>true));
+    assert.ok(trips.advance(180000,()=>true));
   }
 });
 test("cross flows remain separate and supplier tours return to their loading bays",()=>{
@@ -93,7 +101,7 @@ test("cross flows remain separate and supplier tours return to their loading bay
     }
   }
   assert.ok(shuttle(60).doors);
-  assert.equal(shuttle(120).y,shuttle(0).y);
+  assert.equal(shuttle(metroPeriod/1000).y,shuttle(0).y);
   for(const [s,x] of [[0,88],[25,108],[59,147],[96,88]]) {
     assert.equal(deliveryAt(0,s).x,x);assert.ok(deliveryAt(0,s).parked);
   }
@@ -119,7 +127,7 @@ test("crews move between terminals and UTC dates select the same season on both 
   const crew="crew/isle/east/flight/0";
   assert.ok(passengers(home,1000).some(p=>p.id===crew));
   assert.ok(!passengers(home,40000).some(p=>p.id===crew));
-  assert.ok(passengers(east,57000).some(p=>p.id===crew));
+  assert.ok(passengers(east,101000).some(p=>p.id===crew));
   for(const [date,season] of [["2026-12-20","Winter"],["2027-03-01","Spring"],["2027-06-01","Summer"],["2027-09-01","Autumn"]]) {
     assert.equal(climateAt(12345,date).season,season);
   }

@@ -37,7 +37,8 @@ import { availableStall, stallAt } from "./isometric/visits.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
 import { drawLots, updateHouseGate } from "./isometric/lots.js";
-import { pickTile } from "./isometric/projection.js";
+import {journeyArt} from "./isometric/journeyView.js";
+import { pickTile, projectWorldPoint } from "./isometric/projection.js";
 import { directionFromKeyboard, directionFromOrthographicVector, directionFromScreenVector } from "./isometric/keyboard.js";
 import { blueprintArt, paintPixelGrid } from "./pixelArt.js";
 
@@ -168,6 +169,7 @@ let rail:ReturnType<typeof railway>;
 let railLayer:PIXI.Container;
 const riderPins=new Map<string,PIXI.Text>();
 let people: ReturnType<typeof actors>;
+let travelling:ReturnType<typeof journeyArt>;
 let islandScene:ReturnType<typeof metropolis>;
 let passage:ReturnType<typeof islandRoutes>;
 let explore: ReturnType<typeof interactions>;
@@ -269,7 +271,7 @@ function nearby(target: Point, radius: number) {
 }
 
 function walkTo(target: Point) {
-  if(driving?.seated) return;
+  if(driving?.seated || passage?.waiting.has(memberId)) return;
   driving?.cancel();
   hall?.cancel();
   if (explore.booked) return toast("Finish this trip or cancel your pickup first.");
@@ -383,24 +385,26 @@ function drawRoute(me:MemberView, completed:number) {
 }
 
 let lastRoute = "";
+const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
+const avatarRole=(m:MemberView)=>looks[m.avatar??""]??(m.id==="ben"?"blue":"red");
+function walkStep(m:MemberView,stamp:number) {
+  const done=completedWalkSteps(m.stepDurationsMs??[],stamp-(m.pathStartedAt??0));
+  const next=m.path?.[done],from=done?m.path?.[done-1]:m.pathStart;
+  return {done,next,dx:next&&from?next.x-from.x:0,dy:next&&from?next.y-from.y:0};
+}
 function drawFrame(now:number) {
   const stamp = Date.now();
   const me = self();
-  const townView = isTown(),isle=outer(currentPlace);
+  const sample=cityStream.sample(stamp,camera,app.screen.width,app.screen.height);
+  const crossing=passage.render(sample?.clock??0);
+  const scenePlace=crossing?.place??currentPlace;
+  const townView=scenePlace===townSquareMap.id,isle=outer(scenePlace);
+  worldGround.visible=townView;
   const outside=townView || isle;
   const position = here();
   const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
     completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
   hall.update(position,moving || hallTime<hallArrival);
-  const sample=cityStream.sample(stamp,camera,app.screen.width,app.screen.height);
-  const crossing=passage.render(sample?.clock??0);
-  worldLayer.visible=!crossing;
-  if(crossing) {
-    lamps.visible=false;
-    lastFrame=now;
-    soundscape(undefined,camera??position,people.fleet,false,undefined,crossing);
-    return;
-  }
   driving.update(position,moving,sample?.vehicles,sample?.clock);
   const frame=townView?sample:undefined;
   phone.update(position,frame,townView);
@@ -418,12 +422,17 @@ function drawFrame(now:number) {
   const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
-  const free=surveying.focus(camera,outside?{x:currentMap.width,y:currentMap.height}:undefined);
+  const riding=crossing && projectWorldPoint(crossing,projectionHeight,crossing.z);
+  const free=!riding && surveying.focus(camera,outside?{
+    x:currentMap.width,y:currentMap.height,
+    ...(townView?{minX:-8,minY:-70,x:currentMap.width+8}: {})
+  }:undefined);
   camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
-    ...(free || aboard || deckPoint || (outside ? foot(watching ?? position,true) : {x:240,y:175})),
-    anchor:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : outside ? .64 : .5,
-    scale:outside ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
+    ...(riding || free || aboard || deckPoint || (outside ? foot(watching ?? position,true) : {x:240,y:175})),
+    anchor:riding?.54:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : outside ? .64 : .5,
+    scale:outside ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940))/(1+Math.max(0,(crossing?.z??0)-240)/680) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
   },now-lastFrame,reducedMotion);
+  if(riding) {camera.x=riding.x;camera.y=riding.y;}
   if(free) {camera.x=free.x;camera.y=free.y;}
   const {scale}=camera;
   worldLayer.scale.set(scale);
@@ -438,27 +447,27 @@ function drawFrame(now:number) {
   const center=viewCenter(camera,height/scale);
   if (frame) rail.update(frame.clock,center,width/(2*scale),height/(2*scale),!mine && !frame.riders.some(r=>r.id===memberId),climate?.night,camera);
   if (townView) town.update(center,width/(2*scale),height/(2*scale),reducedMotion?0:frame?.clock??0,!!watching || !!aboard,
-    aboard || deckPoint || foot(watching ?? position,true),climate,frame);
+    riding || aboard || deckPoint || foot(watching ?? position,true),climate,frame);
   for (const [id,pin] of riderPins) if(!riders.some(r=>r.id===id && r.vehicle && pointFor(r.vehicle))) pin.visible=false;
-  const visible = members.length ? members : [me];
+  const visible = scenePlace!==currentPlace?[]:members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
   depthLayer.visible=!isle;
-  islandScene(currentPlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
+  islandScene(scenePlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
     !isle?[]:visible.flatMap((m,i)=>passage.waiting.has(m.id)?[]:[{...players[i],id:m.id,name:m.id===memberId?"You":m.displayName,
-      role:({avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum"} as Record<string,string>)[m.avatar??""]??(m.id==="ben"?"blue":"red"),
-      moving:completedWalkSteps(m.stepDurationsMs??[],stamp-(m.pathStartedAt??0))<(m.path?.length??0)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0);
+      role:avatarRole(m),...walkStep(m,stamp)}]),scenePlace!==currentPlace?[]:sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer);
+  travelling(crossing,sample?.clock??0,memberId,avatarRole(me),climate?.tint??0xffffff,climate?.lights??0);
   if(isle) {
     destinationMarker.visible=false;
     people.finish();
-    soundscape(undefined,center,people.fleet,climate?.weather==="Rain",sample?.clock);
+    soundscape(undefined,center,people.fleet,climate?.weather==="Rain",sample?.clock,crossing);
     updateLocationLabel();
     buy.hidden=true;
     return;
   }
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,center,width/scale,height/scale,climate);
-  soundscape(frame,center,people.fleet,climate?.weather==="Rain");
+  soundscape(frame,center,people.fleet,climate?.weather==="Rain",undefined,crossing);
   if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
   for(const npc of npcs) {
     if(townView) {
@@ -489,13 +498,8 @@ function drawFrame(now:number) {
       pin.position.set(vehicle.x,vehicle.y-(ride.vehicle?.startsWith("train")?120:172)-seat*39);
       continue;
     }
-    const done = completedWalkSteps(m.stepDurationsMs ?? [],stamp-(m.pathStartedAt ?? 0));
-    const next = m.path?.[done];
-    const from = done ? m.path?.[done-1] : m.pathStart;
-    const dx = next && from ? next.x-from.x : 0;
-    const dy = next && from ? next.y-from.y : 0;
-    const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
-    const sprite = looks[m.avatar ?? ""] ?? (m.id==="ben"?"blue":"red");
+    const {done,next,dx,dy}=walkStep(m,stamp);
+    const sprite=avatarRole(m);
     if(m.id===memberId) portrait(sprite);
     people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":m.id===memberId && explore.resting?"rest":"idle",
       phase:now/1000, facing:townView?dx-dy:dx,dy:townView?dx+dy:dy },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId);
@@ -1050,6 +1054,7 @@ function clearKeyboardIntent(): void {
 }
 
 window.addEventListener("keydown", (event) => {
+  if(passage?.waiting.has(memberId)) return;
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
   if(outer(currentPlace) && !event.repeat && ["m","p","e"].includes(event.key.toLowerCase())) {
     event.preventDefault();
@@ -1295,7 +1300,7 @@ async function start() {
   // Fetch the character painter while Pixi initializes its rendering backend.
   const characters=import("./isometric/dolls.js").then(art=>art.loadDolls());
   await app.init({
-    canvas, width:innerWidth, height:innerHeight, background:0x225653,
+    canvas, width:innerWidth, height:innerHeight, background:0x237e99,
     antialias:false, resolution:Math.min(devicePixelRatio || 1, 1.75), autoDensity:true
   });
   app.ticker.maxFPS = reducedMotion ? 30 : 0;
@@ -1329,6 +1334,7 @@ async function start() {
   railLayer=worldLayer.addChild(new PIXI.Container());
   railLayer.enableRenderGroup();
   rail=railway(railLayer);
+  travelling=journeyArt(worldLayer,textures,dolls);
   sky=atmosphere(app.stage,worldGround,reducedMotion);
   people = actors(depthLayer,textures,reducedMotion,dolls,rail.platform,rail.farPlatform);
   explore = interactions(town, people, canvas, walkTo, toast, avatar=>send({kind:"setAvatar",avatar}),memberId,hall.choose,send,propertyUI.visit,mode=>phone.open(mode));

@@ -12,6 +12,7 @@ export interface ActorPose extends Point {
   callId?:string;
   label?: string;
   home?:[number,number,number];
+  vehicleModel?:number;
   opacity?: number;
   dy?: number;
 }

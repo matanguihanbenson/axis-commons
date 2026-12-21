@@ -4,7 +4,7 @@ import type {Point} from "../../../src/protocol.js";
 import {mapArt} from "./cityMap.js";
 import {journeyView} from "./journeyView.js";
 
-const titles:Record<Mode,string>={taxi:"Taxi",bus:"Bus",flight:"Airliner",jet:"Private jet",ferry:"Ferry",helicopter:"Helicopter",yacht:"Yacht",metro:"Metro"};
+const titles:Record<Mode,string>={taxi:"Taxi",bus:"Bus",car:"My car · island valet",flight:"Airliner",jet:"Private jet",ferry:"Ferry",helicopter:"Helicopter",yacht:"Yacht",metro:"Metro"};
 const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:Point)=>void,
   location:()=>string,here:()=>Point,notice:(msg:string)=>void,transfer:(point:Point,name:string)=>void) {
@@ -55,16 +55,17 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
       };
       rect(0,0,240,240,"#30859c");rect(1,1,238,238,"#ffe2a7");rect(4,4,232,232,"#92bb7a");
       rect(83,83,74,74,"#f3d4a5");
-      for(const a of avenues) {
-        rect(a-3,1,6,238,"#526274");rect(1,a-3,238,6,"#526274");
-        rect(a,1,.6,238,"#f9cf7b");rect(1,a,238,.6,"#f9cf7b");
+      for(const a of [10,...avenues,230]) {
+        rect(a-4,6,8,228,"#526274");rect(6,a-4,228,8,"#526274");
+        rect(a,6,.6,228,"#f9cf7b");rect(6,a,228,.6,"#f9cf7b");
       }
       for(const b of landmarks) rect(b.x-2,b.y-2,4,4,"#944f44");
-      rect(112.5,72,1.7,120,"#116261");
+      for(const x of [113,171]) rect(x,59,1.7,145,"#116261");
+      for(const y of [59,204]) rect(113,y,59,1.7,"#116261");
       for(const p of metroStops) rect(p.x-2,p.y-2,4,4,"#ffcb53");
-      rect(172,176,58,12,"#4c5d70");
-      for(const [name,x,y] of [["Business",131,103],["Market",91,97],["Airport",194,173],
-        ["Sunwheel",94,154],["Pier",102,224],["Metro",116,71],["Open lots",34,28]] as const) {
+      rect(72,1,60,5,"#4c5d70");
+      for(const [name,x,y] of [["Business",131,103],["Market",91,97],["Airport",101,10],
+        ["Sunwheel",94,154],["Pier",112,233],["Metro",116,71],["Open lots",34,28]] as const) {
         ctx.font="bold 25px system-ui";ctx.fillStyle="#172e40";ctx.textAlign="center";
         ctx.lineWidth=5;ctx.strokeStyle="#fff2d3";ctx.strokeText(name,x*3,y*3);ctx.fillText(name,x*3,y*3);
       }
@@ -101,13 +102,13 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
   }
   function refresh() {
     const m=mode(),from=location();
-    const local=outer(from) && (m==="bus" || m==="taxi");
+    const local=outer(from) && (m==="bus" || m==="taxi" || m==="car");
     for(const o of destination.options) o.disabled=m==="metro"?o.value!==from:!local && o.value===from;
     if(destination.selectedOptions[0]?.disabled) destination.value=Array.from(destination.options).find(o=>!o.disabled)!.value;
     const to=destination.value,ports=terminals(to);
     arrival.replaceChildren();stops=[];
     const add=(label:string,p:Point)=>{arrival.add(new Option(label,String(stops.length)));stops.push(p);};
-    if(m==="metro") metroStops.forEach((p,i)=>add(["North gate","Central","Park","South gate"][i],p));
+    if(m==="metro") metroStops.forEach((p,i)=>add(["North gate","Central","Park","South gate","East Quay","East Park","Exchange","Northeast"][i],p));
     else if(boarding(to,m)) add(m==="ferry" || m==="yacht"?"Passenger pier":"Airport",boarding(to,m)!);
     else {
       add("City center",ports.center);add("Airport",ports.air);add("Passenger pier",ports.port);add("Central station",ports.rail);
@@ -151,6 +152,6 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
         if(button.hidden) close();else draw();
       }
     },
-    render(clock:number) {trip(pass.trip,clock);return pass.trip;}
+    render(clock:number) {return trip(pass.trip,clock);}
   };
 }

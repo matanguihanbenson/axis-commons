@@ -1,5 +1,6 @@
 import {avenues,type Trip} from "../../../src/world/city/archipelago.js";
-import {trafficAt,shuttle} from "../../../src/world/city/islandSchedule.js";
+import {avenueVehicle} from "../../../src/world/city/outerLoop.js";
+import {shuttle} from "../../../src/world/city/islandSchedule.js";
 import type {Point} from "../../../src/protocol.js";
 import type {CityFrame} from "../../../src/world/city/frame.js";
 import {trains,trainAt} from "../../../src/world/city/transit.js";
@@ -32,7 +33,7 @@ export function citySounds(button:HTMLButtonElement) {
     button.textContent=enabled?"Sound on":"Sound off";
     button.setAttribute("aria-pressed",String(enabled));
   };
-  return (frame:CityFrame|undefined,center:Point,fleet:readonly {kind:string;model?:number}[],rain:boolean,outerClock?:number,trip?:Trip)=>{
+  return (frame:CityFrame|undefined,center:Point,fleet:readonly {kind:string;model?:number}[],rain:boolean,outerClock?:number,trip?:Pick<Trip,"mode">)=>{
     if(!enabled || !context || document.hidden || performance.now()-last<85) return;
     last=performance.now();
     const t=context.currentTime;
@@ -53,11 +54,10 @@ export function citySounds(button:HTMLButtonElement) {
       const train=shuttle(seconds);
       place("rail",train,train.doors?69:93,.12,32,"triangle");
       for(const vertical of [false,true]) for(const side of [-1,1]) for(let i=0;i<6;i++) for(let lane=0;lane<3;lane++) {
-        const {along,moving}=trafficAt(seconds,vertical,side,lane,i);
+        const moving=(seconds+(vertical?10:0)+20-.65*lane)%20<12;
         const pitch=lane===2?53:lane===1 && i%2===0?125:70+i*4;
         for(const road of avenues) {
-          const across=road+side*(vertical?-1:1)*[1.21,2.61,4.05][lane];
-          const p=vertical?{x:across,y:along}:{x:along,y:across};
+          const p=avenueVehicle(seconds,vertical,side,road,lane,i);
           if(moving) place("motor"+lane,p,pitch,.054,15,"triangle");
           else if(t>hornAt && i===Math.floor(seconds/9)%6) place("horn",p,pitch*4,.046,9,"square");
         }
