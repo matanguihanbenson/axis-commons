@@ -392,7 +392,7 @@ function drawFrame(now:number) {
   const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
     completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
   hall.update(position,moving || hallTime<hallArrival);
-  const sample=cityStream.sample(stamp);
+  const sample=cityStream.sample(stamp,camera,app.screen.width,app.screen.height);
   const crossing=passage.render(sample?.clock??0);
   worldLayer.visible=!crossing;
   if(crossing) {

@@ -173,7 +173,7 @@ function beforeStripes(road:RoadBand,sign:number,front:number,length:number,limi
   return limit;
 }
 
-function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly Point[], dt: number, signal:number, grip:number) {
+function advance(car: TrafficVehicle, lead: TrafficVehicle | undefined, people: readonly Point[], dt: number, signal:number, grip:number) {
   if (car.state==="depot") return;
   const profile = profiles[car.kind];
   const sign = car.direction;
@@ -197,13 +197,8 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   const end=sign===1?car.width-1:0;
   const toDepot=(end-car.x)*sign;
   let clearance = Math.min(signal,toDepot);
-  for (const other of lane) {
-    // A turnaround occupies its terminal until it rejoins the return lane.
-    // Vehicles inside off-street garages were already removed from fleet.
-    const ahead = (other.x - car.x) * sign;
-    if (ahead <= 0) continue;
-    clearance = Math.min(clearance, ahead - (other.length + car.length) / 2 - 0.58 - (1-grip)*.72);
-  }
+  if(lead) clearance=Math.min(clearance,(lead.x-car.x)*sign-
+    (lead.length+car.length)/2-.58-(1-grip)*.72);
   for (const person of people) {
     const gap = (person.x - car.x) * sign - car.length / 2;
     if (gap < 0 || gap > 12) continue;
@@ -218,7 +213,7 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
     clearance=beforeStripes(car.road,sign,front,car.length,front+clearance)-front;
   }
   const available = Math.max(0, Math.min(distance, clearance));
-  const slope = (laneY(car, car.x + 0.05) - laneY(car, car.x - 0.05)) / 0.1;
+  const slope = Math.abs(car.x-car.stop)>7 ? 0 : (laneY(car, car.x + 0.05) - laneY(car, car.x - 0.05)) / 0.1;
   const cruise = (car.brakeUntil && car.clock<car.brakeUntil?0:car.cruise) * Math.sqrt(grip) * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
   const braking = profile.acceleration * 1.65 * grip;
   const turn=car.journey?.turns[0];
@@ -351,10 +346,13 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     // tile, so an approaching pedestrian still reserves the crossing.
     const nearby=(vertical?transposed:people).filter(p=>Math.abs(p.y-road.centerY)<1.8);
     const sign=lane[0].direction;
+    // Work from the front of each lane. A following driver sees the
+    // updated rear bumper, regardless of the vehicle creation order.
+    lane.sort((a,b)=>sign*(b.x-a.x));
     const stops=signals.get(road)!.map(center=>center*sign-approach(road,center,sign));
     for(const car of driveway) if(car.road===road && car.direction!==sign)
       stops.push((car.berth!.motion==="out"?car.berth!.here.x:car.berth!.destination.x)*sign-car.length/2-.55);
-    const limits=lane.map(v=>{
+    const limits=lane.map((v,index)=>{
       if(v.journey?.reserved) return Infinity;
       const front=v.x*sign+v.length/2;
       let stop=front+Math.min(turns.get(v)??Infinity,lockLimit(v,locks));
@@ -367,14 +365,16 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
         const line=center*sign-approach(road,center,sign);
         if(line<front-.0001 || line>front+9 || v.journey?.turns[0]?.road===cross) continue;
         let downstream=stop;
-        for(const lead of lane) if(lead!==v && (lead.x-v.x)*sign>0)
+        const lead=lane[index-1];
+        if(lead)
           downstream=Math.min(downstream,lead.x*sign-lead.length/2-.59-(1-grip)*.72);
         downstream=beforeStripes(road,sign,front,v.length,downstream);
         if(downstream<center*sign+junctionEdge+v.length) stop=Math.min(stop,line);
       }
       return stop-v.length/2;
     });
-    const last = Math.min(...lane.map(c=>c.clock));
+    let last=now;
+    for(const car of lane) if(car.clock>=0) last=Math.min(last,car.clock);
     // Subdivide the host tick so braking cannot skip a stop.
     let seconds = last < 0 ? 0 : Math.max(0, Math.min(0.2, (now - last) / 1000));
     for (const car of lane) car.clock = now;
@@ -384,7 +384,7 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
         const v=lane[i];
         if(v.journey?.curve!==undefined || v.berth?.motion) continue;
         const signal=Math.max(0,limits[i]-sign*v.x);
-        advance(v,lane,nearby,dt,signal,grip);
+        advance(v,lane[i-1],nearby,dt,signal,grip);
       }
       seconds -= dt;
     }

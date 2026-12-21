@@ -1,3 +1,4 @@
+import { streetClock } from "./world/city/streetClock.js";
 import type { Tenancy } from "./world/city/properties.js";
 import { registrationFile } from "./registrationFile.js";
 import { WebSocketServer, WebSocket } from "ws";
@@ -137,11 +138,11 @@ function updateTownClock() {
     return;
   }
   if (townTick) return;
-  let last=Date.now();
+  const step=streetClock(Date.now());
   townTick=setInterval(()=>{
     const now=Date.now();
-    if (world.stepCity(Math.max(0,Math.min(30_000,now-last)),300)) broadcastPresence();
-    last=now;
+    const elapsed=step(now);
+    if(elapsed && world.stepCity(elapsed)) broadcastPresence();
     let packet:string|undefined;
     for (const [socket,{memberId}] of clients) {
       if (!memberId || !world.isConnected(memberId) || socket.readyState!==WebSocket.OPEN ||

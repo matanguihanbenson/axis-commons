@@ -312,6 +312,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     chunks.delete(key);
   }
   let shown:Target[]=[];
+  let inRange:Target[]=[];
   let region="";
   let pending:ReturnType<typeof blocksInView>=[];
   let keep=new Set<string>();
@@ -340,6 +341,18 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         if(visible) shown.push(...block.sites);
       }
       for(const [key,block] of chunks) if(!keep.has(key)) display(block,false,false);
+      // The streaming margin includes neighboring blocks. Avoid updating
+      // hundreds of hidden roofs while retaining them for the next pan.
+      inRange=shown.filter(site=>{
+        const {art,sprite,lit,frost,glow}=site;
+        if(sprite==="boat" || Math.abs(focus.x-art.x)<w+Math.max(art.width*.83,125)+72 &&
+          art.y-focus.y > -h-145 && art.y-focus.y < h+art.height+105) return true;
+        art.visible=false;
+        if(lit) lit.visible=false;
+        if(frost) frost.visible=false;
+        if(glow) glow.light.visible=glow.pool.visible=false;
+        return false;
+      });
     }
     // Preserve a bounded ring through zoom reversals. Spend at most one
     // speculative build and one eviction per tick, never delay visible art.
@@ -411,7 +424,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       const intensity=sky?.lights??0;
       lamps.update(intensity,wet,focus,halfWidth,halfHeight);
       lighting.clear();
-      for(const {art,sprite,tile,lit,frost,glow,windows,address} of shown) {
+      for(const {art,sprite,tile,lit,frost,glow,windows,address} of inRange) {
         art.tint=sky?.tint??0xffffff;
         if(textures.has(sprite+"1")) {
           const frame=Math.floor(time/260+tile.y)%6;

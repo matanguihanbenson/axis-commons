@@ -145,7 +145,8 @@ export function islandRoutes(send:(msg:Record<string,unknown>)=>boolean,walk:(p:
     sync(state:Passport|undefined,travelling:string[]=[]) {
       pass=state??{owned:[]};
       waiting.clear();for(const id of travelling) waiting.add(id);
-      button.hidden=!!pass.trip || location()!==home && !outer(location());
+      const hidden=!!pass.trip || location()!==home && !outer(location());
+      if(button.hidden!==hidden) button.hidden=hidden;
       if(ui.open) {
         if(button.hidden) close();else draw();
       }

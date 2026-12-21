@@ -15,6 +15,10 @@ import { profiles } from "./trafficRoutes.js";
 import { PLATFORM_MS, doorFraction, departure, trainAt, trains, railSign, type Line } from "./transit.js";
 import type { ActorPose, CityFrame } from "./frame.js";
 
+const nearRoad=(vertical:boolean)=>new Set(CITY_ROADS.filter(r=>!!r.vertical===vertical)
+  .flatMap(r=>[-2,-1,0,1,2].map(offset=>r.centerY+offset)));
+const roadX=nearRoad(true),roadY=nearRoad(false);
+
 function vehiclePath(booking:Booking) {
   const car=booking.job?.car;
   if(!car) return;
@@ -186,8 +190,11 @@ export class City {
       this.clock+=Math.min(3000,delay);
       this.riders(arrive);
     }
-    for (let remaining=streetTime;remaining>0;remaining-=100) {
-      const tick=Math.min(100,remaining),dt=tick/1000;
+    // A 101 ms timer interval should not run a second full city update for
+    // the spare millisecond. Preserve the same bounded substeps after a stall.
+    const count=Math.ceil(streetTime/125);
+    for(let i=0;i<count;i++) {
+      const tick=Math.floor((i+1)*streetTime/count)-Math.floor(i*streetTime/count),dt=tick/1000;
       this.clock+=tick;
       const sky=climateAt(this.clock,this.date);
       parkStep(this.fleet,dt,this.clock);
@@ -208,8 +215,8 @@ export class City {
         this.jobs.splice(i,1);
       }
       for (const [id,until] of this.waves) if (until<=this.clock) this.waves.delete(id);
-      const pedestrians=this.residents.filter(c=>!c.busy && CITY_ROADS.some(r=>
-        Math.abs((r.vertical?c.x:c.y)-r.centerY)<1.8));
+      const pedestrians=this.residents.filter(c=>!c.busy &&
+        (roadX.has(Math.round(c.x)) || roadY.has(Math.round(c.y))));
       stepTraffic(this.fleet,[...players,...pedestrians],this.clock,sky.grip);
       for(const v of this.fleet) if(v.state==="depot") enterPassage(v,this.clock);
     }

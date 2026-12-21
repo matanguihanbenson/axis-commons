@@ -1524,3 +1524,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: src/world/city/simulation.ts, scripts/fps-setup.mjs and scripts/two-player-fps.mjs
+
+### D-128
+- Date: 21 December 2026
+- Area: Traffic clock and frame pacing
+- Context: With callbacks three seconds apart the previous server advanced the lights by three seconds and the cars by only 300 ms. The queued park bus failed to cross. Browser profiling also showed frequent geometry repacking and garbage collection.
+- Decision: Process elapsed time in bounded batches, carrying unprocessed time into later callbacks. Advance signals, doors and vehicles together. Order each lane from the front, interpolate nearby and tracked actors and retain the same geometry during rain splashes. Keep the full population and display resolution.
+- Alternatives considered: Shortening red lights, teleporting a stalled bus or removing residents.
+- Why: Drivers see the preceding car move before updating their own safe distance. Late callbacks preserve street time up to a 30 second sleep limit.
+- Evidence: tests/clockTraffic.test.ts and the two-client rainy-night measurement in docs/city-visual-spec.md.
+- Status: agent's call, pending owner
+- Outcome: Both passengers moved on the same bus in the browser run. Frame stalls and the 60 FPS target remain open.
+- Source: src/world/city/streetClock.ts, traffic.ts, simulation.ts, src/server.ts and web/src/isometric

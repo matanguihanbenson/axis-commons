@@ -154,3 +154,15 @@ The first development run above includes a long wait for movement while both win
 The isolated `node scripts/two-player-fps.mjs --rain --ride-only` fixture books two passengers directly on the host. It initializes 7.3 seconds of normal simulation for boarding, waits for the shared bus to move more than one tile, then samples the two windows under normal host timing. It measures ride rendering separately from walking, booking latency and the wait to leave the curb. In the isolated check the bus advanced roughly 0.6 tiles within 90 seconds. The movement threshold prevented an FPS claim from this run.
 
 Performance is variable. Earlier attempts timed out during movement and pickup. A separate local bundle run before the boarding fix saw 25.1 and 23.9 FPS walking, 17.8 and 19.8 FPS zooming and a worst interval of 2.1 seconds. During troubleshooting, Windows reported 777 MB available and heavy paging between runs. These samples measure this computer under load. They cannot isolate the cost of the new map. The 60 FPS target and host stalls remain open.
+
+### D-128 · Delayed street clock retest
+
+The development fixture used two foreground Chromium clients at 1280 × 800 on Intel UHD, 628 vehicles, 369 initially outside depots and 320 actor poses. Each client walked to the park and boarded the same scheduled bus. Both moved 5.4 tiles during the ride sample. The test includes the pickup workflow and validates night and rain throughout. The scheduled bus is staged at the pickup until both clients request service.
+
+| Activity | Ana FPS | Ben FPS | Ana P95 ms | Ben P95 ms | Ana worst ms | Ben worst ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Walking | 24.6 | 23.7 | 95.2 | 104 | 998.3 | 615.2 |
+| Zooming | 23.4 | 24.3 | 118.9 | 126.2 | 1323.1 | 669.9 |
+| Moving bus | 19.3 | 19.4 | 132.5 | 124.6 | 239.1 | 300.1 |
+
+The host took longer than real time to drain the backlog. This completed journey does not establish stable performance. Run `node scripts/two-player-fps.mjs --rain` after building to repeat the test.

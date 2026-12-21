@@ -76,7 +76,7 @@ function person(layer: Container, name?: string, mine = false) {
   }}));
   caption.anchor.set(.5,1);
   caption.y = -76;
-  return {root,art,detail,caption,row:0,wavingUntil:0};
+  return {root,art,detail,caption,row:0,wavingUntil:0,lastDetail:""};
 }
 
 export function actors(layer: Container, frames: Map<string,Texture>, reduced: boolean,
@@ -144,8 +144,10 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         const r=(4+20*t)*wet;
         ring.position.set(x,y);ring.setSize(2*r,r);ring.alpha=(1-t)*.8;
         const height=car.speed*22*t-72*t*t;
-        drop.visible=height>0;
-        if(drop.visible) drop.position.set(x+side*t*23,y-height);
+        // Changing visibility here invalidates the entire sorted street
+        // batch at every splash. Keep the quad until the spray stops.
+        drop.alpha=height>0?1:0;
+        if(height>0) drop.position.set(x+side*t*23,y-height);
       }
     }
     const body = root.addChild(new Sprite()),cabin=root.addChild(new Sprite());
@@ -228,7 +230,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const parent=boarding?(boarding.side>0?platform:farPlatform):layer;
     if (root.parent!==parent) parent.addChild(root);
     root.position.copyFrom(boarding??foot(pose,town));
-    root.zIndex = boarding ? boarding.y : town ? depthKey(pose, 18) : pose.y;
+    root.zIndex = boarding ? boarding.y : town ? Math.round(depthKey(pose, 18)) : pose.y;
     root.scale.set(town ? 1 : .66);
     root.alpha = boarding?.inLift ? 0 : pose.opacity ?? 1;
     if (!name && root.alpha > .25) hits.push({root,pose,call});
@@ -241,12 +243,15 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     art.rotation = down ? -1.27 : 0;
     art.position.set(down?31:0,action==="ride"?-12:0);
     const detail = view.detail;
-    if(detail.visible) detail.clear();
-    detail.visible=view.wavingUntil>performance.now() || waves.includes(id) ||
-      !["walk","wait","rest","idle"].includes(action);
+    const waveNow=view.wavingUntil>performance.now() || waves.includes(id);
+    const signature=action+(facing<0?"-":"+");
     if (view.caption.text!==(pose.label ?? "")) view.caption.text = pose.label ?? "";
     view.caption.visible = !boarding && !!pose.label;
-    if (view.wavingUntil > performance.now() || waves.includes(id)) {
+    if(!waveNow && view.lastDetail===signature) return;
+    view.lastDetail=waveNow || action==="water" || action==="pull-coffee" || action==="hammer"?"":signature;
+    if(detail.visible) detail.clear();
+    detail.visible=waveNow || !["walk","wait","rest","idle"].includes(action);
+    if (waveNow) {
       const x = reduced ? 18 : 18+Math.sin(phase*14)*6;
       detail.moveTo(12,-30).lineTo(x,-57).stroke({color:0xffbe89,width:8});
     }
@@ -347,7 +352,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     for (const {root,car,lights,beams,lamps,body,cabin,splash,orient,yaw,door,portal} of visible) {
       orient(yaw,door);
       root.position.copyFrom(foot(car,true));
-      root.zIndex = depthKey(car,5);
+      root.zIndex = Math.round(depthKey(car,5));
       body.tint=climate?.tint??0xffffff;
       const dusk=climate?.lights??0;
       const running=Math.max(dusk,showers || climate?.weather==="Snow"?.73:0);
