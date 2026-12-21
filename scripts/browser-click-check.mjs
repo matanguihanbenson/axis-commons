@@ -110,7 +110,7 @@ async function main(origin) {
     }
     async function checkRail() {
       await evaluate("document.querySelector('#openPhone').click();document.querySelector('#skyline').click()");
-      await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent.startsWith('Liwasan Central → South Quay')).click()");
+      await evaluate(`document.querySelector('dialog[open] button[aria-label="South Quay"]').click()`);
       const passenger=()=>city?.riders.find(r=>r.id==="ana" && r.line==="train/central/quay");
       await waitFor(()=>received.some(m=>m.place==="station/central") &&
         evaluate("!document.querySelector('#concourse').hidden"),"entry through the station doors");
@@ -137,6 +137,7 @@ async function main(origin) {
       await screenshot("rail-arrival");
       console.log("Station entrance, load, tap, boarding and arrival passed");
     }
+    const islandRun=process.argv.includes("--islands");
     const railRun=process.argv.includes("--rail");
     const coastRun=process.argv.includes("--coast");
     const ridesRun=process.argv.includes("--rides");
@@ -144,7 +145,7 @@ async function main(origin) {
     const nightRun=process.argv.includes("--night");
     const garageRun=process.argv.includes("--garage");
     const layouts=[[1280,800],[360,720]];
-    for (const [width,height] of (railRun || coastRun || garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
+    for (const [width,height] of (islandRun || railRun || coastRun || garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
       await send("Page.navigate",{url:"about:blank"});
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
@@ -164,6 +165,56 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
+      if(islandRun) {
+        const click=id=>evaluate("document.getElementById('"+id+"').click()");
+        const start=sent.length;
+        for(const [type,x] of [["mousePressed",475],["mouseMoved",610],["mouseMoved",725],["mouseReleased",725]])
+          await send("Input.dispatchMouseEvent",{type,x,y:380,button:"left",buttons:type==="mouseReleased"?0:1,clickCount:1});
+        await waitFor(()=>evaluate("!document.getElementById('recenter').hidden"),"drag away from character");
+        assert.ok(!sent.slice(start).some(m=>m.intention.kind==="walk"));
+        await click("recenter");
+        await waitFor(()=>evaluate("document.getElementById('recenter').hidden"),"return to player");
+        await click("islands");
+        await screenshot("island-map");
+        await click("depart");
+        await waitFor(()=>evaluate("document.querySelector('#voyage strong').textContent.includes('Glass')"),"submerged crossing");
+        await screenshot("crossing");
+        await waitFor(()=>received.some(m=>m.place==="isle/east"),"arrival on Solara");
+        await sleep(1700);
+        await screenshot("solara");
+        assert.ok(await evaluate("!!document.getElementById('closer').getClientRects().length"),"Zoom controls on outer shore");
+        if(process.argv.includes("--flight")) {
+          const flight=async()=>{
+            await click("islands");
+            await evaluate("(()=>{const m=document.getElementById('islandService');m.value='flight';m.onchange()})()");
+          };
+          await flight();
+          await click("toGate");
+          const underway=()=>evaluate("!document.getElementById('voyage').hidden");
+          await waitFor(underway,"airport transfer");
+          await waitFor(async()=>!await underway(),"airport drop off");
+          await sleep(650);
+          await screenshot("airport");
+          await flight();
+          assert.equal(await evaluate("document.getElementById('depart').textContent"),"Collect free ticket");
+          await click("depart");
+          await waitFor(()=>evaluate("document.getElementById('depart').textContent==='Board Airliner'"),"flight ticket");
+          await click("depart");
+          await waitFor(()=>evaluate("document.querySelector('#voyage strong').textContent.includes('Above the islands')"),"flight path");
+          await screenshot("airliner");
+          await waitFor(async()=>!await underway(),"landing");
+          assert.equal(received.filter(m=>m.place).at(-1)?.place,"town-square");
+          console.log("Airport transfer, ticket, takeoff and arrival passed");
+          continue;
+        }
+        await click("islands");
+        await evaluate("const dest=document.getElementById('islandChoice');dest.value='town-square';dest.onchange()");
+        await click("depart");
+        await waitFor(()=>evaluate("!document.getElementById('voyage').hidden"),"return departure");
+        await waitFor(()=>evaluate("document.getElementById('voyage').hidden && document.getElementById('locationName').textContent==='Liwasan Park'"),"back at the park");
+        console.log("Island map, tunnel crossing and return passed");
+        continue;
+      }
       if(railRun) { await checkRail();continue; }
       if(coastRun) {
         await waitFor(()=>evaluate("window.drawCosts?.length>=20"),"20 game frames");

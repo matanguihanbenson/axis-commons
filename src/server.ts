@@ -14,6 +14,7 @@ const { world } = createTestWorld(
   Number(process.env.BUILD_STAGE_MS ?? 12 * 60 * 1000)
 );
 if(port===8080) {
+  world.liveCalendar=true;
   world.cars.attach(registrationFile(".local"));
   world.residences.attach(registrationFile<Tenancy>(".local","room-keys"));
 }
@@ -31,7 +32,7 @@ const clients = new Map<WebSocket, ClientState>();
 const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
 
 const ALLOWED_INTENTIONS = new Set([
-  "join","motor","building",
+  "join","motor","building","voyage","registerCraft","ticket",
   "move",
   "walk",
   "setAvatar",
@@ -92,6 +93,9 @@ function isEnvelope(value: unknown): value is ClientEnvelope {
     case "motor": return typeof intention.command==="string" &&
       (intention.target===undefined || typeof intention.target==="string") &&
       (intention.value===undefined || Number.isInteger(intention.value));
+    case "ticket": return typeof intention.to==="string";
+    case "registerCraft": return typeof intention.mode==="string";
+    case "voyage": return typeof intention.mode==="string" && typeof intention.to==="string" && isPoint(intention.target);
     case "enterRail": return typeof intention.station==="string";
     case "loadCard": return true;
     case "hail": return (intention.mode==="taxi" || intention.mode==="bus") && isPoint(intention.target);

@@ -13,6 +13,7 @@ export interface TrafficVehicle extends Route, Point {
   berth?:Berth;
   owner?:string;
   brakeUntil?:number;
+  passage?:{to:string;at:number;back:number};
   model?:number;
   speed: number;
   cruise: number;
@@ -279,7 +280,15 @@ function dispatchDepot(car:TrafficVehicle,fleet:TrafficVehicle[],now:number) {
 }
 
 export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now: number, grip=climateAt(now).grip) {
-  const fleet=all.filter(c=>!c.berth || c.state!=="depot");
+  const fleet=all.filter(c=>{
+    if(c.passage) {
+      if(now<c.passage.back) return false;
+      c.passage=undefined;
+      c.serviceTime=5;
+      c.clock=now;
+    }
+    return !c.berth || c.state!=="depot";
+  });
   const locks=new Map<number,TrafficVehicle>();
   for (const car of fleet) {
     if(car.journey?.curve!==undefined) {

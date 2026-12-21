@@ -46,6 +46,7 @@ export interface RiderView {
 
 export interface CityFrame {
   type:"city";
+  date?:string;
   clock:number;
   serverNow:number;
   drivers?:Array<{index:number;id:string;model:number}>;

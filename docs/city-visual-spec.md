@@ -122,3 +122,35 @@ The post-render ticker measures completed game frames per elapsed second, includ
 | Rain at night | Bus | Ben | 11 | 54.7 | 29.4 | 59 |
 
 The diagnostic option `--profile` adds CPU samples and WebGL counters. It was off for this table. The dedicated test bus waited at the curb until assigned. The two windows share one GPU. Frame times still spike under load. A steady 60 FPS would require a 16.7 ms interval.
+
+### D-121 through D-125 · Trying the island routes locally
+
+Start the game with `npm run dev`. The local address is `http://localhost:5173`. Keep the same host running for both players. UTC controls the date and season on port 8080. The game still advances one daylight cycle every 24 minutes of simulation. Tests use a separate fixture clock.
+
+- Drag the main view to look around. Use **Recenter**, Home or Escape to return. Turn on **Sound** to hear the nearest vehicles and trains. The sound follows the camera. Movement and travel work with sound off.
+- In Liwasan use **M** for the city map or **P** for the phone. Choose a street destination on the map or search by name. For rail, go into a station, load the card if needed, tap through and select the destination station on the map. The lift leads to the platform.
+- Select **Islands**, or open the link from the phone. Choose Solara, Highwater, Westhaven or Coral Bay. Use a landmark or click the destination map. Bus and taxi passengers see the underwater crossing. On an outer island, the same planner also handles local travel. Choose Liwasan to return.
+- For the metro, visit a stop and choose another stop on the same island. The train calls every 20 seconds along the line. The wait depends on its direction. Boarding is tied to its five-second stop.
+- For a flight or boat, use **Walk to airport**, **Walk to pier** or **Ride to** the gate. Reopen **Islands** on arrival and select the service and destination. Collect the free airline ticket or register a jet, helicopter or yacht there. Tickets are single-use. Private ownership lasts until the local server process ends.
+- On a built client, run `node scripts/browser-click-check.mjs --rail`, `node scripts/browser-click-check.mjs --islands` or `node scripts/browser-click-check.mjs --islands --flight`. Run `npm run build` before those checks. The island tests include a drag and recenter check, an underwater crossing and either the return by bus or the flight back.
+
+The four new maps share a 240 × 240 plan. The core has shopping streets, suppliers, a business district, public services and an amusement park. Outside the core there are open plots, avenues, a skyway, a metro, a port and an airport. Streets have two general lanes, a bus lane and a cycle track in each direction. The crossing lights follow the last bike through the crossing. The skyway and metro have separate supports.
+
+This is the first playable version. Island transfers are timed journeys with animated views. The airline, crew and boat animations illustrate travel. Players choose the destination and ride as passengers. Gate counters use the planner. Airline tickets and tolls cost zero. Original-city player cars stay local. The supplier tours visit matching shops and return to their own loading bays on a schedule. They do not manage stock. Open plots are reserved for a future building tool. Outer-island traffic follows shared schedules and has simpler routing, lighting and weather responses than Liwasan.
+
+### D-120, D-126 and D-127 · Expanded city retest on 21 December 2026
+
+The earlier D-120 table predates the rail clearance and island work. The expanded map's development run below used the same 1280 × 800 windows, Intel UHD adapter, city population settings and rainy-night fixture. The two clients each reported 628 vehicles, 368 outside depots and 327 actor poses when the test began. The previous loss of parked cars is covered by a population regression test.
+
+| Condition | Activity | Player | Seconds | FPS | P95 interval (ms) | Longest interval (ms) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Rain at night | Walk | Ana | 46.1 | 33.2 | 53.6 | 413.9 |
+| Rain at night | Walk | Ben | 46.1 | 31.2 | 61.5 | 404.5 |
+| Rain at night | Zoom | Ana | 10.4 | 47.2 | 39.8 | 230.6 |
+| Rain at night | Zoom | Ben | 10.4 | 46.3 | 44.7 | 191.5 |
+
+The first development run above includes a long wait for movement while both windows continued drawing. On the next full attempt, both clients started with 321 actor poses and 628 vehicles. Ana and Ben recorded 16.2 and 15.5 FPS walking, then 19.6 and 15.4 FPS zooming. The worst interval was 1549.4 ms. Both full runs boarded the same bus, but it waited near the crossing past the moving-vehicle deadline. Neither produced a valid bus sample. The multiplayer socket test successfully completed a separate shared trip to West Station.
+
+The isolated `node scripts/two-player-fps.mjs --rain --ride-only` fixture books two passengers directly on the host. It initializes 7.3 seconds of normal simulation for boarding, waits for the shared bus to move more than one tile, then samples the two windows under normal host timing. It measures ride rendering separately from walking, booking latency and the wait to leave the curb. In the isolated check the bus advanced roughly 0.6 tiles within 90 seconds. The movement threshold prevented an FPS claim from this run.
+
+Performance is variable. Earlier attempts timed out during movement and pickup. A separate local bundle run before the boarding fix saw 25.1 and 23.9 FPS walking, 17.8 and 19.8 FPS zooming and a worst interval of 2.1 seconds. During troubleshooting, Windows reported 777 MB available and heavy paging between runs. These samples measure this computer under load. They cannot isolate the cost of the new map. The 60 FPS target and host stalls remain open.

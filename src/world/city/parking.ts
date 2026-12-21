@@ -62,6 +62,11 @@ export function parked(home:Garage,away:Garage,n:number):TrafficVehicle {
     width:TOWN_SQUARE_WIDTH,stop:Infinity,served:true,terminal:false,state:"depot",
     serviceTime:0,speed:0,clock:-1,berth:{home,away,here:home,destination:away,wait:(n*17%61)*.56,depth:1}};
 }
+// Keep the original commuter population when a corridor takes a building.
+// Use a third bay at apartment decks with legal return trips. Leave private
+// driveways single-car and the other three deck bays available to players.
+const residentDrivers=256;
+const extraHomes:{home:Garage;away:Garage}[]=[];
 const garageRoutes=used.flatMap((home,i)=>{
   if(home.kind==="hotel") return [];
   const candidates=used.filter(g=>{
@@ -77,8 +82,13 @@ const garageRoutes=used.flatMap((home,i)=>{
   const curb=nearby.filter(g=>(g.y-g.road.centerY)*(g.x-home.x)>0 && (home.y-home.road.centerY)*(home.x-g.x)>0);
   const pool=curb.length?curb:nearby;
   const spaces=home.kind==="house"?1:2;
+  if(spaces===2 && pool.length) extraHomes.push({home,away:pool[(i+2)%pool.length]});
   return pool.length?Array.from({length:spaces},(_,j)=>({home,away:pool[(i+j)%pool.length]})):[];
 });
+
+const displaced=Math.max(0,residentDrivers-garageRoutes.length);
+for(let i=0;i<Math.min(displaced,extraHomes.length);i++)
+  garageRoutes.push(extraHomes[Math.floor(i*extraHomes.length/displaced)]);
 
 export function cityFleet() {
   const fleet=createTraffic(CITY_ROADS,TOWN_SQUARE_WIDTH);

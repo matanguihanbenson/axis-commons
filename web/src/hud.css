@@ -129,3 +129,18 @@ dialog.journey {background:#fef0cf;color:#152f40;margin:auto;border:4px solid #1
 .lineMap canvas {width:100%;display:block;border-radius:9px}
 .lineMap button {position:absolute;transform:translate(-50%,-50%);width:clamp(14px,3.9%,30px);aspect-ratio:1;min-height:0;min-width:0;padding:0;border-radius:100%;border:3px solid #fff1b9;background:#b63e44;box-shadow:0 1px 3px #122f40}
 .lineMap button:hover,.lineMap button:focus-visible {background:#1b7bc3;outline:3px solid #fff}
+.passages header,.passages>div:first-of-type {display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
+.passages header strong {font-size:21px}
+.passages select {min-width:0;max-width:53%;font-size:15px;}
+.passages>div select {flex:1}
+.passages .lineMap {width:min(100%,53dvh)}
+.passages [role=status] {margin:8px 0;font-size:14px}
+#depart {background:#a03d26}
+#voyage {position:fixed;inset:0;background:#113348;z-index:22;color:#fff3d4;pointer-events:all}
+#voyage>canvas {width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+#voyage div {display:grid;gap:10px;position:absolute;left:50%;transform:translateX(-50%);bottom:9%;padding:14px 22px;border:2px solid #eac176;background:#142c44ed;border-radius:14px}
+#voyage progress {accent-color:#ffba63;width:min(60vw,320px)}
+#otherIsland {margin:5px 0;width:100%}
+#viewTools [hidden],#voyage[hidden] {display:none}
+#mapTools.onIsland>button {display:none}
+#mapTools.onIsland div {bottom:0}

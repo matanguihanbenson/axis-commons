@@ -1,16 +1,18 @@
-// npm run build && node scripts/two-player-fps.mjs [--rain] [--before] [--profile]
+// npm run build && node scripts/two-player-fps.mjs [--rain] [--ride-only] [--bundle] [--before] [--profile]
 // Isolated Vite and world processes; no probes or clock controls ship in the game.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { createServer } from "vite";
+import { build, createServer, preview } from "vite";
 import WebSocket from "ws";
 import { testWorld } from "./local-fixture.mjs";
 
+const rideOnly=process.argv.includes("--ride-only");
+const bundled=process.argv.includes("--bundle");
 const profiling=process.argv.includes("--profile");
 const rain=process.argv.includes("--rain");
-const label=(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
+const label=(rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
 const profile=resolve("dist/checks/fps-browser");
 const chromePath=process.env.CHROME_PATH || "C:/Users/werk/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe";
 const results={label,viewport:[1280,800],graphics:[],samples:[]};
@@ -100,6 +102,13 @@ async function connect(url) {
 }
 
 function inject(source) {
+  // Only the isolated benchmark may select test identities in a bundle.
+  // The regular production build keeps its fixed identity.
+  if(bundled) {
+    const localIdentity='const memberId = import.meta.env.PROD ? "ana" :';
+    if(!source.includes(localIdentity)) throw Error("Could not identify the local test member selection");
+    source=source.replace(localIdentity,"const memberId =");
+  }
   const hook="app.ticker.add(() => drawFrame(performance.now()));";
   if(!source.includes(hook)) throw Error("Could not locate game ticker");
   return source.replace(hook,hook+`
@@ -189,14 +198,25 @@ function stats(log,phase,member) {
   results.samples.push(row);
 }
 
-const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day"},["--import","./scripts/fps-setup.mjs"]);
-let web,browser,chrome;
+const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0"},["--import","./scripts/fps-setup.mjs"]);
+let web,browser,chrome,finishing=false;
+server.once("exit",(code,signal)=>{
+  if(!finishing) errors.push("Local game host exited during the run ("+(signal??code)+"). Check its error output.");
+});
 try {
-  web=await createServer({root:"web",configFile:false,cacheDir:"../node_modules/.vite-fps",logLevel:"error",
-    plugins:[{name:"local-fps",enforce:"pre",transform:(s,id)=>id.endsWith("/src/main.ts")?inject(s):undefined}],
+  const config={root:"web",configFile:false,cacheDir:"../node_modules/.vite-fps",logLevel:"error",
+
     define:{"import.meta.env.VITE_WS_URL":JSON.stringify("ws://127.0.0.1:"+port)},
-    server:{host:"127.0.0.1",port:5196,strictPort:false,hmr:false}});
-  await web.listen();
+    server:{host:"127.0.0.1",port:5196,strictPort:false,hmr:false},
+    build:{outDir:resolve("dist/checks/fps-web"),emptyOutDir:false}};
+  const plugins=[{name:"local-fps",enforce:"pre",transform:(s,id)=>id.endsWith("/src/main.ts")?inject(s):undefined}];
+  if(bundled) {
+    await build({...config,plugins});
+    web=await preview({...config,preview:config.server});
+  } else {
+    web=await createServer({...config,plugins});
+    await web.listen();
+  }
   chrome=startBrowser();
   await until(()=>chrome.url(),"Chromium",35000);
   browser=await connect(chrome.url());
@@ -228,48 +248,52 @@ try {
     (await both("probe.take()")).forEach((log,i)=>stats(log,phase,players[i]));
     writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
   };
-  await wait(4500);
-  const origin=await read();
-  if(profiling) await windows[0].profile(true);
-  await measure("walk",async()=>{
-    await Promise.all(windows.map((p,i)=>p("probe.walk({x:"+(i?25:24)+",y:41})")));
-    let nextTry=Date.now()+3000;
-    await until(async()=>{
-      const rows=await read();
-      const moving=rows.map((r,i)=>Math.hypot(r.x-origin[i].x,r.y-origin[i].y)>.1);
-      if(moving.every(Boolean)) return true;
-      if(Date.now()>=nextTry) {
-        console.log("Waiting for walk",rows.map(p=>[p.x,p.y,p.clock,p.refusal]));
-        for(const [i,ok] of moving.entries()) if(!ok)
-          await windows[i]("probe.walk({x:"+(i?25:24)+",y:41})");
-        nextTry=Date.now()+5000;
-      }
-    },"movement on both clients",25000);
-    await wait(8000);
-  });
-  if(profiling) {
-    results.hotspots=await windows[0].profile(false);
-    console.log("Walking CPU samples",results.hotspots);
+  if(!rideOnly) await wait(4500);
+  if(!rideOnly) {
+    const origin=await read();
+    if(profiling) await windows[0].profile(true);
+    await measure("walk",async()=>{
+      await Promise.all(windows.map((p,i)=>p("probe.walk({x:"+(i?25:24)+",y:41})")));
+      let nextTry=Date.now()+3000;
+      await until(async()=>{
+        const rows=await read();
+        const moving=rows.map((r,i)=>Math.hypot(r.x-origin[i].x,r.y-origin[i].y)>.1);
+        if(moving.every(Boolean)) return true;
+        if(Date.now()>=nextTry) {
+          console.log("Waiting for walk",rows.map(p=>[p.x,p.y,p.clock,p.refusal]));
+          for(const [i,ok] of moving.entries()) if(!ok)
+            await windows[i]("probe.walk({x:"+(i?25:24)+",y:41})");
+          nextTry=Date.now()+5000;
+        }
+      },"movement on both clients",40000);
+      await wait(8000);
+    });
+    if(profiling) {
+      results.hotspots=await windows[0].profile(false);
+      console.log("Walking CPU samples",results.hotspots);
+    }
+    // Finish on adjacent paving at the park, so both players can share
+    // one vehicle instead of waiting for two unrelated dispatches.
+    const curb=[{x:38,y:43},{x:39,y:43}];
+    await Promise.all(windows.map((p,i)=>p("probe.walk("+JSON.stringify(curb[i])+")")));
+    await measure("zoom",async()=>{
+      for(const sign of [1,1,1,-1,-1,-1,-1,-1,1,1]) {await both("probe.zoom("+sign+")");await wait(800);}
+    });
+    await until(async()=>(await read()).every((p,i)=>p.x===curb[i].x && p.y===curb[i].y),"meeting on the park pavement",40000);
+    await wait(900);
+    const book=async page=>{
+      if(!await page("probe.trip()")) throw Error("No local connection when booking the bus");
+      let attempts=0;
+      await until(async()=>{
+        const p=await page("probe.read()");
+        if(p.refusal && !p.pending) throw Error("Booking failed "+JSON.stringify(p));
+        if(++attempts%18===0) console.log("Booking",p);
+        return p.pending;
+      },"accepted bus booking",36000);
+      console.log("Pickup",await page("probe.read()"));
+    };
+    await Promise.all(windows.map(book));
   }
-  // Finish on adjacent paving at the park, so both players can share
-  // one vehicle instead of waiting for two unrelated dispatches.
-  const curb=[{x:38,y:43},{x:39,y:43}];
-  await Promise.all(windows.map((p,i)=>p("probe.walk("+JSON.stringify(curb[i])+")")));
-  await measure("zoom",async()=>{
-    for(const sign of [1,1,1,-1,-1,-1,-1,-1,1,1]) {await both("probe.zoom("+sign+")");await wait(800);}
-  });
-  await until(async()=>(await read()).every((p,i)=>p.x===curb[i].x && p.y===curb[i].y),"meeting on the park pavement",40000);
-  await wait(900);
-  const book=async page=>{
-    await page("probe.trip()");
-    await until(async()=>{
-      const p=await page("probe.read()");
-      if(p.refusal && !p.pending) throw Error("Booking failed "+JSON.stringify(p));
-      return p.pending;
-    },"accepted bus booking",14000);
-    console.log("Pickup",await page("probe.read()"));
-  };
-  await Promise.all(windows.map(book));
   await until(async()=>{
     const rows=await read();
     if(++poll%55===0) console.log("Bus",rows.map(p=>[p.clock,p.ride,p.booking,p.driver]));
@@ -285,6 +309,7 @@ try {
   await measure("ride",()=>wait(11000));
   if(errors.length) throw Error(errors.join("\n"));
 } finally {
+  finishing=true;
   server.kill();
   await browser?.close();
   if(chrome && chrome.child.exitCode===null) {

@@ -1,3 +1,5 @@
+import {passengers,connectingTraffic} from "./city/islandLinks.js";
+import {islandMap,outer,Passage,type Passport} from "./city/archipelago.js";
 import {phoneLine} from "./city/ridePlanner.js";
 import { climateAt } from "./city/climate.js";
 import { Residences } from "./city/residences.js";
@@ -95,7 +97,13 @@ export function validateMove(
 }
 
 export class World {
+  liveCalendar=false;
   private city?:City;
+  private readonly passage=new Passage();
+  private destination(place:string) {
+    if(outer(place) && !this.maps.has(place)) this.maps.set(place,islandMap(place));
+    return this.maps.get(place);
+  }
   readonly residences=new Residences();
   readonly cars=new PlayerCars();
   private readonly cards=new Map<string,number>();
@@ -280,21 +288,26 @@ export class World {
   }
 
   private streets() {
-    return this.city ??= new City(Math.random,308,this.residences,this.cars);
+    if(!this.city) {
+      this.city=new City(Math.random,308,this.residences,this.cars);
+      if(this.liveCalendar) this.city.date=new Date(this.now()).toISOString().slice(0,10);
+    }
+    return this.city;
   }
 
   hasTownPlayers() {
-    return [...this.connected].some(id=>this.currentPlaceId(id)==="town-square" || deckAt(this.currentPlaceId(id)) || inside(this.currentPlaceId(id)) || stationFor(this.currentPlaceId(id)));
+    return [...this.connected].some(id=>outer(this.currentPlaceId(id)) || this.currentPlaceId(id)==="town-square" || deckAt(this.currentPlaceId(id)) || inside(this.currentPlaceId(id)) || stationFor(this.currentPlaceId(id)));
   }
 
   stepCity(ms:number,streetBudget=ms) {
     if (!this.hasTownPlayers()) return false;
     const city=this.streets();
     const now=this.now();
-    const previousNight=climateAt(city.clock).night;
+    if(this.liveCalendar) city.date=new Date(now).toISOString().slice(0,10);
+    const previousNight=climateAt(city.clock,city.date).night;
     const pedestrians:Point[]=[];
     for (const id of this.connected) {
-      if (this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
+      if (this.passage.players.get(id)?.trip || this.currentPlaceId(id)!=="town-square" || this.cars.seated(id) || city.bookings.get(id)?.vehicle || city.bookings.get(id)?.platformSlot!==undefined) continue;
       const path=this.activePaths.get(id);
       const position=this.store.getPosition(id);
       if (!position) continue;
@@ -313,12 +326,18 @@ export class World {
       }
       changed=changed || arrived;
     },streetBudget);
-    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock).night;
+    if(this.passage.advance(city.clock,(id,place,p)=>this.transfer(id,place,p))) changed=true;
+    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock,city.date).night;
   }
 
   hallFrame(place:string) {
     const station=stationFor(place);
     const deck=deckAt(place);
+    if(outer(place)) {
+      const {clock,date,fleet}=this.streets();
+      return {type:"hall",place,clock,date,serverNow:this.now(),
+        actors:[...passengers(place,clock),...connectingTraffic(fleet,place,clock)]};
+    }
     if (!station && !deck && !inside(place)) return;
     const city=this.streets();
     if(!station) return {type:"hall",place,clock:city.clock,serverNow:this.now(),actors:city.homes.visitors(place),
@@ -327,7 +346,9 @@ export class World {
   }
 
   cityFrame() {
-    return this.streets().snapshot(this.now(),id=>this.connected.has(id) && this.currentPlaceId(id)==="town-square");
+    const frame=this.streets().snapshot(this.now(),id=>this.connected.has(id) && this.currentPlaceId(id)==="town-square");
+    frame.actors.push(...passengers("town-square",frame.clock));
+    return frame;
   }
 
   private streetAction(id:string|null,intent:Extract<ClientEnvelope["intention"],
@@ -406,7 +427,7 @@ export class World {
     const occupied = new Set<string>();
     for (const member of this.store.listMembers()) {
       const trip=this.city?.bookings.get(member.id);
-      if (this.cars.seated(member.id) || trip?.vehicle || trip?.platformSlot!==undefined) continue;
+      if (this.passage.players.get(member.id)?.trip || this.cars.seated(member.id) || trip?.vehicle || trip?.platformSlot!==undefined) continue;
       if (member.id === memberId || !this.connected.has(member.id) || this.currentPlaceId(member.id) !== placeId) {
         continue;
       }
@@ -522,12 +543,27 @@ export class World {
     let result: ServerResult;
 
     const booked=activeMember && this.city?.bookings.get(activeMember);
-    if(activeMember && this.cars.seated(activeMember) &&
+    if(activeMember && this.passage.players.get(activeMember)?.trip && !["join","reconnect"].includes(envelope.intention.kind)) {
+      result=fail("You are travelling. Wait for arrival before moving.");
+    } else if(activeMember && this.cars.seated(activeMember) &&
        !["motor","join","reconnect","reportIncident"].includes(envelope.intention.kind)) {
       result=fail("Park and get out before walking or using other services.");
     } else if (booked && ["walk","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
       result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
     } else switch (envelope.intention.kind) {
+      case "registerCraft":
+      case "ticket":
+      case "voyage": {
+        const id=activeMember,at=id && this.store.getPosition(id);
+        if(!id || !at || !this.connected.has(id)) result=fail("Join the game first.");
+        else if(booked || this.inTransit(id,this.now())) result=fail("Finish your current walk or trip before boarding.");
+        else {
+          const reason=this.passage.act(id,this.currentPlaceId(id),at,envelope.intention,
+            this.streets().clock,place=>this.destination(place));
+          result=reason?fail(reason):ok({accepted:true});
+        }
+        break;
+      }
       case "building":
       case "motor": {
         const id=activeMember;
@@ -759,7 +795,8 @@ export class World {
     if (!member) {
       return fail("Unknown member.");
     }
-    if (this.cars.seated(memberId)) return this.reconnect(memberId);
+    if (this.cars.seated(memberId) || this.passage.players.has(memberId) && this.memberPlace.has(memberId)) return this.reconnect(memberId);
+    if(placeId && outer(placeId)) return fail("Arrive by a scheduled service.");
     if(placeId && inside(placeId)) return fail("Enter through the building door.");
     const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;
     const map = this.maps.get(spawnPlaceId)!;
@@ -1738,6 +1775,8 @@ export class World {
     residence?:ResidenceView;
     parking?:GarageView;
     railBalance?: number;
+    passport?:Passport;
+    travelling?:string[];
     railClock?: number;
     bag?: string[];
     serverNow: number;
@@ -1749,6 +1788,8 @@ export class World {
     return {
       place: targetPlace,
       revision: targetMap.revision,
+      passport:forMemberId?this.passage.players.get(forMemberId):undefined,
+      travelling:[...this.connected].filter(id=>this.currentPlaceId(id)===targetPlace && this.passage.players.get(id)?.trip),
       members: this.store
         .listMembers()
         .filter((member) => this.connected.has(member.id) && this.currentPlaceId(member.id) === targetPlace)

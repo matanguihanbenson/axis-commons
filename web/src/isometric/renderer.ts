@@ -158,7 +158,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   surface.enableRenderGroup();
   const tide=ocean(ground);
   for(let i=0;i<6;i++) textures.set("sand"+i,sand(i));
-  const sizes:Record<string,number>={hospital:403,house:276,museum:359,tower:291,office:340,hotel:338,mall:362,cinema:321,apartment:332,wheel:356};
+  const sizes:Record<string,number>={policeHQ:404,hospital:403,house:276,museum:359,tower:291,office:340,hotel:338,mall:362,cinema:321,apartment:332,wheel:356};
   function register(site:Site) {
     targets.push(site);
     const key=blockKey(site.tile);

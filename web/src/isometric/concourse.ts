@@ -70,7 +70,7 @@ export function concourse(textures:Map<string,Texture>,dolls:Awaited<ReturnType<
   let pending:"loadCard"|"ride"|undefined;
   let selected:Line|undefined;
   const choose=(line:Line)=>{selected=line;};
-  railPicker(routes);
+  railPicker(routes,()=>Math.max(0,performance.now()-offset));
   function sync(place:string,credits:number,clock:number) {
     const next=stationFor(place);
     if (next!==hall) {

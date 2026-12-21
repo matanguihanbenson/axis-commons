@@ -1,5 +1,5 @@
-// Each accelerated day represents one month. Both clients and every physics
-// tick sample this timeline, so even a late join sees the same snow depth.
+// The live host supplies its UTC date. Isolated fixtures cycle the twelve
+// monthly forecasts so tests can sample all seasons without changing the host.
 const HOUR=60000;
 export const DAY_MS=24*HOUR;
 export const YEAR_MS=12*DAY_MS;
@@ -48,8 +48,12 @@ const light=[
   [0,0x827985],[4.5,0x776f7c],[5.8,0xdf93a2],[7,0xffd3ac],[8.5,0xfff9ed],
   [12,0xffffff],[15.5,0xfff7eb],[17.6,0xffbc81],[18.5,0xe99782],[19.6,0x947c87],[24,0x827985]
 ];
-export function climateAt(ms:number) {
-  const minute=(ms%YEAR_MS/1000+2*1440+480)%yearMinutes;
+// The live host supplies one UTC calendar date to every district. Keep
+// the playable daylight cycle independent from the seasonal calendar.
+// Local weather fixtures can still traverse a whole year with only a clock.
+export function climateAt(ms:number,date?:string) {
+  const minute=date?(Number(date.slice(5,7))-1)*1440+(ms/1000+480)%1440:
+    (ms%YEAR_MS/1000+2*1440+480)%yearMinutes;
   const index=Math.floor(minute);
   const air=conditions(minute);
   const {month,hour,weather}=air;

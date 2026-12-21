@@ -1,3 +1,4 @@
+import {terminals} from "../../../src/world/city/archipelago.js";
 import {METERS_PER_TILE} from "./projection.js";
 import type {Point} from "../../../src/protocol.js";
 import type {CityFrame,RiderView} from "../../../src/world/city/frame.js";
@@ -27,6 +28,8 @@ const fixed:Destination[]=[
   {name:"West Gardens",point:{x:14,y:43}},{name:"Canopy Zoo",point:ZOO},{name:"Orchard Fair",point:FAIR},
   {name:"Liwasan Park",point:TOWN_SQUARE_SPAWN},{name:"Kape",point:TOWN_SQUARE_CAFE_DOOR},
   {name:"Pearl Beach",point:BEACH},
+  {name:"Island airport",point:terminals("town-square").air},
+  {name:"Passenger pier",point:terminals("town-square").port},
   {name:"Market Street",point:{x:30,y:47}},{name:"Blossom Pier",point:{x:58,y:47}},
   {name:"Bus terminal",point:{x:36,y:22}},{name:"West General Hospital",point:{x:6,y:52}},
   {name:"East General Hospital",point:{x:67,y:52}},
@@ -144,7 +147,7 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
     label("tripError",message);el("tripError").hidden=false;
     refresh();
   };
-  return {open,fail,
+  return {open,fail,transfer:(point:Point,name:string)=>{open("taxi");if(!active()) choose({point,name});},
     sync(data?:ResidenceView){keys=data??{};},
     update(p:Point,city:CityFrame|undefined,outside:boolean) {
       el("mini").hidden=!outside;

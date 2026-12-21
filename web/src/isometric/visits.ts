@@ -19,6 +19,8 @@ export const landmarks: Record<string,[string,string,string]> = {
   books:["Corner Books","Read a page","A sparrow crossed the city on the roof of the last train."],
   hospital:["General Hospital","Visit emergency reception","Ambulances leave these bays on a call. The emergency team receives patients here."],
   house:["Garden house","Visit the front door","The family keeps its car in a private garage."],
+  precinct:["Police precinct","Meet the local patrol","District officers respond to reports from these streets."],
+  policeHQ:["City Police","Visit headquarters","Patrol officers cover the district by car and motorcycle."],
   clinic:["Community Clinic","Meet the team","The nurse welcomes arrivals. The doctor and medic work by the entrance."],
   arcade:["Arcade","Play a round","Find the star behind one of three doors."],
   carousel:["Carousel","Light the carousel","The horses are ready for the evening fair."],

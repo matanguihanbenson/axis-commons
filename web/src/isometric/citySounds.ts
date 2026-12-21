@@ -1,3 +1,5 @@
+import {avenues,type Trip} from "../../../src/world/city/archipelago.js";
+import {trafficAt,shuttle} from "../../../src/world/city/islandSchedule.js";
 import type {Point} from "../../../src/protocol.js";
 import type {CityFrame} from "../../../src/world/city/frame.js";
 import {trains,trainAt} from "../../../src/world/city/transit.js";
@@ -30,7 +32,7 @@ export function citySounds(button:HTMLButtonElement) {
     button.textContent=enabled?"Sound on":"Sound off";
     button.setAttribute("aria-pressed",String(enabled));
   };
-  return (frame:CityFrame|undefined,center:Point,fleet:readonly {kind:string;model?:number}[],rain:boolean)=>{
+  return (frame:CityFrame|undefined,center:Point,fleet:readonly {kind:string;model?:number}[],rain:boolean,outerClock?:number,trip?:Trip)=>{
     if(!enabled || !context || document.hidden || performance.now()-last<85) return;
     last=performance.now();
     const t=context.currentTime;
@@ -43,7 +45,24 @@ export function citySounds(button:HTMLButtonElement) {
       if((tones.get(name)?.gain??0)>=gain) return;
       tones.set(name,{gain,pan:Math.max(-1,Math.min(1,x/12)),hz,type});
     }
-    if(frame) {
+    if(trip) {
+      const air=trip.mode==="flight" || trip.mode==="jet" || trip.mode==="helicopter";
+      tones.set("travel",{gain:.054,pan:0,hz:(air?110:58)+3*Math.sin(t*4),type:"triangle"});
+    } else if(outerClock!==undefined) {
+      const seconds=outerClock/1000;
+      const train=shuttle(seconds);
+      place("rail",train,train.doors?69:93,.12,32,"triangle");
+      for(const vertical of [false,true]) for(const side of [-1,1]) for(let i=0;i<6;i++) for(let lane=0;lane<3;lane++) {
+        const {along,moving}=trafficAt(seconds,vertical,side,lane,i);
+        const pitch=lane===2?53:lane===1 && i%2===0?125:70+i*4;
+        for(const road of avenues) {
+          const across=road+side*(vertical?-1:1)*[1.21,2.61,4.05][lane];
+          const p=vertical?{x:across,y:along}:{x:along,y:across};
+          if(moving) place("motor"+lane,p,pitch,.054,15,"triangle");
+          else if(t>hornAt && i===Math.floor(seconds/9)%6) place("horn",p,pitch*4,.046,9,"square");
+        }
+      }
+    } else if(frame) {
       for(let i=0;i<trains.length;i++) {
         const train=trainAt(frame.clock/1000,i);
         place("rail",train,train.doors?69:93,.12,32,"triangle");
@@ -56,8 +75,8 @@ export function citySounds(button:HTMLButtonElement) {
         if(state==="yield" && t>hornAt && i%5===Math.floor(frame.clock/4500)%5)
           place("horn",{x,y},base*4+22,.048,11,"square");
       });
-      if(rain) tones.set("rain",{gain:.013,pan:0,hz:78+Math.random()*21,type:"sawtooth"});
     }
+    if(rain && !trip) tones.set("rain",{gain:.013,pan:0,hz:78+Math.random()*21,type:"sawtooth"});
     for(const [name,v] of tones) {
       const {gain,pan,osc}=voice(name,v.type);
       pan.pan.setTargetAtTime(v.pan,t,.08);

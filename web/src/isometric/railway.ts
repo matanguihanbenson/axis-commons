@@ -173,7 +173,7 @@ export function railway(layer:Container) {
   const z=RAIL_HEIGHT;
   const signs=STATIONS.map(station=>{
     const group=layer.addChild(new Container());
-    const piers=group.addChild(new Graphics()),deck=group.addChild(new Graphics());
+    const piers=columns.addChild(fixedInk()),deck=group.addChild(new Graphics());
     const project=(x:number,y:number,z:number)=>elevated({x:station.x-2+x,y},z);
   function top(g:Graphics,x:number,y:number,z:number,w:number,l:number,c:number) {
     const p=project(x,y,z);
@@ -336,8 +336,8 @@ export function railway(layer:Container) {
       columns.tint=bridge.tint=tint;
       for(const {point,group,lift,lit,deck,piers} of signs) {
         lit.visible=night;
-        deck.tint=piers.tint=tint;
-        group.visible=near(point,760);
+        deck.tint=tint;
+        piers.visible=group.visible=near(point,760);
         if(group.visible && onFoot && Math.abs(lift.x-subject.x)<170 && subject.y<lift.y && subject.y>lift.y-380)
           covered=true;
       }

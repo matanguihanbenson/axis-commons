@@ -1,3 +1,4 @@
+import {facade} from "./civic.js";
 import { spritePages } from "./spritePages.js";
 import { houseArt } from "./houseArt.js";
 import { exposure, exposurePixels, motorArt } from "./motorArt.js";
@@ -145,6 +146,11 @@ export async function loadCity() {
     const pixels=silhouettes.get(frames.get(name)!)!;
     add(name+"Snow",exposure(pixels,true));
     if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,name));
+  }
+  for(const [key,label,floors] of [["policeHQ","City Police",4],["precinct","Precinct",1]] as const) {
+    add(key,facade(label,"#284982",floors));
+    add(key+"Lit",facade(label,"#284982",floors,true));
+    add(key+"Snow",exposure(silhouettes.get(frames.get(key)!)!,true));
   }
   return frames;
 }

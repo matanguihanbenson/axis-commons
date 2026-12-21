@@ -273,6 +273,7 @@ for (let d=1;d<DISTRICTS.length;d++) {
   const ox=d%DISTRICT_COLUMNS*DISTRICT_SIZE,oy=Math.floor(d/DISTRICT_COLUMNS)*DISTRICT_SIZE;
   const open=(x:number,y:number,w:number,h:number)=>{
     if (x<ox+3 || y<oy+3 || x+w>ox+DISTRICT_SIZE-3 || y+h>oy+DISTRICT_SIZE-3) return false;
+    if(x<149 && x+w>123 && y<330 && y+h>313) return false;
     if(d===5 && y<=112 && y+h>=93) return false;
     if(y<8 || y<348 && y+h>340 || RAIL_COLUMNS.some(r=>r>=x-3 && r<x+w+3)) return false;
     if (BOULEVARDS.some(b=>b>=x-2 && b<x+w+2) ||
@@ -327,6 +328,21 @@ for (let d=1;d<DISTRICTS.length;d++) {
       if(seed%3) prop(seed%2?"pink":"tree",x+3,y+2,145);
     }
   }
+}
+
+// Give every district a public safety desk and a walk-in clinic without
+// displacing homes, station approaches, the market or existing tenant keys.
+for(let i=0;i<DISTRICTS.length;i++) {
+  const sites=TOWN_SQUARE_BUILDING_FOOTPRINTS.filter(b=>districtIndex(b)===i);
+  function assign(sprite:string,choices:string[]) {
+    const site=choices.map(name=>sites.find(b=>b.sprite===name)).find(Boolean);
+    if(!site) throw Error("Missing civic parcel in "+DISTRICTS[i]);
+    site.sprite=sprite;
+    site.id=sprite+"-"+site.x+"-"+site.y;
+  }
+  const candidates=["post","office","florist","dessert","books","mart","bakery"];
+  if(!sites.some(b=>b.sprite==="clinic")) assign("clinic",candidates);
+  assign(i===0?"policeHQ":"precinct",i?candidates:["gate",...candidates]);
 }
 
 // The promenade connects every boulevard terminus on foot. Leave a clear

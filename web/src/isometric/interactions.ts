@@ -1,9 +1,10 @@
+import {pickRail} from "./railPicker.js";
 import { climateAt } from "../../../src/world/city/climate.js";
 import type { Point } from "../../../src/protocol.js";
 import { COAST_START, DISTRICTS, districtIndex, MARKET, TOWN_SQUARE_HEIGHT, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
 import { callStatus, conversation, landmarks, stallAt, type Visit } from "./visits.js";
 import type { CallView as StreetCall, CityFrame } from "../../../src/world/city/frame.js";
-import { PLATFORM_MS, LINES, departure, routeById, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
+import { PLATFORM_MS, LINES, routeById, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
 import type { actors } from "./actors.js";
 import type { createTown } from "./renderer.js";
 
@@ -30,36 +31,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (line.mode==='train') selectRail(line);
   }
 
-  const timetable=new Map<HTMLButtonElement,Line>();
-  function departures(clock:number) {
-    for (const [entry,line] of timetable) {
-      const eta=departure(clock/1000,line.from,line.to);
-      const text=line.from.name+" → "+line.to.name+(line.to.id==="orchard-end"?" · Zoo & fair":"")+" · "+(eta?eta+"s":"Boarding");
-      if (entry.textContent!==text) entry.textContent=text;
-    }
-  }
   function lines(mode:Mode,station?:string) {
     if(mode!=="train") return openPhone(mode);
     const distance=(p:Point)=>Math.hypot(p.x-position.x,p.y-position.y);
-    const nearest=LINES.filter(l=>l.mode==="train").reduce((a,b)=>distance(a.from)<=distance(b.from)?a:b);
-    if (mode==="train" && !station) station=nearest.from.id;
-    const options=LINES.filter(l=>l.mode===mode && (!station || l.from.id===station))
-      .sort((a,b)=>distance(a.from)-distance(b.from));
-    show("Skyline rail","Trains run 24 hours a day. Choose your station and destination. Load your Skycard at the counter and tap at the gate.");
-    {
-      const from=document.createElement("select");
-      from.setAttribute("aria-label","Departure station");
-      for(const stop of new Set(LINES.filter(l=>l.mode==="train").map(l=>l.from)))
-        from.add(new Option("From "+stop.name,stop.id,false,stop.id===station));
-      from.onchange=()=>lines("train",from.value);
-      choices.append(from);
-      options.sort((a,b)=>distance(a.to)-distance(b.to));
-    }
-    for (const line of options) {
-      const entry=button(line.from.name+" → "+line.to.name,()=>travel(line));
-      if (mode==="train") timetable.set(entry,line);
-    }
-    departures(frame?.clock??0);
+    const stops=LINES.filter(l=>l.mode==="train" && (!station || l.from.id===station));
+    const origin=stops.reduce((a,b)=>distance(a.from)<=distance(b.from)?a:b).from;
+    close();
+    pickRail(origin,travel,frame?.clock??0);
   }
   function planner() { close(); openPhone(); }
   function hail(mode:"bus"|"taxi",target:Point) {
@@ -81,7 +59,6 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     planned=undefined;
   }
   function service(p:Point,moving:boolean,city:CityFrame|undefined) {
-    if (city && timetable.size && city.clock!==frame?.clock) departures(city.clock);
     frame=city;
     position=p;
     const rider=city?.riders.find(r=>!r.npc && r.id===memberId);
@@ -131,7 +108,6 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if(shore) {shore=undefined;resting=false;}
     watch = arrival = report = driver = undefined;
     panel.hidden = true;
-    timetable.clear();
     choices.replaceChildren();
   }
   function cancel() {
@@ -258,7 +234,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (sprite==="zooGate" || sprite==="fairGate") {
       show(title,detail);
       for (const s of (sprite==="zooGate"?["panda","giraffe","flamingo","penguin","elephant","zebra"]:["wheel","carousel","arcade","playground"])) {
-        const target=town.targets.find(t=>t.sprite===s && t.tile.y>93 && t.tile.y<112 && t.tile.x<47);
+        const target=town.targets.find(t=>t.sprite===s && t.tile.y>93 && t.tile.y<112 && (sprite==="zooGate"?t.tile.x>=53:t.tile.x<47));
         if(target) button(landmarks[s][0],()=>{close();visit(target);});
       }
       return;
@@ -306,7 +282,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     const {tile,sprite}=v;
     if (sprite==="station") {
       const line=LINES.find(l=>l.mode==="train" && l.from.x===tile.x && l.from.y===tile.y);
-      if (line) travel(line);
+      if (line) lines("train",line.from.id);
       return;
     }
     if (sprite==="train") return lines("train");
@@ -323,7 +299,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   }
   function nearby(p:Point) {
     const line=LINES.find(l=>nearStop(p,l.from));
-    if (line) return line.mode==="train"?travel(line):planner();
+    if (line) return line.mode==="train"?lines("train",line.from.id):planner();
     const distance=(v:Point)=>Math.hypot(v.x-p.x,v.y-p.y);
     const hit = people.hits.filter(h=>distance(h.pose)<1.5).sort((a,b)=>distance(a.pose)-distance(b.pose))[0];
     if (hit) return examine({id:hit.pose.id,home:hit.pose.home,role:hit.pose.sprite,call:hit.call,state:hit.pose.action,z:hit.root.zIndex});
@@ -332,8 +308,9 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     else notify("Move closer to a person or landmark.");
   }
 
-  function update(p:Point, walking:boolean, inTown:boolean, city?:CityFrame) {
-    outside=inTown;
+  function update(p:Point, walking:boolean, inTown:boolean, city?:CityFrame, onIsland=false) {
+    outside=inTown || onIsland;
+    if(el("mapTools").classList.contains("onIsland")!==onIsland) el("mapTools").classList.toggle("onIsland",onIsland);
     if (!inTown) riding=undefined;
     service(p,walking,city);
     if (el("mapTools").hidden===outside) el("mapTools").hidden=!outside;

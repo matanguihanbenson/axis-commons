@@ -1464,3 +1464,63 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: web/src/main.ts, web/src/isometric/survey.ts and citySounds.ts
+
+### D-123
+- Date: 21 December 2026
+- Area: Calendar and travel
+- Context: Players need matching seasons and a way to make a trip beyond Liwasan.
+- Decision: The local host on port 8080 supplies a shared UTC date for the month and season. Keep the existing faster day and night cycle, weather forecasts and deterministic test clock. The server owns passenger departures, arrival times, registered craft and flight tickets. Check gates, destinations and free landing tiles before moving members.
+- Alternatives considered: Using each device clock, changing daylight to wall time or letting clients transfer themselves between maps.
+- Why: The date stays consistent on both shores. The test fixture can still reproduce rainy nights in winter.
+- Evidence: tests/archipelago.test.ts checks shared dates, midnight, landing points, trip timing and ticket use.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/archipelago.ts, src/world/world.ts, src/world/city/climate.ts and src/server.ts
+
+### D-124
+- Date: 21 December 2026
+- Area: Roads, metro and districts
+- Context: The owner requested an island beyond each transit exit with undeveloped land surrounding a dense commercial district.
+- Decision: Give each direction a separate place with a shared street plan. Use a six-lane boulevard grid with median lights, reserved bus lanes, cycle lanes, pedestrian crossings and an elevated footbridge. Sample the metro, street traffic, pedestrians and delivery tours from the shared simulation clock. Extend through vehicles across the channel while preserving their identities and local service depots.
+- Alternatives considered: Extending the whole original map in one scene or running four independent world hosts.
+- Why: Reusing geometry and drawing nearby actors limits extra work for players on the original shore. A common clock keeps deterministic routes in step.
+- Evidence: tests/archipelago.test.ts checks traffic phases, metro timetables, company bays, through traffic, precincts and clinics.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/archipelago.ts, islandSchedule.ts, islandLinks.ts, src/world/townSquareLayout.ts and web/src/isometric/metropolis.ts
+
+### D-125
+- Date: 21 December 2026
+- Area: Maps, boarding and crossings
+- Context: Place names alone were hard to navigate. The owner requested underwater travel, ferries, private craft and views from aircraft.
+- Decision: Use map pins and keyboard-selectable destinations. Offer a walk or a ride to the boarding gate. Require an airport ticket for airline flights and a free host-session registration for private craft. Animate a timed passage over the game and suspend the covered world view. Give passenger crews shared identities at both terminals.
+- Alternatives considered: Instant movement, a second continuous world simulation at sea or paid assets.
+- Why: This makes the trip and its destination testable locally while keeping the voyage clock independent of rendering speed.
+- Evidence: scripts/browser-click-check.mjs has rail, island round-trip and airport routes. tests/archipelago.test.ts exercises passenger and ownership rules.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/islandRoutes.ts, journeyView.ts, vessels.ts, railPicker.ts and src/world/city/islandLinks.ts
+
+### D-126
+- Date: 21 December 2026
+- Area: Resident parking and performance checks
+- Context: The revised land clearances removed apartment driveways. A preliminary run counted 576 vehicles instead of the original 628. A stalled benchmark did not report whether the isolated world had exited.
+- Decision: Keep at least 256 commuter households with private cars. Allocate the displaced households across existing apartment garages with valid routes. Reserve at most three of six bays for residents and one car per private driveway. Forward local test server errors and fail the performance check if the server exits unexpectedly.
+- Alternatives considered: Accepting fewer commuters or adding extra cars to private driveways.
+- Why: The owner explicitly requested performance work at full population. Lost driveways should not remove their residents or cars from the simulation.
+- Evidence: tests/archipelago.test.ts counts the fleet, drivers and reserved spaces at each address.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/parking.ts, scripts/local-fixture.mjs and scripts/two-player-fps.mjs
+
+### D-127
+- Date: 21 December 2026
+- Area: Shared bus boarding
+- Context: The first two-player runs on the expanded map exposed a missed boarding when two scheduled requests reached the host on different ticks.
+- Decision: Accept scheduled passengers while the bus is still at the curb in its boarding phase. Leave the last second for door closure. Keep on-demand pickup rules separate. In the isolated benchmark only, stage the bus until both browsers have submitted a request. Use the usual boarding and movement code from that point. Allow optional local bundling with two distinct fixture members. A separate ride-only mode initializes both bookings and runs 7.3 seconds of simulation before testing for movement.
+- Alternatives considered: Requiring both players to send in the same tick or placing both players directly inside the bus.
+- Why: Real requests arrive at different times. A passenger who reaches an open bus should be able to ride it.
+- Evidence: tests/archipelago.test.ts exercises the second passenger and the door cutoff. scripts/two-player-fps.mjs rejects different bus IDs, hidden windows and stationary samples. The full socket playtest passed. The final graphics checks timed out waiting for bus motion.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/simulation.ts, scripts/fps-setup.mjs and scripts/two-player-fps.mjs

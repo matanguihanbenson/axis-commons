@@ -1,3 +1,4 @@
+import {vesselTexture} from "./vessels.js";
 import { ellipse } from "./ink.js";
 import { yardPassage } from "./portals.js";
 import { glow, headlight } from "./nightFX.js";
@@ -116,7 +117,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   const makeCar = (car:typeof fleet[number]) => {
     const root = layer.addChild(new Container());
     const bus=car.kind==="bus",van=car.kind==="ambulance";
-    const half=car.length*32,scale=half/(bus?44:van?31:23);
+    const motorcycle=car.kind==="police" && Number(car.id.split("-").at(-1))%3!==0;
+    const half=car.length*(motorcycle?19:32),scale=half/(bus?44:van?31:23);
     const shadow=root.addChild(ellipse(half*1.13,27,0x231932,.36));
     const shadowScale=shadow.scale.x;
     const beams=root.addChild(new Container());
@@ -160,9 +162,16 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       if(facing===car.direction && lastYaw===yaw && lastDoor===door) return;
       facing=car.direction;lastYaw=yaw;lastDoor=door;
       const {along,across}=axes(yaw);
-      const name=turnFrame(frames,car.model??0,facing<0,yaw,car.kind==="private"?undefined:car.kind,door);
-      body.texture=frames.get(name)!;
-      cabin.texture=frames.get(name+"Lit")!;
+      if(motorcycle) {
+        body.texture=vesselTexture("motorbike",facing,0x215291);
+        body.scale.set(.92);
+        body.rotation=Math.atan2(across*.5,along)-Math.atan(.5);
+        cabin.texture=Texture.EMPTY;
+      } else {
+        const name=turnFrame(frames,car.model??0,facing<0,yaw,car.kind==="private"?undefined:car.kind,door);
+        body.texture=frames.get(name)!;
+        cabin.texture=frames.get(name+"Lit")!;
+      }
       shadow.rotation=Math.atan2(across*.5,along);
       const length=Math.hypot(along,across*.5);
       shadow.scale.x=shadowScale*length/Math.hypot(1,.5);

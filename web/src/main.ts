@@ -1,5 +1,10 @@
 /// <reference types="vite/client" />
+import {yards} from "./isometric/depots.js";
 import { poseCanvas } from "./isometric/spritePages.js";
+import {islands,islandMap,outer,terminals,metroStops} from "../../src/world/city/archipelago.js";
+import {TOWN_SQUARE_HEIGHT as projectionHeight} from "../../src/world/townSquareLayout.js";
+import {metropolis} from "./isometric/metropolis.js";
+import {islandRoutes} from "./isometric/islandRoutes.js";
 import { survey } from "./isometric/survey.js";
 import { citySounds } from "./isometric/citySounds.js";
 import { viewCenter } from "./isometric/streaming.js";
@@ -163,9 +168,12 @@ let rail:ReturnType<typeof railway>;
 let railLayer:PIXI.Container;
 const riderPins=new Map<string,PIXI.Text>();
 let people: ReturnType<typeof actors>;
+let islandScene:ReturnType<typeof metropolis>;
+let passage:ReturnType<typeof islandRoutes>;
 let explore: ReturnType<typeof interactions>;
 let requestedStall: string|undefined;
 let textures: Map<string, PIXI.Texture>;
+let hallTime=0,hallArrival=0;
 let camera:ReturnType<typeof followCamera>|undefined;
 let lastFrame = 0;
 let worldGround: PIXI.Container;
@@ -270,7 +278,7 @@ function walkTo(target: Point) {
   clearKeyboardIntent();
   canvas.focus({ preventScroll:true });
   if (!hasJoined) return toast("Still joining. Try again in a moment.");
-  const kind = (inside(currentPlace) || deckAt(currentPlace))?'parking':currentScene.tiles[target.y]?.[target.x];
+  const kind = (outer(currentPlace) || inside(currentPlace) || deckAt(currentPlace))?'parking':currentScene.tiles[target.y]?.[target.x];
   if (!kind) return toast("That is beyond the waterfront. Pick a spot on land.");
   if (isTown() && kind === "building" && target.x >= 31 && target.x <= 33 && target.y >= 31 && target.y <= 33) {
     target = TOWN_SQUARE_CAFE_DOOR;
@@ -333,7 +341,7 @@ function updateLocationLabel(mode?:string) {
   const p = here();
   const station=STATIONS.find(s=>nearStop(p,s));
   const room=inside(currentPlace);
-  const label = room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
+  const label = outer(currentPlace)?islands.find(i=>i.id===currentPlace)!.name:room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
     station ? station.name : p.y>=COAST_START?"Pearl Beach":inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
@@ -378,16 +386,25 @@ let lastRoute = "";
 function drawFrame(now:number) {
   const stamp = Date.now();
   const me = self();
-  const townView = isTown();
+  const townView = isTown(),isle=outer(currentPlace);
+  const outside=townView || isle;
   const position = here();
   const moving = pendingActions.some(a=>a.kind==="walk" || a.kind==="move") ||
     completedWalkSteps(me.stepDurationsMs ?? [],stamp-(me.pathStartedAt ?? 0)) < (me.path?.length??0);
-  hall.update(position,moving);
+  hall.update(position,moving || hallTime<hallArrival);
   const sample=cityStream.sample(stamp);
+  const crossing=passage.render(sample?.clock??0);
+  worldLayer.visible=!crossing;
+  if(crossing) {
+    lamps.visible=false;
+    lastFrame=now;
+    soundscape(undefined,camera??position,people.fleet,false,undefined,crossing);
+    return;
+  }
   driving.update(position,moving,sample?.vehicles,sample?.clock);
   const frame=townView?sample:undefined;
   phone.update(position,frame,townView);
-  const watching=explore.update(position,moving,townView,frame);
+  const watching=explore.update(position,moving,townView,frame,isle);
   const riders=[...(frame?.riders.filter(r=>r.vehicle && !r.npc)??[]),
     ...(frame?.drivers??[]).filter(d=>frame!.cars[d.index]?.[2]!=="depot").map(d=>({id:d.id,vehicle:"owned/"+d.id,mode:"car"}))];
   const pointFor=(id:string)=>{
@@ -401,11 +418,11 @@ function drawFrame(now:number) {
   const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
-  const free=surveying.focus(camera,townView?{x:currentMap.width,y:currentMap.height}:undefined);
+  const free=surveying.focus(camera,outside?{x:currentMap.width,y:currentMap.height}:undefined);
   camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
-    ...(free || aboard || deckPoint || (townView ? foot(watching ?? position,true) : {x:240,y:175})),
-    anchor:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : townView ? .64 : .5,
-    scale:townView ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
+    ...(free || aboard || deckPoint || (outside ? foot(watching ?? position,true) : {x:240,y:175})),
+    anchor:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : outside ? .64 : .5,
+    scale:outside ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940)) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
   },now-lastFrame,reducedMotion);
   if(free) {camera.x=free.x;camera.y=free.y;}
   const {scale}=camera;
@@ -413,7 +430,7 @@ function drawFrame(now:number) {
   worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
   const elapsedFrame=Math.max(0,now-lastFrame);
   lastFrame = now;
-  const climate=sky(frame?.clock,width,height);
+  const climate=sky(isle?sample?.clock:frame?.clock,width,height,sample?.date);
   lamps.visible=townView && !!climate?.night;
   lamps.position.copyFrom(worldLayer.position);
   lamps.scale.copyFrom(worldLayer.scale);
@@ -426,6 +443,19 @@ function drawFrame(now:number) {
   const visible = members.length ? members : [me];
   const players = visible.map(m => cafeMap.seats.get(m.seatId ?? "")?.position ??
     positionAlongWalk(m,stamp,false) ?? myPosition);
+  depthLayer.visible=!isle;
+  islandScene(currentPlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
+    !isle?[]:visible.flatMap((m,i)=>passage.waiting.has(m.id)?[]:[{...players[i],id:m.id,name:m.id===memberId?"You":m.displayName,
+      role:({avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum"} as Record<string,string>)[m.avatar??""]??(m.id==="ben"?"blue":"red"),
+      moving:completedWalkSteps(m.stepDurationsMs??[],stamp-(m.pathStartedAt??0))<(m.path?.length??0)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0);
+  if(isle) {
+    destinationMarker.visible=false;
+    people.finish();
+    soundscape(undefined,center,people.fleet,climate?.weather==="Rain",sample?.clock);
+    updateLocationLabel();
+    buy.hidden=true;
+    return;
+  }
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,center,width/scale,height/scale,climate);
   soundscape(frame,center,people.fleet,climate?.weather==="Rain");
@@ -438,7 +468,7 @@ function drawFrame(now:number) {
     people.draw(jobPose(npc,stamp,reducedMotion),townView);
   }
   for (const [i,m] of visible.entries()) {
-    if(driving.aboard(m.id) || (townView && m.id===memberId && driving.seated && !mine)) {
+    if(passage.waiting.has(m.id) || driving.aboard(m.id) || (townView && m.id===memberId && driving.seated && !mine)) {
       if(m.id===memberId) destinationMarker.visible=false;
       continue;
     }
@@ -624,11 +654,12 @@ function switchPlace(place: string, revision?: string): void {
     cityStream.clear();
     notice.hidden = true;
     surveying.reset();
+    hallTime=hallArrival=0;
     currentPlace = place;
     const garage=deckAt(place);
     const room=inside(place);
-    currentMap = room?interiorMap(room):garage?deckMap(garage):maps.get(place) ?? cafeMap;
-    currentScene = scenes.get(place) ?? cafeScene;
+    currentMap = outer(place)?islandMap(place):room?interiorMap(room):garage?deckMap(garage):maps.get(place) ?? cafeMap;
+    currentScene = outer(place)?townSquareScene:scenes.get(place) ?? cafeScene;
     camera = undefined;
     clearKeyboardIntent();
     movementReadyAt = 0;
@@ -747,6 +778,7 @@ function handlePresence(payload: any): void {
   }
   driving.sync(currentPlace,payload.parking,payload.railClock);
   phone.sync(payload.residence);
+  passage.sync(payload.passport,payload.travelling);
   propertyUI.sync(currentPlace,payload.residence,payload.railClock);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];
@@ -858,7 +890,12 @@ function applyResult(result: any): void {
   const data = result.data ?? {};
   updateLocalRenderState(data, resultKind);
   if (resultKind === "buy") toast(data.item + " in your bag. " + data.tickets + " tickets left.");
-  if (resultKind === "walk") movementReadyAt = 0;
+  if (resultKind === "walk") {
+    movementReadyAt=0;
+    // Arrival is reserved when walking starts. Wait for the hall clock
+    // to pass the final step before requesting a fare or card load.
+    if(stationFor(currentPlace)) hallArrival=(data.startedAt??0)+totalWalkDurationMs(data.stepDurationsMs??[]);
+  }
   if (resultKind === "join" || resultKind === "reconnect") {
     if (data.place) {
       switchPlace(String(data.place), data.revision ? String(data.revision) : undefined);
@@ -954,6 +991,7 @@ function connect(): void {
       return;
     }
     if (payload?.type==="hall") {
+      if(payload.place===currentPlace) hallTime=payload.serverNow;
       if (payload.place===currentPlace) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
       return;
     }
@@ -1013,6 +1051,13 @@ function clearKeyboardIntent(): void {
 
 window.addEventListener("keydown", (event) => {
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
+  if(outer(currentPlace) && !event.repeat && ["m","p","e"].includes(event.key.toLowerCase())) {
+    event.preventDefault();
+    const at=here(),{air,port}=terminals(currentPlace);
+    passage.open(event.key.toLowerCase()!=="e"?"bus":manhattan(at,air)<=3?"flight":
+      manhattan(at,port)<=3?"ferry":metroStops.some(p=>manhattan(p,at)<=3)?"metro":"bus");
+    return;
+  }
   if(isTown() && !event.repeat && ["m","p"].includes(event.key.toLowerCase())) {
     event.preventDefault();phone.open(event.key.toLowerCase()==="m"?"city":undefined);return;
   }
@@ -1274,6 +1319,8 @@ async function start() {
   sceneLayer.addChild(propertyUI.root);
   sceneLayer.addChild(driving.root);
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
+  islandScene=metropolis(worldLayer,textures,dolls);
+  passage=islandRoutes(send,walkTo,()=>currentPlace,here,toast,(point,name)=>phone.transfer(point,name));
   depthLayer = worldLayer.addChild(new PIXI.Container());
   depthLayer.enableRenderGroup();
   depthLayer.sortableChildren = true;
@@ -1310,6 +1357,17 @@ async function start() {
       y:(event.clientY-rect.top)*app.screen.height/rect.height
     });
     if (stationFor(currentPlace)) return hall.click(p);
+    if(outer(currentPlace) || isTown()) {
+      const point=pickTile(p,projectionHeight),{port,air}=terminals(currentPlace);
+      if(manhattan(point,port)<4) return passage.open("ferry");
+      if(manhattan(point,air)<4) return passage.open("flight");
+      if(outer(currentPlace)) {
+        if(metroStops.some(stop=>manhattan(point,stop)<3)) return passage.open("metro");
+        return walkTo(point);
+      }
+      const exit=yards.find(y=>y.to && manhattan(point,y.point)<4);
+      if(exit) return passage.open("bus",exit.to);
+    }
     if (propertyUI.click(p)) return;
     if ((isTown() && !explore.booked || deckAt(currentPlace)) && driving.click(p)) return;
     const chair = !isTown() && cafeScene.seats.find(s => s.position.x === Math.floor(p.x/TILE) && s.position.y === Math.floor(p.y/TILE));

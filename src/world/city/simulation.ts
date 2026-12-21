@@ -1,3 +1,4 @@
+import {enterPassage} from "./islandLinks.js";
 import {Households} from "./households.js";
 import {Residences} from "./residences.js";
 import {PlayerCars} from "./playerCars.js";
@@ -50,6 +51,7 @@ export class City {
   private readonly waves=new Map<string,number>();
   private serial=0;
   clock=0;
+  date?:string;
 
   constructor(private random:()=>number=Math.random,count=308,leases=new Residences(),cars=new PlayerCars()) {
     this.residents=population(random,count);
@@ -62,7 +64,14 @@ export class City {
     let job:Job|undefined;
     if (line.mode!=="train") {
       // Pool bus passengers on the same trip. A cab is exclusive.
-      job=line.mode==="bus"?this.jobs.find(j=>(j.line===line || line.hail && j.line?.id===line.id) && ["waiting","responding"].includes(j.stage)):undefined;
+      if(line.mode==="bus") job=this.jobs.find(j=>{
+        if(j.line!==line && (!line.hail || j.line?.id!==line.id)) return false;
+        if(j.stage==="waiting" || j.stage==="responding") return true;
+        // Scheduled passengers are already at the curb. A second request
+        // can arrive after dispatch, while the bus is still boarding.
+        return !line.hail && j.stage==="helping" && j.car?.state==="service" &&
+          j.car.serviceTime<profiles.bus.dwell-1;
+      });
       if(job?.line?.hail && line.hail) job.line.hail.readyAt=Math.max(job.line.hail.readyAt,line.hail.readyAt);
       if (!job) {
         if (npc && this.jobs.some(j=>j.line===line && j.stage!=="unloading")) return false;
@@ -180,7 +189,7 @@ export class City {
     for (let remaining=streetTime;remaining>0;remaining-=100) {
       const tick=Math.min(100,remaining),dt=tick/1000;
       this.clock+=tick;
-      const sky=climateAt(this.clock);
+      const sky=climateAt(this.clock,this.date);
       parkStep(this.fleet,dt,this.clock);
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
       for (const c of this.residents) walkCitizen(c,dt*(1-.22*sky.cover-.055*sky.wet),this.random,line=>this.book(c.id,line,c));
@@ -202,6 +211,7 @@ export class City {
       const pedestrians=this.residents.filter(c=>!c.busy && CITY_ROADS.some(r=>
         Math.abs((r.vertical?c.x:c.y)-r.centerY)<1.8));
       stepTraffic(this.fleet,[...players,...pedestrians],this.clock,sky.grip);
+      for(const v of this.fleet) if(v.state==="depot") enterPassage(v,this.clock);
     }
   }
 
@@ -218,7 +228,7 @@ export class City {
       }
     }
     const seconds=this.clock/1000;
-    return {type:"city",clock:this.clock,serverNow,windows:this.homes.lights(),
+    return {type:"city",clock:this.clock,date:this.date,serverNow,windows:this.homes.lights(),
       drivers:this.fleet.flatMap((v,index)=>v.owner?[{index,id:v.state!=="depot" && visible(v.owner)?v.owner:"",model:v.model!}]:[]),
       cars:this.fleet.map(v=>{
         const pose=rampPose(v),p=v.owner && v.state==="depot"?{x:0,y:0}:pose??worldPosition(v);

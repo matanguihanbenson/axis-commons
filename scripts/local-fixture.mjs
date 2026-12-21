@@ -44,7 +44,7 @@ async function waitForServer(port) {
 export async function testWorld(options = {}, nodeArgs = []) {
   const port = await reservePort();
   const server = spawn(process.execPath, [...nodeArgs, "dist/src/server.js"], {
-    stdio: "ignore", env: { ...process.env, ...options, PORT: String(port) }
+    stdio: ["ignore","ignore","inherit"], env: { ...process.env, ...options, PORT: String(port) }
   });
   try {
     await waitForServer(port);

@@ -1,3 +1,5 @@
+import {portalTo} from "../../../src/world/city/islandLinks.js";
+import {islands} from "../../../src/world/city/archipelago.js";
 import { Container, Graphics, Text } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { CITY_ROADS } from "../../../src/world/city/cityLayout.js";
@@ -22,7 +24,8 @@ function label(root:Container,text:string,y:number,tint:number) {
 export const yards=CITY_ROADS.flatMap(r=>yardEnds.map(end=>({
   point:r.vertical?{x:r.centerY,y:end}:{x:end,y:r.centerY},
   near:end===yardEnds[0],
-  name:r.id==="station-avenue"?"BUS DEPOT":r.id==="plaza-avenue"?"TAXI GARAGE":"TRANSIT"
+  to:r.id==="station-avenue" || r.id==="plaza-avenue"?undefined:portalTo(!!r.vertical,end===yardEnds[0]?-1:1),
+  name:r.id==="station-avenue"?"BUS DEPOT":r.id==="plaza-avenue"?"TAXI GARAGE":islands.find(i=>i.id===portalTo(!!r.vertical,end===yardEnds[0]?-1:1))!.name.toUpperCase()
 })));
 
 export function depotArt(key:string,depth:Container,objects:Container[]) {

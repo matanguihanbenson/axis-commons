@@ -25,7 +25,7 @@ export function atmosphere(stage:Container,world:Container,reduced:boolean) {
   const streaks:TilingSprite[]=[];
   const caption=document.getElementById("almanac")!;
   let last=-1,particles=false;
-  return (clock:number|undefined,w:number,h:number)=>{
+  return (clock:number|undefined,w:number,h:number,date?:string)=>{
     sky.visible=clock!==undefined;
     if(clock===undefined) {
       world.tint=0xffffff;
@@ -34,10 +34,10 @@ export function atmosphere(stage:Container,world:Container,reduced:boolean) {
       last=-1;
       return;
     }
-    const skyState=climateAt(clock);
+    const skyState=date?climateAt(clock,date):climateAt(clock);
     const {season,weather,phase,time,tint}=skyState;
     world.tint=tint;
-    const label=[time,phase,skyState.month.slice(0,3),season,weather].join(" · ");
+    const label=[time,phase,date??skyState.month.slice(0,3),season,weather].join(" · ");
     if(caption.textContent!==label) caption.textContent=label;
     if(reduced) return skyState;
     const rain=weather==="Rain" || weather==="Drizzle";
