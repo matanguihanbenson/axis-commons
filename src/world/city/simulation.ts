@@ -10,7 +10,8 @@ import { CITY_ROADS } from "./cityLayout.js";
 import { stepTraffic, worldPosition } from "./traffic.js";
 import { cancelJob, pickup, report, stepJob, streetActors, view, type Job } from "./dispatch.js";
 import { encounter, population, pose, pursue, react, resume, walkCitizen, type Citizen } from "./residents.js";
-import { departure, trainAt, trains, railSign, type Line } from "./transit.js";
+import { profiles } from "./trafficRoutes.js";
+import { doorFraction, departure, trainAt, trains, railSign, type Line } from "./transit.js";
 import type { ActorPose, CityFrame } from "./frame.js";
 
 function vehiclePath(booking:Booking) {
@@ -209,7 +210,8 @@ export class City {
       drivers:this.fleet.flatMap((v,index)=>v.owner?[{index,id:v.state!=="depot" && visible(v.owner)?v.owner:"",model:v.model!}]:[]),
       cars:this.fleet.map(v=>{
         const pose=rampPose(v),p=v.owner && v.state==="depot"?{x:0,y:0}:pose??worldPosition(v);
-        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),pose?.heading??v.journey?.heading,v.journey?.label,v.berth?.motion?v.berth.depth:undefined,Math.round(v.speed*10)/10];
+        return [p.x,p.y,v.state,v.request,v.direction,Number(!!v.road.vertical),pose?.heading??v.journey?.heading,v.journey?.label,v.berth?.motion?v.berth.depth:undefined,Math.round(v.speed*10)/10,
+          v.state==="service" && v.kind!=="private" ? doorFraction(v.serviceTime,profiles[v.kind].dwell) : undefined];
       }),
       actors,calls:this.jobs.map(view),waves:[...this.waves.keys()],
       riders:[...this.bookings.values()].filter(b=>!this.halls.inside(b.id) && (b.npc || visible(b.id))).map(b=>({

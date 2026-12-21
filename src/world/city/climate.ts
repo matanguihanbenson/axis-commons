@@ -45,8 +45,8 @@ for(let i=6*1440;i<=yearMinutes*2;i++) {
   surface=deposit(surface.water,surface.snow,conditions(m),1/60);
 }
 const light=[
-  [0,0x7f84bd],[4.5,0x767fb7],[5.8,0xdf93a2],[7,0xffd3ac],[8.5,0xfff9ed],
-  [12,0xffffff],[15.5,0xfff7eb],[17.6,0xffbc81],[18.5,0xea8791],[19.6,0x8588bd],[24,0x7f84bd]
+  [0,0x827985],[4.5,0x776f7c],[5.8,0xdf93a2],[7,0xffd3ac],[8.5,0xfff9ed],
+  [12,0xffffff],[15.5,0xfff7eb],[17.6,0xffbc81],[18.5,0xe99782],[19.6,0x947c87],[24,0x827985]
 ];
 export function climateAt(ms:number) {
   const minute=(ms%YEAR_MS/1000+2*1440+480)%yearMinutes;

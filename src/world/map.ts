@@ -98,7 +98,7 @@ export function createTownSquareMap(): TileMap {
 
   return {
     id: TOWN_SQUARE_ID,
-    revision: "town-square-isometric-v8",
+    revision: "town-square-isometric-v9",
     width,
     height,
     spawn: { ...TOWN_SQUARE_SPAWN },
@@ -123,12 +123,14 @@ export function manhattan(a: Point, b: Point): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
 
-function octileDistance(a: Point, b: Point): number {
-  const dx = Math.abs(a.x - b.x);
-  const dy = Math.abs(a.y - b.y);
-  const diagonal = Math.min(dx, dy);
-  return Math.max(dx, dy) - diagonal + diagonal * Math.SQRT2;
+// Searches run synchronously. Reuse numeric scratch space, with a fresh stamp
+// per search so changing occupants, doors or maps never reuses stale paths.
+function scratch(size:number) {
+  return {checked:new Int32Array(size),closed:new Int32Array(size),discovered:new Int32Array(size),
+    cost:new Float64Array(size),parent:new Int32Array(size),stamp:0};
 }
+let work=scratch(0);
+const townKeys=new Array<string>(TOWN_SQUARE_WIDTH*TOWN_SQUARE_HEIGHT);
 
 export function findPath(
   map: TileMap,
@@ -148,10 +150,25 @@ export function findPath(
     return [];
   }
 
-  // The expanded town has thousands of reachable tiles. Queue improved costs and
-  // discard stale entries on pop instead of scanning the whole frontier per step.
-  const open: { point: Point; score: number }[] = [{ point: start, score: octileDistance(start,goal) }];
-  function push(point: Point, score: number) {
+  const {width,height}=map;
+  if(work.cost.length<width*height || work.stamp===0x7fffffff) work=scratch(width*height);
+  const stamp=++work.stamp;
+  const {checked,closed,discovered,cost,parent}=work;
+  const first=start.y*width+start.x,last=goal.y*width+goal.x;
+  function legal(x:number,y:number) {
+    if(x<0 || y<0 || x>=width || y>=height) return false;
+    const index=y*width+x;
+    if(Math.abs(checked[index])!==stamp) {
+      const id=width===TOWN_SQUARE_WIDTH && height===TOWN_SQUARE_HEIGHT ?
+        (townKeys[index]??=x+","+y) : x+","+y;
+      checked[index]=map.walkable.has(id) && !blocked.has(id)?stamp:-stamp;
+    }
+    return checked[index]===stamp;
+  }
+  discovered[first]=stamp;
+  cost[first]=0;
+  const open=[{point:first,score:0}];
+  function push(point:number,score:number) {
     let i = open.length;
     while (i > 0) {
       const parent = (i - 1) >> 1;
@@ -176,64 +193,32 @@ export function findPath(
     open[i] = tail;
     return result;
   }
-  const cameFrom = new Map<string, string>();
-  const gScore = new Map<string, number>([[startKey, 0]]);
-  const closed = new Set<string>();
-
-  while (open.length > 0) {
-    const current = pop();
-    const currentKey = `${current.x},${current.y}`;
-    if (closed.has(currentKey)) continue;
-    closed.add(currentKey);
-
-    if (currentKey === goalKey) {
-      const path: Point[] = [];
-      let key = currentKey;
-      while (key !== startKey) {
-        const [x, y] = key.split(",").map(Number);
-        path.unshift({ x, y });
-        key = cameFrom.get(key)!;
-      }
-      return path;
+  while(open.length) {
+    const current=pop();
+    if(closed[current]===stamp) continue;
+    closed[current]=stamp;
+    if(current===last) {
+      const path:Point[]=[];
+      for(let i=current;i!==first;i=parent[i]) path.push({x:i%width,y:Math.floor(i/width)});
+      return path.reverse();
     }
-
-    for (let dy = -1; dy <= 1; dy += 1) {
-      for (let dx = -1; dx <= 1; dx += 1) {
-        if (dx === 0 && dy === 0) {
-          continue;
-        }
-        const neighbor = { x: current.x + dx, y: current.y + dy };
-        const neighborKey = `${neighbor.x},${neighbor.y}`;
-        if (closed.has(neighborKey)) {
-          continue;
-        }
-        if (!isWalkable(map, neighbor) || blocked.has(neighborKey)) {
-          continue;
-        }
-        const diagonal = dx !== 0 && dy !== 0;
-        if (diagonal) {
-          const sideA = `${current.x + dx},${current.y}`;
-          const sideB = `${current.x},${current.y + dy}`;
-          if (
-            blocked.has(sideA) ||
-            blocked.has(sideB) ||
-            !isWalkable(map, { x: current.x + dx, y: current.y }) ||
-            !isWalkable(map, { x: current.x, y: current.y + dy })
-          ) {
-            continue;
-          }
-        }
-
-        const tentative = (gScore.get(currentKey) ?? Infinity) + (diagonal ? Math.SQRT2 : 1);
-        if (tentative < (gScore.get(neighborKey) ?? Infinity)) {
-          cameFrom.set(neighborKey, currentKey);
-          gScore.set(neighborKey, tentative);
-          push(neighbor, tentative + octileDistance(neighbor, goal));
-        }
-      }
+    const x=current%width,y=Math.floor(current/width);
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+      if(!dx && !dy) continue;
+      const nx=x+dx,ny=y+dy,next=ny*width+nx;
+      if(closed[next]===stamp || !legal(nx,ny)) continue;
+      const diagonal=dx!==0 && dy!==0;
+      if(diagonal && (!legal(nx,y) || !legal(x,ny))) continue;
+      const tentative=cost[current]+(diagonal?Math.SQRT2:1);
+      if(discovered[next]===stamp && tentative>=cost[next]) continue;
+      discovered[next]=stamp;
+      parent[next]=current;
+      cost[next]=tentative;
+      const ax=Math.abs(nx-goal.x),ay=Math.abs(ny-goal.y),short=Math.min(ax,ay);
+      const octile=Math.max(ax,ay)-short+short*Math.SQRT2;
+      push(next,tentative+octile);
     }
   }
-
   return null;
 }
 

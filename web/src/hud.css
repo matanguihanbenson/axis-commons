@@ -85,6 +85,7 @@
 #phone.expanded .rim {display:none}
 #phone.expanded .atlasBody {display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:18px}
 #phone.expanded .rideTabs {position:absolute;right:70px;top:6px;width:238px}
+@media(min-width:820px){#phone.expanded #expandMap {bottom:auto;top:-53px;right:22px;}}
 #phone.expanded #places {max-height:48dvh}
 @media (max-width:1050px) {
   #rideStatus {bottom:6.7rem}

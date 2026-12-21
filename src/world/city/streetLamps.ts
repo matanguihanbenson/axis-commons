@@ -1,12 +1,12 @@
 import {CITY_ROADS} from "./cityLayout.js";
 import {garages} from "./parking.js";
-import {townSquareBlocked,townSquareTiles,TOWN_SQUARE_WIDTH,TOWN_SQUARE_HEIGHT} from "../townSquareLayout.js";
+import {townSquareBlocked,townSquareTiles,TOWN_SQUARE_WIDTH,COAST_START} from "../townSquareLayout.js";
 
 // The base sits at the kerb edge, outside both the traffic lanes and the
 // walkable centre of a pavement tile. Keep crossings and garage mouths clear.
 export const lampPosts=CITY_ROADS.flatMap(road=>{
   const posts=[];
-  const end=road.vertical?TOWN_SQUARE_HEIGHT:TOWN_SQUARE_WIDTH;
+  const end=road.vertical?COAST_START:TOWN_SQUARE_WIDTH;
   const axis=(u:number,v:number)=>road.vertical?{x:v,y:u}:{x:u,y:v};
   const cross=CITY_ROADS.filter(other=>!!other.vertical!==!!road.vertical);
   for(let s=2;s<end-1;s+=6) {

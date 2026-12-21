@@ -87,8 +87,14 @@ The browser test `npm run check:browser -- --garage` exercises the full trip. Ap
 
 Apartment residents occupy real units. Drivers leave a reserved car in B1, walk to the lift and head to their own floor. Pedestrians enter through the lobby. The same people can appear on both screens in a shared hallway. Their windows light only while they are home and awake after dusk. Player room activity stays private.
 
+## Pearl Beach
+
+Press **P**, search for **Pearl Beach**, then choose a taxi or bus. Your driver stops at a nearby curb and you walk the remaining distance automatically. The white-sand shoreline runs the length of the south coast. Follow the promenade to the food carts or walk along the surf. Select a beach umbrella and choose **Watch the waves**. Press **M** to see the beach and train stations.
+
+Trains, taxis and buses run day and night while the local world is active. Transit depots are open vehicle bays. Use the phone for a street pickup, or enter a station with your Skycard. Watch the doors slide or swing open when the vehicle stops.
+
 ## City lights
 
 Streetlights and illuminated windows start fading in at 17:12 and reach full strength at 18:30 on the city clock. They fade out from 05:48 to 07:00. The market, fountain, train cabins, station, headlamps and tail lamps light up after sunset. Rain adds reflections beneath the streetlights. Both players use the same clock.
 
-Run `npm run playtest:local -- --rooms` for the two-player room checks. The isolated browser tests support `--rides`, `--building`, `--garage` and `--night` after `npm run check:browser --`. The nighttime check samples evening weather without changing the running city's time.
+Run `npm run playtest:local -- --rooms` for the two-player room checks. The isolated browser tests support `--rides`, `--building`, `--garage`, `--coast` and `--night` after `npm run check:browser --`. The nighttime check samples evening weather without changing the running city's time.

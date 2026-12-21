@@ -1,4 +1,4 @@
-import { glow } from "./nightFX.js";
+import { glow, headlight } from "./nightFX.js";
 import { axes } from "./motorArt.js";
 import { turnFrame } from "./atlas.js";
 import type { climateAt } from "../../../src/world/city/climate.js";
@@ -71,89 +71,79 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   let calls:StreetCall[]=[];
   const hits: Array<{root:Container; pose:ActorPose; call?:StreetCall}> = [];
   let waves:string[]=[];
+  const drawn=new Set<Container>();
   const people = new Map<string, ReturnType<typeof person>>();
   const fleet = cityFleet();
-  const signals: Array<Point & {vertical:boolean; root:Container; red:Graphics; green:Graphics}> = [];
-  for (const {centerY:x} of CROSS_TRAFFIC) for (const {centerY:y} of TRAFFIC_ROADS) {
-    for (const vertical of [true,false]) {
+  const signals:Array<Point & {vertical:boolean;p:Point;center:Point;view?:ReturnType<typeof signal>}>=[];
+  for(const {centerY:x} of CROSS_TRAFFIC) for(const {centerY:y} of TRAFFIC_ROADS) {
+    for(const vertical of [true,false]) {
       const p={x:x+(vertical?1.75:-1.75),y:y-1.75};
-      const root = layer.addChild(new Container());
-      root.position.copyFrom(foot(p,true));
-      root.zIndex=depthKey(p,2);
-      root.addChild(new Graphics().rect(-4,-72,8,72).rect(-10,-8,20,9).rect(-12,-92,24,43).fill(0x392f40)
-        .rect(-2,-48,3,38).fill(0xada1a0));
-      const red=root.addChild(new Graphics().rect(-6,-86,12,12).fill(0xff5238));
-      const green=root.addChild(new Graphics().rect(-6,-67,12,12).fill(0x59ffae));
-      signals.push({x,y,vertical,root,red,green});
+      signals.push({x,y,vertical,p,center:foot(p,true)});
     }
+  }
+  function signal(p:Point) {
+    const root = layer.addChild(new Container());
+    root.position.copyFrom(foot(p,true));
+    root.zIndex=depthKey(p,2);
+    root.addChild(new Graphics().rect(-4,-72,8,72).rect(-10,-8,20,9).rect(-12,-92,24,43).fill(0x392f40)
+      .rect(-2,-48,3,38).fill(0xada1a0));
+    const red=root.addChild(new Graphics().rect(-6,-86,12,12).fill(0xff5238));
+    const green=root.addChild(new Graphics().rect(-6,-67,12,12).fill(0x59ffae));
+    return {root,red,green};
   }
   let coat="";
   let ambient=0xffffff;
   const makeCar = (car:typeof fleet[number]) => {
     const root = layer.addChild(new Container());
-    if (car.road.vertical) root.scale.x=-1;
-    const key = car.kind==="private"?"auto"+car.model:car.kind==="police"?"policeCar":car.kind;
+    const bus=car.kind==="bus",van=car.kind==="ambulance";
+    const half=car.length*32,scale=half/(bus?44:van?31:23);
     const shadow = root.addChild(new Graphics());
-    const width = (car.length + .55) * (car.kind==="bus"?52:58);
-    shadow.ellipse(0, 0, width*.52, width*.142).fill({color:0x14202c,alpha:.36});
-    shadow.rotation = .44;
-    const beams=root.addChild(new Graphics());
+    shadow.ellipse(0,0,half*1.13,27).fill({color:0x231932,alpha:.36});
+    const beams=root.addChild(new Container());
+    const pair=[headlight(beams),headlight(beams)];
     const spray=root.addChild(new Graphics());
-    const body = root.addChild(new Sprite(frames.get(key)));
-    body.anchor.set(.5,.7);
-    body.scale.set(width / body.texture.width);
-    const cabin=root.addChild(new Sprite());
-    cabin.anchor.set(.5,.7);
-    beams.blendMode="add";
-    const lamps=[-1,1].map(()=>[glow(root,0,0,91,86,0xffce67,.4),glow(root,0,0,65,52,0xff3c24,.48)]);
-    const bulbs=root.addChild(new Graphics());
-    bulbs.blendMode="add";
-    // Match the wheel axis in each atlas frame to the street's 2:1 projection.
-    let facing=0,lastYaw=Infinity;
-    const orient=(yaw=0)=>{
-      if(facing===car.direction && lastYaw===yaw) return;
-      facing=car.direction;lastYaw=yaw;
-      const {along,across}=axes(yaw);
-      const name=car.kind==="private"?turnFrame(frames,car.model!,facing<0,yaw):key+(facing===1?"":"Back");
-      body.texture=frames.get(name)!;
-      body.scale.set(width/(car.kind==="private"?72:body.texture.width));
-      shadow.rotation=Math.atan2(across*.5,along);
-      shadow.scale.x=Math.hypot(along,across*.5)/Math.hypot(1,.5);
-      const slope=car.kind==="bus"?(car.direction===1 ? .42:.43):car.kind==="ambulance" ? .435:.5;
-      body.skew.y=Math.atan(.5-slope);
-      cabin.texture=frames.get(name+"Lit")!;
-      cabin.scale.copyFrom(body.scale);
-      cabin.skew.copyFrom(body.skew);
-      cabin.alpha=1;
-      const sign=car.direction;
-      const nose=sign*width*(car.kind==="bus"?.384:.34);
-      beams.clear();
-      bulbs.clear();
-      for (const [i,offset] of [-19,19].entries()) {
-        const x=nose*along+offset*across,y=(nose*across-offset*along)*.5-11;
-        lamps[i][0].position.set(x,y);lamps[i][1].position.set(-x,-y-24);
-        // Short overlapping fans taper into the asphalt instead of ending
-        // at an equally bright edge across the whole lane.
-        for(let j=1;j<=9;j++) {
-          const t=j/9,spread=12+t*39;
-          const u=x+sign*183*t*along,w=y+sign*91.5*t*across+12;
-          beams.poly([x,y,u-spread*across,w+spread*.5*along,u+spread*across,w-spread*.5*along])
-            .fill({color:0xffedbc,alpha:.048});
-        }
-        bulbs.circle(x,y,12).fill({color:0xffd056,alpha:.31});
-        bulbs.rect(x-6,y-4,12,8).fill(0xfffee1);
-        bulbs.rect(-x-6,-y-29,12,8).fill(0xff3b25);
-      }
-      lights.x=width*(car.direction===1 ? .06:-.06);
-    };
-    const lights = root.addChild(new Graphics());
-    if (car.kind === "ambulance" || car.kind === "police") {
-      lights.position.set(width * (car.direction === 1 ? .06 : -.06), body.height * -.46);
-      for (const x of [-8,8]) lights.circle(x,0,6).fill(x < 0 ? 0xff533d : 0x8ccfff).circle(x,0,3).fill(0xfff5d6);
+    const body = root.addChild(new Sprite()),cabin=root.addChild(new Sprite());
+    for(const art of [body,cabin]) {art.anchor.set(.5,.7);art.scale.set(scale);}
+    const lamps=root.addChild(new Container());
+    const halos=[-1,1].map(()=>glow(lamps,0,0,66,50,0xffce89,.52));
+    const bulbs=lamps.addChild(new Graphics());
+    const lights=root.addChild(new Graphics());
+    if(van || car.kind==="police") {
+      for(const x of [-7,7]) lights.circle(x,0,6).fill(x<0?0xff533d:0x82baff).circle(x,0,3).fill(0xfff5d6);
     }
-    return {root,car,lights,beams,bulbs,lamps,body,cabin,spray,orient,target:"",yaw:0};
+    let facing=0,lastYaw=Infinity,lastDoor=-1;
+    const orient=(yaw:number,door:number)=>{
+      if(facing===car.direction && lastYaw===yaw && lastDoor===door) return;
+      facing=car.direction;lastYaw=yaw;lastDoor=door;
+      const {along,across}=axes(yaw);
+      const name=turnFrame(frames,car.model??0,facing<0,yaw,car.kind==="private"?undefined:car.kind,door);
+      body.texture=frames.get(name)!;
+      cabin.texture=frames.get(name+"Lit")!;
+      shadow.rotation=Math.atan2(across*.5,along);
+      const length=Math.hypot(along,across*.5);
+      shadow.scale.x=length/Math.hypot(1,.5);
+      const back=facing<0;
+      bulbs.clear();
+      for(const [i,side] of [-1,1].entries()) {
+        const lateral=side*6.5*scale;
+        const beam=pair[i];
+        beam.position.set(facing*half*along-lateral*across,(facing*half*across+lateral*along)*.5-6);
+        beam.rotation=Math.atan2(facing*across*.5,facing*along);
+        beam.setSize(length*205,92/length);
+        // Only the two lamps on the visible end should show through the body.
+        const x=half*along-lateral*across,y=(half*across+lateral*along)*.5-scale*10;
+        halos[i].position.set(x,y);
+        halos[i].tint=back?0xff3b19:0xffcc77;
+        if(across>.11) bulbs.roundRect(x-5,y-3,10,6,2).fill(back?0xff422b:0xfff9d8);
+        halos[i].visible=across>.11;
+      }
+      const roof=facing*scale*(van?20:-3);
+      lights.position.set(roof*along,roof*across*.5-scale*(van?34:25));
+    };
+    return {root,car,lights,beams,lamps,body,cabin,spray,orient,target:"",yaw:0,door:0,seen:0};
   };
-  const cars=fleet.map(makeCar);
+  const cars=new Map<number,ReturnType<typeof makeCar>>();
+  const visible:ReturnType<typeof makeCar>[]=[];
   function draw(pose: ActorPose, town: boolean, name?: string, mine = false, call?:StreetCall) {
     const { id, sprite, action, facing, phase } = pose;
     let view = people.get(id);
@@ -162,7 +152,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       people.set(id, view);
     }
     const { root, art } = view;
-    root.visible = true;
+    root.visible = true;drawn.add(root);
     const boarding=waiting.get(id);
     const parent=boarding?platform:layer;
     if (root.parent!==parent) parent.addChild(root);
@@ -212,12 +202,19 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     }
   }
   function traffic(frame:CityFrame|undefined, focus:Point,width:number,height:number,climate?:ReturnType<typeof climateAt>) {
-    for (const view of people.values()) view.root.visible=false;
+    for(const root of drawn) root.visible=false;
+    drawn.clear();
     hits.length=0;
     const town=!!frame;
     const now=frame?.clock??0;
+    for(const view of visible) view.root.visible=false;
+    visible.length=0;
+    for(const [i,v] of cars) if(now-v.seen>12000 || !town) {
+      v.root.destroy({children:true});
+      cars.delete(i);
+    }
     const showers=climate?.weather==="Rain" || climate?.weather==="Drizzle";
-    ambient=climate?.night?0xe1d1ec:climate?.tint??0xffffff;
+    ambient=climate?.night?0xf3d7bf:climate?.tint??0xffffff;
     coat=climate?.season==="Winter"?"winter":showers?"rain":"";
     calls=frame?.calls??[];
     waves=frame?.waves??[];
@@ -229,33 +226,33 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       }
       for(const {index,id,model} of frame.drivers??[]) {
         if(fleet[index]?.owner===id && fleet[index].model===model) continue;
-        cars[index]?.root.destroy({children:true});
+        cars.get(index)?.root.destroy({children:true});cars.delete(index);
         const v=parked(garages[0],garages[0],model);
         v.owner=id;v.id="owned/"+id;
-        fleet[index]=v;cars[index]=makeCar(v);
+        fleet[index]=v;
       }
-      for(let i=frame.cars.length;i<cars.length;i++) fleet[i].state="depot";
-      frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target,ramp,speed],i)=>{
-        const view=cars[i];
-        // Select the closest compass frame and blend the remaining angle
-        // from the projected tangent, keeping the wheels over the curve.
-        let spin=0;
+      frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target,ramp,speed,door],i)=>{
+        if(state==="depot" || !fleet[i]) return;
+        const p=foot({x,y},true);
+        if(Math.abs(p.x-focus.x)>width*.5+300 || Math.abs(p.y-focus.y)>height*.7+240) return;
+        let view=cars.get(i);
+        if(!view) cars.set(i,view=makeCar(fleet[i]));
+        visible.push(view);
+        view.root.visible=true;
+        view.seen=now;
         view.yaw=0;
         if(heading!=null) {
           const dx=Math.cos(heading),dy=Math.sin(heading);
           vertical=Number(Math.abs(dy)>Math.abs(dx));
           direction=(vertical?dy:dx)>0?1:-1;
-          const angle=Math.atan2((dx+dy)*.5,dx-dy);
-          const base=Math.atan2(direction*.5,vertical?-direction:direction);
-          if(view.car.kind==="private") {
-            const yaw=Math.atan2(direction*(vertical?dx:dy),direction*(vertical?dy:dx));
-            const step=Math.PI/24;
-            view.yaw=Math.round(yaw/step)*step;
-          } else spin=Math.atan2(Math.sin(angle-base),Math.cos(angle-base))*.62;
+          const yaw=Math.atan2(direction*(vertical?dx:dy),direction*(vertical?dy:dx));
+          const step=Math.PI/48;
+          view.yaw=Math.round(yaw/step)*step;
         }
+        view.door=door && view.car.kind!=="private" ?
+          (reduced?Number(door>.5):Math.round(door*6)/6):0;
         view.target=target??"";
         view.root.alpha=1-(ramp??0)**2;
-        view.root.rotation=spin;
         view.root.scale.x=vertical?-1:1;
         Object.assign(fleet[i],{x,y,state,request,direction,speed:speed??0});
       });
@@ -265,25 +262,27 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
           (pose.opacity??1)>.001) draw(pose,true,undefined,false,calls.find(c=>c.id===pose.callId));
       }
     }
-    for (const {x,y,vertical,root,red,green} of signals) {
-      root.visible=town && Math.abs(root.x-focus.x)<width/2+20 && Math.abs(root.y-focus.y)<height*.68+100;
-      if (!root.visible) continue;
+    for(const post of signals) {
+      const {center,x,y,vertical}=post;
+      if(!town || Math.abs(center.x-focus.x)>=width/2+20 || Math.abs(center.y-focus.y)>=height*.68+100) {
+        if(post.view) post.view.root.visible=false;
+        continue;
+      }
+      const {root,red,green}=post.view??=signal(post.p);
+      root.visible=true;
       green.visible=avenueGreen(x,y,now)!==vertical;
       red.visible=!green.visible;
     }
-    for (const {root,car,lights,beams,bulbs,lamps,body,cabin,spray,orient,yaw} of cars) {
-      const center = foot(car,true);
-      root.visible = town && car.state!=="depot" && Math.abs(center.x-focus.x) < width*.5+300 && Math.abs(center.y-focus.y) < height*.7+240;
-      if (!root.visible) continue;
-      orient(yaw);
-      root.position.copyFrom(center);
+    for (const {root,car,lights,beams,lamps,body,cabin,spray,orient,yaw,door} of visible) {
+      orient(yaw,door);
+      root.position.copyFrom(foot(car,true));
       root.zIndex = depthKey(car,5);
       body.tint=climate?.tint??0xffffff;
       const dusk=climate?.lights??0;
       const running=Math.max(dusk,showers || climate?.weather==="Snow"?.73:0);
-      beams.visible=bulbs.visible=running>0;
-      beams.alpha=bulbs.alpha=running;
-      for(const pair of lamps) for(const bulb of pair) bulb.visible=running>.15;
+      beams.visible=lamps.visible=running>0;
+      beams.alpha=running*(.37+(climate?.wet??0)*.12);
+      lamps.alpha=running*(car.direction>0 || car.state==="brake" || car.state==="yield"?1:.62);
       cabin.visible=dusk>0;
       cabin.alpha=dusk*(car.kind==="bus"?.83:.65);
       spray.clear();
@@ -292,7 +291,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         for(let i=0;i<6;i++) {
           const t=(now/620+i/6)%1,side=i%2?1:-1;
           const behind=-car.direction*car.speed*37*t;
-          const x=behind+side*22,y=behind*.5-side*11;
+          const {along,across}=axes(yaw);
+          const x=behind*along+side*22*across,y=behind*.5*across-side*11*along;
           const r=(4+20*t)*wet;
           spray.ellipse(x,y,r,r*.5).stroke({color:0xd3f5ff,width:2.5,alpha:(1-t)*.8});
           const height=car.speed*22*t-72*t*t;
@@ -306,7 +306,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     const person = hits.filter(({root})=>Math.abs(p.x-root.x)<23 && p.y<root.y && p.y>root.y-77)
       .sort((a,b)=>b.root.zIndex-a.root.zIndex)[0];
     if (person) return {role:person.pose.sprite,home:person.pose.home,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
-    for (const {root,car,target} of cars) {
+    for (const {root,car,target} of visible) {
       if (!root.visible) continue;
       const x = (p.x-root.x)*root.scale.x;
       if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {

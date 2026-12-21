@@ -97,20 +97,33 @@ export function junction(car:TrafficVehicle,turn:Turn) {
   return car.road.vertical?car.road.centerY*1000+turn.road.centerY:turn.road.centerY*1000+car.road.centerY;
 }
 
+// The opposing lanes have matching offsets, so both tangencies are the
+// same distance from the curb. Give a longer wheelbase a wider path.
+export function turnInset(car:TrafficVehicle) {
+  return insideEdge+Math.max(.28,(car.length-1.3)*.32);
+}
+export function bendSpeed(car:TrafficVehicle,turn:Turn,grip:number) {
+  const near=car.direction*turn.direction*(car.road.vertical?-1:1)>0;
+  const offset=Math.abs(car.road.lastLaneY-car.road.centerY);
+  const radius=turnInset(car)+(near?-offset:offset);
+  return Math.min(car.cruise,Math.sqrt(radius*(car.kind==="bus"?1.03:1.55)*grip));
+}
+
 export function roundCorner(car:TrafficVehicle,dt:number,grip=1) {
   const route=car.journey!,turn=route.turns[0];
-  const a=turn.road.centerY-car.direction*insideEdge;
+  const a=turn.road.centerY-car.direction*turnInset(car);
   const b=car.direction===1?car.road.lastLaneY:car.road.firstLaneY;
   const c=turn.direction===1?turn.road.lastLaneY:turn.road.firstLaneY;
-  const d=car.road.centerY+turn.direction*insideEdge;
-  const t=route.curve??0;
-  const tangent=Math.hypot(2*(c-a)*(1-t),2*(d-b)*t);
-  car.speed=Math.min(1.85*Math.sqrt(grip),car.speed+dt*1.4*grip);
-  const u=Math.min(1,t+dt*car.speed/tangent);
-  car.x=a+(c-a)*u*(2-u);
-  car.y=b+(d-b)*u*u;
+  const d=car.road.centerY+turn.direction*turnInset(car);
+  const radius=Math.abs(c-a);
+  const speed=bendSpeed(car,turn,grip);
+  car.speed=Math.min(speed,car.speed+dt*1.4*grip);
+  const u=Math.min(1,(route.curve??0)+dt*car.speed/(radius*Math.PI/2));
+  const sin=Math.sin(u*Math.PI/2),cos=Math.cos(u*Math.PI/2);
+  car.x=a+(c-a)*sin;
+  car.y=b+(d-b)*(1-cos);
   route.curve=u;
-  const dx=(c-a)*(1-u),dy=(d-b)*u;
+  const dx=(c-a)*cos,dy=(d-b)*sin;
   route.heading=car.road.vertical?Math.atan2(dx,dy):Math.atan2(dy,dx);
   if(u<1) return;
   car.road=turn.road;

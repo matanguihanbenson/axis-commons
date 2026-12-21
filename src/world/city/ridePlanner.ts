@@ -1,6 +1,6 @@
 import type {Point} from "../../protocol.js";
 import {findPath,manhattan,type TileMap} from "../map.js";
-import {districtIndex,DISTRICTS,TOWN_SQUARE_CAFE_DOOR,TOWN_SQUARE_HEIGHT,TOWN_SQUARE_WIDTH,townSquareBlocked} from "../townSquareLayout.js";
+import {districtIndex,DISTRICTS,TOWN_SQUARE_CAFE_DOOR,COAST_START,TOWN_SQUARE_WIDTH,townSquareBlocked} from "../townSquareLayout.js";
 import {CITY_ROADS,CROSS_TRAFFIC,TRAFFIC_ROADS} from "./cityLayout.js";
 import type {Journey,Sign,Turn} from "./navigation.js";
 import {garages} from "./parking.js";
@@ -16,7 +16,7 @@ const crosses=(road:RoadBand)=>road.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
 const points: Curb[]=[];
 for(const road of CITY_ROADS) {
   const cross=crosses(road);
-  for(let at=5;at<(road.vertical?TOWN_SQUARE_HEIGHT:TOWN_SQUARE_WIDTH)-5;at++) {
+  for(let at=5;at<(road.vertical?COAST_START:TOWN_SQUARE_WIDTH)-5;at++) {
     if(cross.some(r=>Math.abs(r.centerY-at)<5) || !clearCrossing(road,at,"taxi")) continue;
     for(const direction of [1,-1] as const) {
       const y=road.centerY+direction*(road.vertical?-2:2);
@@ -107,7 +107,7 @@ export function phoneLine(map:TileMap,at:Point,target:Point,mode:StreetMode,occu
   const to=nearby(map,target,mode,new Set());
   const blocked=new Set([...occupied,key(TOWN_SQUARE_CAFE_DOOR)]);
   const from=nearby(map,at,mode,blocked);
-  const name=DISTRICTS[districtIndex(target)];
+  const name=target.y>=COAST_START?"Pearl Beach":DISTRICTS[districtIndex(target)];
   let best=Infinity,result:Line|undefined;
   for(const {curb:pickup,steps} of from) {
     // A tiny reduction in driving time should never mean a long walk.

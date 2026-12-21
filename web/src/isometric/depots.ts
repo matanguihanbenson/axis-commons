@@ -45,9 +45,19 @@ export function depotArt(key:string,depth:Container,objects:Container[]) {
       polygon(9,115,194,21,accent);
       for(const x of [17,113]) {
         polygon(x,0,82,107,ink);
-        polygon(x+5,0,72,98,0x374052);
-        for(let i=0;i<5;i++) polygon(x+6,80+i*5,70,2,0x728295);
-        polygon(x+32,100,18,5,0x7de4aa);
+        // Permanently open bays with a recessed apron and a lit interior.
+        polygon(x+4,0,74,99,0x151929);
+        polygon(x+6,24,70,69,0x272738);
+        polygon(x+8,44,66,49,0x393447);
+        polygon(x+8,76,66,15,0x6c5144);
+        polygon(x+17,81,48,4,0xffe4a1);
+        polygon(x+2,0,78,3,0xffc760);
+        for(const jamb of [x,x+77]) {
+          polygon(jamb,0,5,94,0x9b7656);
+          for(let i=0;i<3;i++) polygon(jamb,3+12*i,5,5,0xffcc56);
+        }
+        polygon(x+19,100,44,4,0xffe9a9);
+        polygon(x+34,109,14,5,0x82ed96);
       }
     }
     g.poly([-212,-156,0,-262,212,-156,0,-50]).fill(ink)
@@ -56,7 +66,7 @@ export function depotArt(key:string,depth:Container,objects:Container[]) {
       const x=-187+j*20,y=-160-j*10;
       g.moveTo(x,y).lineTo(x+185,y+92.5).stroke({width:5,color:0x8297a4});
     }
-    label(root,name,-143,accent);
+    label(root,name+" · 24H",-143,accent);
   }
   for(const [id,name,accent] of [["terminal","BUS TERMINAL",0x8dd8ff],["park","TAXI",0xffce5e]] as const) {
     const point=LINES.find(l=>l.from.id===id && l.mode===(id==="park"?"taxi":"bus"))!.from;

@@ -5,12 +5,12 @@ import type {StreetMode} from "../../../src/world/city/ridePlanner.js";
 import {climateAt} from "../../../src/world/city/climate.js";
 import {trains,trainAt} from "../../../src/world/city/transit.js";
 import {properties,property,type ResidenceView} from "../../../src/world/city/properties.js";
-import {DISTRICTS,districtIndex,districtStops,STATIONS,FAIR,ZOO,TOWN_SQUARE_WIDTH as size,
+import {DISTRICTS,districtIndex,districtStops,STATIONS,FAIR,ZOO,BEACH,COAST_START,TOWN_SQUARE_WIDTH,TOWN_SQUARE_HEIGHT as size,
   TOWN_SQUARE_CAFE_DOOR,TOWN_SQUARE_SPAWN,townSquareBlocked} from "../../../src/world/townSquareLayout.js";
 import {mapArt,type Markers} from "./cityMap.js";
 
 type Destination={name:string;point:Point};
-const district=(p:Point)=>DISTRICTS[districtIndex(p)]??"Waterfront";
+const district=(p:Point)=>p.y>=COAST_START?"Pearl Beach":DISTRICTS[districtIndex(p)]??"Waterfront";
 const distance=(p:Point,q:Point)=>Math.hypot(p.x-q.x,p.y-q.y);
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const label=(id:string,value:string)=>{
@@ -19,13 +19,14 @@ const label=(id:string,value:string)=>{
 };
 function land(p:Point) {
   for(let r=0;r<=8;r++) for(let x=p.x-r;x<=p.x+r;x++) for(let y=p.y-r;y<=p.y+r;y++) {
-    if(x<0 || y<0 || x>=size || y>=size || Math.abs(x-p.x)+Math.abs(y-p.y)>r) continue;
+    if(x<0 || y<0 || x>=TOWN_SQUARE_WIDTH || y>=size || Math.abs(x-p.x)+Math.abs(y-p.y)>r) continue;
     if(!townSquareBlocked.has(x+","+y)) return {x,y};
   }
 }
 const fixed:Destination[]=[
   {name:"West Gardens",point:{x:14,y:43}},{name:"Canopy Zoo",point:ZOO},{name:"Orchard Fair",point:FAIR},
   {name:"Liwasan Park",point:TOWN_SQUARE_SPAWN},{name:"Kape",point:TOWN_SQUARE_CAFE_DOOR},
+  {name:"Pearl Beach",point:BEACH},
   {name:"Market Street",point:{x:30,y:47}},{name:"Blossom Pier",point:{x:58,y:47}},
   {name:"Bus terminal",point:{x:36,y:22}},{name:"West General Hospital",point:{x:6,y:52}},
   {name:"East General Hospital",point:{x:67,y:52}},
@@ -125,7 +126,7 @@ export function phoneApp(id:string,canvas:HTMLCanvasElement,request:(mode:Street
     if(active()) return;
     if(!expanded) {expanded=true;refresh();return;}
     const rect=map.getBoundingClientRect();
-    const p=land({x:Math.floor((e.clientX-rect.left)*size/rect.width),y:Math.floor((e.clientY-rect.top)*size/rect.height)});
+    const p=land({x:Math.floor((e.clientX-rect.left)*size/rect.width-(size-TOWN_SQUARE_WIDTH)/2),y:Math.floor((e.clientY-rect.top)*size/rect.height)});
     if(p) choose({point:p,name:district(p)+" · Pinned spot"});
   };
   el("bookTrip").onclick=()=>{

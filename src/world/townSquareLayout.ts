@@ -3,7 +3,9 @@ import { LOT_SPECS } from "./homes.js";
 
 export const TOWN_SQUARE_ID = "town-square";
 export const TOWN_SQUARE_WIDTH = 360;
-export const TOWN_SQUARE_HEIGHT = 360;
+export const COAST_START = 360;
+export const TOWN_SQUARE_HEIGHT = COAST_START+16;
+export const BEACH = {x:170,y:COAST_START+11};
 export const PARK = { x: 36, y: 36 };
 export const TOWN_SQUARE_SPAWN = { x: 38, y: 38 };
 export const TOWN_SQUARE_CAFE_DOOR = { x: 32, y: 34 };
@@ -48,7 +50,7 @@ export const DISTRICTS=[
   "South Gardens","Canal Town","Star Plaza","Sunset Point","Copper Row",
   "Windmill Hill","Maple Green","Seaport","Rose Terrace","Pearl Strand"
 ];
-export const districtIndex=(p:Point)=>Math.floor(p.y/DISTRICT_SIZE)*DISTRICT_COLUMNS+Math.floor(p.x/DISTRICT_SIZE);
+export const districtIndex=(p:Point)=>Math.floor(Math.min(p.y,COAST_START-1)/DISTRICT_SIZE)*DISTRICT_COLUMNS+Math.floor(p.x/DISTRICT_SIZE);
 export const RAIL_COLUMNS=[RAIL_X,96,169,237,313];
 export const STATIONS = [
   {id:"north",name:"North Gardens",x:RAIL_X+2,y:5},
@@ -80,7 +82,7 @@ for(let i=1;i<RAIL_COLUMNS.length;i++) {
 
 export const townSquareTiles: string[][] = Array.from({ length: TOWN_SQUARE_HEIGHT }, (_, y) =>
   Array.from({ length: TOWN_SQUARE_WIDTH }, (_, x) =>
-    x < 1 || y < 1 || x >= TOWN_SQUARE_WIDTH-1 || y >= TOWN_SQUARE_HEIGHT-1 || x % 8 === 4 ? "sidewalk" : "grass"));
+    x < 1 || y < 1 || x >= TOWN_SQUARE_WIDTH-1 || y >= COAST_START-1 || x % 8 === 4 ? "sidewalk" : "grass"));
 export const townSquareBlocked = new Set<string>();
 export const scenery: Array<Point & { sprite: string; width: number }> = [];
 export const TOWN_SQUARE_BUILDING_FOOTPRINTS: Array<Point & {
@@ -106,7 +108,7 @@ for (const road of TOWN_SQUARE_ROADS) {
     }
   }
 }
-for (const x of BOULEVARDS) for (let y=0;y<TOWN_SQUARE_HEIGHT;y++) {
+for (const x of BOULEVARDS) for (let y=0;y<COAST_START;y++) {
   if (TOWN_SQUARE_ROADS.some(r => y>=r.startY && y<=r.endY)) continue;
   if (SIDE_CROSSINGS.includes(y)) fill(x-1,y,3,1,"crosswalk");
   else fill(x-1,y,3,1,"road",true);
@@ -320,4 +322,33 @@ for (let d=1;d<DISTRICTS.length;d++) {
       if(seed%3) prop(seed%2?"pink":"tree",x+3,y+2,145);
     }
   }
+}
+
+// The promenade connects every boulevard terminus on foot. Leave a clear
+// strip between the sun shelters and the swash, even at high tide.
+fill(0,COAST_START,TOWN_SQUARE_WIDTH,16,"sand");
+fill(0,COAST_START,TOWN_SQUARE_WIDTH,3,"boardwalk");
+for(let x=0;x<TOWN_SQUARE_WIDTH;x+=24) {
+  const bay=x/24;
+  const place=(sprite:string,dx:number,dy:number,width:number)=>prop(sprite,x+dx,COAST_START+dy,width);
+  fill(x+11,COAST_START+3,2,5+bay%3,"boardwalk");
+  place("lamp",2,0,58);
+  place("bench",7,2,108);
+  place("palm",3,3,210);
+  place("palm",5,4+bay%2,150);
+  place("flowers",6,3,96);
+  const art=["gazebo","juice","grill","fruit","parasol"][bay%5];
+  if(art==="gazebo" || art==="parasol") place(art,15,3,168);
+  else {
+    const stall={id:"beach-"+bay,art,x:x+15,y:COAST_START+3,
+      item:art==="juice"?"Coconut cooler":art==="grill"?"Grilled corn":"Chilled watermelon",
+      vendor:art==="grill"?"chef":"cashier"};
+    MARKET.push(stall);place(art,15,3,147);
+    townSquareTiles[stall.y][stall.x]=stall.id;
+  }
+  place("lamp",14,2,52);
+  place("palm",19,3,181);
+  place("parasol",6+bay%3,8+bay%3,138);
+  place("parasol",16+bay%4,10-bay%3,124);
+  if(bay%2) place("palm",22,7,187);
 }

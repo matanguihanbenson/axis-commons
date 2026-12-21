@@ -1,154 +1,177 @@
 import { Rectangle, Texture } from "pixi.js";
 import { outfitFor, type Outfit } from "./wardrobe.js";
 
-const size = 40;
-const ink = "#352539";
-const rgb = (hex:string) => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
-
-async function base(body:string) {
-  const image = new Image();
-  image.src = "/assets/characters/"+body+"/base/walk/axis-commons-"+body+"-base-walk.png";
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d",{willReadFrequently:true})!;
-  return Array.from({length:48}, (_,i)=>{
-    const w = image.width/6, h = image.height/8;
-    ctx.clearRect(0,0,size,size);
-    ctx.drawImage(image,(i%6)*w,Math.floor(i/6)*h,w,h,2,2,36,36);
-    return ctx.getImageData(0,0,size,size).data;
-  });
+const size=40,ink="#302339",ivory="#fff6d9";
+const skinTones=[
+  ["#ffcea1","#e69471","#c26d56"],["#efaa7b","#c57555","#954638"],
+  ["#c67f54","#a35440","#813937"],["#955842","#713a36","#512c32"]
+];
+function shade(color:string,amount:number) {
+  return "rgb("+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*amount)).join(",")+")";
 }
 
-// Build the outfit atlas once, using the base's alpha and shading as a moving mask.
-// Each frame keeps the same footprint and foot anchor, including diagonals.
-function dress(baseFrames:Uint8ClampedArray[], style:Outfit, outer:string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 6*size;
-  canvas.height = 8*size;
-  const ctx = canvas.getContext("2d",{willReadFrequently:true})!;
-  const cold=outer==="winter",rain=outer==="rain";
-  const coat=cold?style.shirt:["#e7a223","#ea5940","#2ca8aa","#eef159"][style.skin];
-  const shirt = rgb(outer?coat:style.shirt), pants = rgb(style.trousers);
-  const hair = rgb(style.hair), trim = rgb(style.accent);
-  const skin = [[255,204,159],[229,158,111],[186,119,80],[150,87,67]][style.skin];
-  for (let d=0;d<8;d++) for (let f=0;f<6;f++) {
-    const x = f*size, y = d*size;
-    const pixels = ctx.createImageData(size,size);
-    const data = pixels.data;
-    data.set(baseFrames[d*6+f]);
-    const face = d===0 || d===4 ? 0 : d<4 ? -1 : 1;
-    const back = d>=3 && d<=5;
-    const front = 20+face*(d===2||d===6?4:2);
-    for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
-      const k = (j*size+i)*4;
-      if (data[k+3]<132) { data[k+3]=0; continue; }
-      data[k+3]=255;
-      const light = data[k]*.55+data[k+1]*.35+data[k+2]*.1;
-      let color = skin;
-      if (j<=9 || (back&&j<=15) || (j<=13 && Math.abs(i-20)>5)) color = hair;
-      else if (j>=16 && j<=25) {
-        const hand = j>=22 && Math.abs(i-20)>5 && data[k]-data[k+2]>25;
-        if (!hand) {
-          color = shirt;
-          if (style.accessory==="apron" && (j>21 || Math.abs(i-front)<3)) color=trim;
-          if (style.accessory==="bag" && Math.abs(i-14-(j-15))<2) color=trim;
-          if (style.accessory==="coat" && Math.abs(i-front)<2 && !back) color=trim;
-          if (style.accessory==="scarf" && j<=18) color=trim;
-          if (style.accessory==="cross" && (j===22 || j===23)) color=trim;
-        }
-      } else if (j>=26) color = j>34 ? [71,47,55] : pants;
-      const shade = light<68 ? .35 : light<135 ? .68 : light<186 ? .88 : 1;
-      for (let n=0;n<3;n++) data[k+n]=Math.round(color[n]*shade);
+// One six-step strip per visible facing. Every layer shares a foot anchor,
+// including the profile view, winter coat and the rear of a walking pose.
+function strip(style:Outfit,d:number,outer:string) {
+  const canvas=document.createElement("canvas");
+  canvas.width=size*6;canvas.height=size;
+  const ctx=canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled=false;
+  const {accessory:item,hair,accent,body,trousers}=style;
+  const [skin,cheek,lip]=skinTones[style.skin];
+  const profile=d===2 || d===6,back=d>=3 && d<=5;
+  const side=d!==0 && d!==4;
+  const rain=outer==="rain",cold=outer==="winter";
+  const shirt=rain?["#f4ad29","#f46648","#38b6af","#fabb36"][style.skin]:style.shirt;
+  const shadeHair=shade(hair,.67),fold=shade(shirt,.66),denim=shade(trousers,.62);
+  const r=(color:string,x:number,y:number,w:number,h:number)=>{
+    ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
+  };
+  // Stepped corners preserve hard pixels even on the smallest accessories.
+  const box=(c:string,x:number,y:number,w:number,h:number)=>{
+    r(c,x+1,y,w-2,h);r(c,x,y+1,w,h-2);
+  };
+  for(let frame=0;frame<6;frame++) {
+    ctx.save();
+    const mirror=d>0 && d<4;
+    ctx.translate(size*(frame+Number(mirror)),0);
+    if(mirror) ctx.scale(-1,1);
+    const stride=[0,2,2,0,-2,-2][frame],bob=stride?1:0;
+    const chest=profile?23:side?22:20;
+    for(const sign of [1,-1]) {
+      const x=20+sign*((profile?1:3)+(side?stride:0));
+      const y=(stride*sign<0?(profile?2:1):0);
+      box(ink,x-3,28,6,11-y);
+      r(sign===1?denim:trousers,x-2,30,4,6-y);
+      r("#ffffff33",x-2,31,1,3);
+      const toe=x+(side?1:sign);
+      box(ink,toe-4,35-y,8,5);
+      r("#784044",toe-3,36-y,6,2);r(ivory,toe-3,38-y,6,1);
+      r("#ffc273",toe,36-y,2,1);
     }
-    ctx.putImageData(pixels,x,y);
-    const rect = (color:string, a:number,b:number,w:number,h:number) => {
-      ctx.fillStyle=color;
-      ctx.fillRect(x+a,y+b,w,h);
+    ctx.translate(0,bob);
+    const arm=(sign:number)=>{
+      const x=20+sign*((profile?1:7)-(side?stride:0));
+      const y=22-Math.max(0,sign*stride);
+      box(ink,x-3,y,6,10);
+      box(shirt,x-2,y+1,4,6);r(fold,x-2,y+5,4,2);
+      r(cold?accent:cheek,x-2,y+7,4,2);r(cold?ivory:skin,x-2,y+7,3,1);
     };
-    rect(ink,15,2,10,2);
-    rect(style.hair,14,4,12,4);
-    rect(style.hair,15,3,10,1);
-    rect("#ffffff38",16,4,5,1);
-    if (!back) {
-      const eyes=d===2 || d===6 ? [front-1] : [front-3,front+1];
-      for (const eye of eyes) {
-        rect(ink,eye,10,2,3);
-        rect("#fff8d6",eye,10,1,1);
+    arm(1);
+    const apron=item==="apron" && !outer,coat=item==="coat";
+    const wide=profile?5:6;
+    box(ink,19-wide,19,2*wide+2,coat || outer?15:13);
+    r(shirt,20-wide,21,2*wide,coat || outer?12:9);
+    r(fold,20-wide,22,2,8);r(fold,20-wide,29,wide*2,2);
+    r("#ffffff55",21-wide,22,1,6);
+    r("#ffffff40",chest-1,24,1,5);
+    if(!back) {
+      r(cheek,chest-2,20,4,3);
+      r(ivory,chest-3,22,2,2);r(ivory,chest+1,22,2,2);
+      if(coat) {r(accent,chest-1,23,3,8);r(ink,chest-3,24,1,4);r(ink,chest-3,27,2,1);}
+      if(apron) {
+        r(accent,chest-3,22,6,8);r(accent,15,26,11,6);
+        r(ivory,chest-2,27,4,1);r("#36284255",chest-2,28,4,2);
+      } else for(const y of [25,28]) r(ink,chest,y,1,1);
+      if(item==="cap" || item==="cross") r(accent,chest-4,24,3,2);
+    } else if(apron) r(accent,14,26,12,1);
+    if(item==="bag") {
+      for(let i=0;i<9;i++) r(ink,16+i,21+i,2,2);
+      box(ink,21,26,8,7);r(accent,22,27,6,5);r(ivory,24,28,2,2);
+    }
+    if(outer) {
+      for(const y of [25,29]) r(fold,15,y,10,1);
+      if(rain) r(ivory,14,30,12,2);
+      if(!back) r(ivory,chest,23,1,9);
+    }
+    if(item==="scarf" || cold) {
+      box(ink,13,19,14,5);r(accent,14,20,12,3);r(accent,15,22,3,6);
+      r(ivory,15,26,3,1);
+    }
+    arm(-1);
+    const long=body==="female",face=profile?26:side?22:20;
+    if(long) {
+      box(ink,9,9,8,15);box(shadeHair,10,9,6,14);
+      r(hair,11,12,2,9);r(accent,10,18,5,2);
+    }
+    // Hair silhouette, ears, cheek planes, eyes and fringe.
+    box(ink,11,5,18,15);box(ink,13,3,14,18);r(ink,15,2,10,2);
+    box(shadeHair,12,6,16,13);box(hair,13,5,14,11);r(hair,15,3,10,4);
+    if(!back) {
+      if(!side) {box(ink,10,13,20,5);r(cheek,11,14,18,3);}
+      box(ink,profile?18:side?13:12,9,profile?12:16,12);
+      r(ink,face-4,19,profile?6:8,3);
+      box(cheek,profile?19:side?14:13,10,profile?10:14,10);
+      box(skin,profile?21:side?15:14,10,profile?8:13,9);
+      r(skin,face-3,18,profile?5:6,2);
+      r(cheek,face-3,20,profile?4:6,1);
+      for(const eye of profile?[26]:[face-4,face+3]) {
+        r(shadeHair,eye-1,11,3,1);
+        r(ivory,eye-1,13,3,4);
+        r(ink,eye,13,2,4);r("#774047",eye,16,1,1);r("#fffdee",eye,13,1,1);
+        if(long) r(ink,eye-1,12,3,1);
+        r("#eb715caa",eye-1,17,3,1);
       }
-      rect("#823735",front-1,14,2,1);
+      r(lip,face-1,18,2,1);
+      if(profile) r(cheek,29,15,1,2);
+      if(side) {box(ink,16,13,5,5);r(skin,17,14,3,3);r(cheek,18,15,1,2);}
+      if(long) r("#ffe594",side?17:12,17,2,2);
+      r(hair,13,7,15,3);r(shadeHair,14,9,4,2);
+      r(hair,side?21:17,9,3,2);
+      if(!long) {r(hair,14,5,3,8);r(shadeHair,13,9,2,6);}
+      else {r(hair,12,9,3,8);r(hair,26,9,2,side?2:7);}
+    } else {
+      r(shadeHair,14,15,12,5);r(hair,15,8,10,9);
+      for(const x of [13,17,22,25]) r("#ffffff22",x,10,1,5);
+      if(side) {r(cheek,26,14,3,4);r(skin,27,14,2,2);}
+      if(long) {box(ink,15,12,8,10);box(hair,16,13,6,9);r(accent,16,14,6,2);}
     }
-    if (style.body==="female") {
-      rect(style.hair,face>0?12:25,7,3,9);
-      rect(style.hair,face>0?11:26,13,3,5);
-    }
-    if (["brim","helmet","cap","toque"].includes(style.accessory)) {
-      const hat = style.accessory==="cap" ? style.trousers : style.accessory==="toque" ? "#fffcec" : style.accent;
-      rect(ink,13,4,14,4);
-      rect(ink,15,1,10,4);
-      rect(hat,14,4,12,3);
-      rect(hat,16,2,8,3);
-      const brim = style.accessory==="brim";
-      rect(ink,brim?10:13+face*2,7,brim?20:14,2);
-      rect(hat,brim?11:14+face*2,7,brim?18:12,1);
-      rect(style.accent,front-1,4,3,2);
-    }
-    if (style.accessory==="cross") {
-      rect(ink,12,4,16,5);
-      rect("#fff9de",13,4,14,4);
-      rect("#fff9de",15,2,10,4);
-      rect("#d93637",front-2,5,5,1);
-      rect("#d93637",front,3,1,5);
-    }
-    if (outer) {
-      const bob=[0,1,0,0,1,0][f];
-      // The same facing and stride drive the hood and the coat hem.
-      rect(ink,12,6+bob,16,3);
-      rect(ink,14,2+bob,12,5);
-      rect(coat,15,3+bob,10,4);
-      rect(coat,13,6+bob,14,2);
-      if(cold) {
-        rect("#fff5cc",18,bob,4,3);
-        rect("#fff5cc",13,6+bob,14,2);
-        rect(ink,13,17,14,11);
-        rect(coat,14,17,12,10);
-        rect(style.accent,13,16,14,3);
-        rect(style.accent,face<0?14:23,18,2,6);
-        for(const h of [21,25]) rect("#33192955",14,h,12,1);
-      } else if(rain) {
-        rect(coat,12,7+bob,2,9);
-        rect(coat,26,7+bob,2,9);
-        if(back) rect(coat,14,6+bob,12,10);
-        rect(ink,12,24,16,4);
-        rect(coat,13,22,14,5);
-        rect("#fff8af",13,25,14,1);
+    r("#ffdeb54a",14,6,4,2);r("#ffdeb541",19,5,3,1);
+    if(outer || ["brim","cap","helmet","toque","cross"].includes(item)) {
+      const hat=outer?shirt:item==="cap"?trousers:["toque","cross"].includes(item)?ivory:accent;
+      const brim=item==="brim" && !outer;
+      box(ink,11,4,18,5);box(ink,13,1,14,7);
+      r(hat,14,2,12,5);r(hat,12,5,16,3);
+      r("#ffffff60",15,3,5,1);
+      if(cold) {box(ivory,17,-bob,6,4);r(ivory,11,7,18,2);}
+      else if(rain) {
+        r(hat,11,7,3,11);r(hat,26,7,3,back?11:3);
+        if(back) box(hat,12,6,16,13);
+      } else if(brim || item==="cap" || item==="helmet") {
+        const x=brim?7:side?14:11,w=brim?26:18;
+        box(ink,x,7,w,3);r(hat,x+1,8,w-2,1);
+        if(brim) r("#af5038",12,6,16,2);
+        else if(!back) r(accent,chest-1,4,3,3);
+      } else if(item==="toque") {
+        for(const x of [11,17,23]) {box(ink,x,0,7,6);box(ivory,x+1,1,5,5);}
+        r(ivory,12,5,16,2);
       }
-      if(!back) rect("#fcdfb0",front,18,1,9);
-      if(style.accessory==="cross") {
-        rect("#ef4548",18,4+bob,5,1);
-        rect("#ef4548",20,2+bob,1,5);
+      if(item==="cross" && !back) {
+        r("#d92d42",chest-3,4,6,2);r("#d92d42",chest-1,2,2,6);
       }
     }
+    ctx.restore();
   }
-  const source = Texture.from(canvas).source;
+  const source=Texture.from(canvas,true).source;
   source.scaleMode="nearest";
-  return Array.from({length:48},(_,i)=>new Texture({
-    source,frame:new Rectangle((i%6)*size,Math.floor(i/6)*size,size,size)
-  }));
+  return Array.from({length:6},(_,i)=>new Texture({source,frame:new Rectangle(i*size,0,size,size)}));
 }
 
 export async function loadDolls() {
-  const [female,male] = await Promise.all([base("female"),base("male")]);
-  const bases = {female,male};
-  const cache = new Map<string,Texture[]>();
-  return (id:string,role:string,row:number,frame:number,outer='') => {
-    const style=outfitFor(id,role);
-    const key=JSON.stringify([style,outer]);
-    let atlas = cache.get(key);
-    if (!atlas) {
-      atlas = dress(bases[style.body],style,outer);
-      cache.set(key,atlas);
+  const identities=new Map<string,Outfit>();
+  const strips=new Map<string,Texture[]>();
+  return (id:string,role:string,row:number,frame:number,outer="")=>{
+    const identity=id+"/"+role;
+    const key=identity+"/"+outer+"/"+row;
+    let poses=strips.get(key);
+    if(!poses) {
+      let look=identities.get(identity);
+      if(!look) identities.set(identity,look=outfitFor(id,role));
+      poses=strip(look,row,outer);
+      // Leave texture lifetime to Pixi where a sprite still references a strip.
+      if(strips.size>=1024) strips.delete(strips.keys().next().value!);
+      strips.set(key,poses);
     }
-    return atlas[row*6+frame];
+    return poses[frame];
   };
 }

@@ -8,14 +8,13 @@ const sheets = {
   cafe: ["dining", "chair", "coffee", "espresso", "pastry", "register", "plant", "shelf", "pendant"],
   skyline: ["office", "museum", "tower", "mall", "cinema", "gate", "station", "apartment", "hotel"],
   leisure: ["wheel", "carousel", "playground", "train", "boat", "bridge", "gazebo", "clock", "stage"],
-  motors: ["taxi", "ambulance", "bus", "policeCar"].flatMap(key => [key, key + "Back"]),
   village: ["books", "clinic", "mart", "dessert", "arcade", "florist", "post", "bakery", "kape"],
   gardens: ["fountain", "sun", "birds", "lamp", "grill", "juice", "fruit", "blooms",
     "tree", "pink", "palm", "planter", "bench", "parasol", "shelter", "flowers"]
 };
 
 // Crop each frame to its connected alpha island. Real sheet gutters are irregular:
-// a bus roof may share scan lines with the wheels in the row above it.
+// one roof may share scan lines with the storefront in the row above it.
 async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture>) {
   const image = new Image();
   image.src = "/assets/city/" + sheet + ".png";
@@ -29,7 +28,7 @@ async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture
   const pixels = ctx.getImageData(0, 0, width, height);
   const labels = new Uint8Array(width * height);
   const queue = new Int32Array(labels.length);
-  const columns = sheet === "motors" ? 2 : sheet === "gardens" ? 4 : 3;
+  const columns = sheet === "gardens" ? 4 : 3;
   const rows = sheets[sheet].length / columns;
   const bounds = sheets[sheet].map((name, index) => {
     let left = width, top = height, right = 0, bottom = 0;
@@ -58,7 +57,7 @@ async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture
   });
   // Resolve the source paintings into one fixed pixel grid per model. Resampling at
   // camera scale would change each outline as the model crosses screen pixels.
-  const stride = 142, row = 196;
+  const stride = 174, row = 246;
   const scratch = document.createElement("canvas");
   const buffer = scratch.getContext("2d")!;
   canvas.width = columns * stride;
@@ -79,9 +78,9 @@ async function loadSheet(sheet: keyof typeof sheets, frames: Map<string, Texture
     scratch.width = w;
     scratch.height = h;
     buffer.putImageData(frame, 0, 0);
-    const grid = {skyline:112, village:96, motors:name.startsWith("bus")?100:62,
-      leisure:96, gardens:name==="fountain"?68:48, cafe:64}[sheet];
-    const ratio = Math.min(grid/w, 186/h);
+    const grid = {skyline:160, village:144,
+      leisure:132, gardens:name==="fountain"?104:72, cafe:80}[sheet];
+    const ratio = Math.min(grid/w, 238/h);
     const fw = Math.round(w*ratio), fh = Math.round(h*ratio);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(scratch, x, y, fw, fh);
@@ -118,7 +117,6 @@ export async function loadCity() {
   ]);
   const add=addTo.bind(null,frames);
   parkFrames(add);
-  for(let i=0;i<40;i++) for(const suffix of ["","Back"]) add("auto"+i+suffix,motorArt(i,!!suffix));
   // Adapt the tall office facade as a hospital ward with a roof cross.
   const copy=(key:string)=>{
     const pixels=silhouettes.get(frames.get(key)!)!;
@@ -129,6 +127,8 @@ export async function loadCity() {
     return {canvas,ctx};
   };
   const {canvas,ctx}=copy("office");
+  ctx.save();
+  ctx.translate(canvas.width/2-56,0);
   const sign=(x:number,y:number,width:number,height:number,color:string)=>{
     ctx.fillStyle=color; ctx.fillRect(x,y,width,height);
   };
@@ -136,14 +136,13 @@ export async function loadCity() {
   sign(46,9,19,7,"#df3849"); sign(52,3,7,19,"#df3849");
   sign(23,canvas.height-43,66,15,"#26304a");sign(24,canvas.height-42,64,13,"#fff1d7");
   ctx.fillStyle="#a92f36";ctx.font="bold 12px monospace";ctx.fillText("HOSPITAL",27,canvas.height-32);
+  ctx.restore();
   add("hospital",canvas);
   add("house",houseArt());
-  for(const name of [...sheets.skyline,...sheets.village,"house","hospital","tree","pink","palm",
-    ...sheets.motors,...Array.from({length:40},(_,i)=>["auto"+i,"auto"+i+"Back"]).flat()]) {
+  for(const name of [...sheets.skyline,...sheets.village,"house","hospital","tree","pink","palm"]) {
     const pixels=silhouettes.get(frames.get(name)!)!;
-    const motor=name.startsWith("auto") || sheets.motors.includes(name);
-    if(!motor) add(name+"Snow",exposure(pixels,true,false));
-    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,motor,name));
+    add(name+"Snow",exposure(pixels,true,false));
+    if(!["tree","pink","palm"].includes(name)) add(name+"Lit",exposure(pixels,false,false,name));
     if(["hotel","office","house","hospital","mall"].includes(name))
       for(let n=1;n<4;n++) add(name+"Lit"+n,exposure(pixels,false,false,name,n));
   }
@@ -157,12 +156,12 @@ function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
   frames.set(key,texture);
 }
 
-// Generate intermediate views only for a visible turning car. Straight
-// driving reuses the standard street atlas.
-export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,yaw:number) {
-  const key="auto"+model+(back?"Back":"")+(yaw?"/"+yaw:"");
+// Project each visible orientation once. Parked vehicles never need an atlas.
+export function turnFrame(frames:Map<string,Texture>,model:number,back:boolean,yaw:number,
+  service?:import("../../../src/world/city/trafficRoutes.js").VehicleKind,door=0) {
+  const key=(service?"fleet/"+service+"/"+door:"auto"+model)+(back?"Back":"")+(yaw?"/"+yaw:"");
   if(!frames.has(key)) {
-    const body=motorArt(model,back,yaw);
+    const body=motorArt(model,back,yaw,service,door);
     addTo(frames,key,body);
     addTo(frames,key+"Lit",exposure(silhouettes.get(frames.get(key)!)!,false,true));
   }

@@ -1356,3 +1356,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Pending owner review.
 - Source: web/src/isometric/phone.ts, cityMap.ts, web/src/hud.css and scripts/browser-click-check.mjs
+
+### D-114
+- Date: 21 December 2026
+- Area: Pixel characters and city lighting
+- Context: The owner wants legible faces and clothing at close zoom, less blue light and a richer isometric scene.
+- Decision: Keep PixiJS, projection, controls and scale. Draw two common character bases with directional walking strips, layered outfits and weather gear. Use a finer pixel grid for the buildings, warm window masks, cast shadows and projected light with a soft falloff.
+- Alternatives considered: Moving the game to another engine or baking lighting into every sheet.
+- Why: The same art follows a person across rooms and streets. A separate light layer can follow the clock and the resident.
+- Evidence: Isolated Chromium samples of the plaza at night, rainy streets and close zoom.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: web/src/isometric/dolls.ts, atlas.ts, nightFX.ts, motorArt.ts and src/world/city/climate.ts
+
+### D-115
+- Date: 21 December 2026
+- Area: Turns, garages and transit boarding
+- Context: Vehicle art pivoted during turns, depot bays looked closed and doors changed state in a single frame.
+- Decision: Preserve round-the-clock service. Show open transit bays. Approach arcs at a speed limited by radius and grip. Project the body, wheels and lights from a common heading. Animate train, bus, taxi and emergency vehicle doors from elapsed dwell time.
+- Alternatives considered: Rotating a flat sprite on screen or triggering a boarding animation on each client independently.
+- Why: A steering angle in street coordinates keeps the vehicle upright. A shared clock lets late joiners see the same opening.
+- Evidence: All eight turns per vehicle kind, dwell edges and stream interpolation in tests/cityDetails.test.ts.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/city/navigation.ts, traffic.ts, transit.ts, web/src/isometric/actors.ts, depots.ts, stream.ts and railway.ts
+
+### D-116
+- Date: 21 December 2026
+- Area: Pearl Beach, map and performance
+- Context: The owner wants a long beach for sightseeing and smoother exploration.
+- Decision: Add 16 rows of walkable shoreline across the five southern districts beyond the road ends. Use the existing walking and market systems. Overlay surf on a scrolling ocean and distinguish the coast from the streets on the phone. Allocate nearby vehicle and traffic light art on demand. Reuse numeric search buffers with per-query occupancy checks.
+- Alternatives considered: Replacing the last avenue or stretching the street grid into the new strip.
+- Why: The promenade connects the waterfront while keeping the street and rail networks intact. The viewport determines which graphics to create.
+- Evidence: Reachability and ride planning tests, a 25-route timing sample, and isolated screenshots of the beach and map.
+- Status: agent's call, pending owner
+- Outcome: Pending owner review.
+- Source: src/world/townSquareLayout.ts, src/world/map.ts, web/src/isometric/coast.ts, renderer.ts, phone.ts and cityMap.ts

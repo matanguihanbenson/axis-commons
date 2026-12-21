@@ -108,12 +108,13 @@ async function main(origin) {
       mkdirSync("dist/checks",{recursive:true});
       writeFileSync("dist/checks/"+name+".png",Buffer.from(shot.data,"base64"));
     }
+    const coastRun=process.argv.includes("--coast");
     const ridesRun=process.argv.includes("--rides");
     const buildingRun=process.argv.includes("--building");
     const nightRun=process.argv.includes("--night");
     const garageRun=process.argv.includes("--garage");
     const layouts=[[1280,800],[360,720]];
-    for (const [width,height] of (garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
+    for (const [width,height] of (coastRun || garageRun || buildingRun || nightRun)?[layouts[process.argv.includes("--phone")?1:0]]:layouts) {
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
       await send("Page.navigate",{url:"about:blank"});
       await waitFor(()=>evaluate("location.href === 'about:blank'"), "previous town to close");
@@ -133,6 +134,25 @@ async function main(origin) {
         assert.ok(initial.npcs.some(n=>n.sprite===sprite),sprite);
       }
       await waitFor(()=>city?.cars?.length>0 && evaluate("document.querySelector('#almanac').textContent.includes('·')"),"the live city clock");
+      if(coastRun) {
+        await waitFor(()=>evaluate("window.drawCosts?.length>=20"),"20 game frames");
+        console.log("Local update cost",await evaluate("({medianMs:window.drawCosts.slice(-20).sort((a,b)=>a-b)[10],frames:window.drawCosts.length,allocatedCars:window.carCount})"));
+        await screenshot("plaza-day");
+        await evaluate("document.getElementById('mini').click()");
+        await sleep(450);
+        await screenshot("atlas-"+width);
+        await evaluate("document.getElementById('closePhone').click();window.sampleZoom=2.7");
+        await sleep(1200);
+        await screenshot("street-detail");
+        await evaluate("window.sampleZoom=1;window.sampleCoast=true");
+        await sleep(1950);
+        await screenshot("pearl-beach");
+        await evaluate("window.sampleWeatherAt=600000");
+        await sleep(700);
+        await screenshot("beach-sunset");
+        console.log("Captured city, map, character and beach");
+        continue;
+      }
       if(ridesRun) {
         const click=id=>evaluate("document.getElementById('"+id+"').click()");
         assert.ok(await evaluate("!document.getElementById('guide') && !document.getElementById('rides')"));
@@ -382,7 +402,11 @@ try {
       name:"season-samples",enforce:"pre",
       transform(source,id) {
         // Reach distant scenery in this isolated rendering test without adding a travel menu to the game.
-        if(id.endsWith("/src/main.ts")) return source.replace("  updateSeats();",`
+        if(id.endsWith("/isometric/actors.ts")) return source.replace("    for(const post of signals)", "    window.carCount=cars.size; for(const post of signals)");
+        if(id.endsWith("/src/main.ts")) return source
+          .replace("() => drawFrame(performance.now())","()=>{const at=performance.now();drawFrame(at);(window.drawCosts??=[]).push(performance.now()-at)}")
+          .replace("foot(watching ?? position,true)","foot(window.sampleCoast?{x:170,y:371}:watching ?? position,true)")
+          .replace("explore.zoom*Math.max","(window.sampleZoom??explore.zoom)*Math.max").replace("  updateSeats();",`
           window.visitSite=kind=>{
             const hit=town.targets.filter(v=>v.sprite===kind).sort((a,b)=>manhattan(a.tile,here())-manhattan(b.tile,here()))[0];
             explore.visit(hit);

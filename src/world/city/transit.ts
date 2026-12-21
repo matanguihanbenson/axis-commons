@@ -46,6 +46,12 @@ export const routeById = new Map(LINES.map(line=>[line.id,line]));
 export const nearStop = (at:Point,stop:Point)=>Math.abs(at.x-stop.x)+Math.abs(at.y-stop.y)<=1;
 export const curbOf = (stop:Stop)=>stop.id==="terminal"?23:stop.y;
 
+// Motion is a function of host dwell time, shared by late joiners too.
+export function doorFraction(elapsed:number,dwell:number) {
+  const t=Math.min(1,Math.max(0,Math.min(elapsed,dwell-elapsed)/Math.min(.78,dwell*.25)));
+  return t*t*(3-2*t);
+}
+
 export const DWELL=6;
 export const RUN=10;
 export const HOP=DWELL+RUN;
@@ -69,7 +75,7 @@ export function trainAt(seconds:number,index=0) {
   const progress=t*t*(3-2*t);
   const pos=railPosition(i,direction,progress);
   return {...pos,index:i,direction,progress,station:t===0?start.id:undefined,next:next.name,
-    doors:elapsed<DWELL,countdown:Math.ceil((elapsed<DWELL?DWELL:HOP)-elapsed)};
+    doors:elapsed<DWELL,opening:doorFraction(elapsed,DWELL),countdown:Math.ceil((elapsed<DWELL?DWELL:HOP)-elapsed)};
 }
 
 export function departure(seconds:number,from:Stop,to:Stop) {

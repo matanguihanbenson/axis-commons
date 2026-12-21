@@ -14,7 +14,7 @@ import { cafeScene, townSquareScene } from "./scene.js";
 import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
 import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
-import { inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
+import { COAST_START, inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
 import { createCafe } from "./cafe.js";
@@ -25,7 +25,6 @@ import { CityStream } from "./isometric/stream.js";
 import { nearStop } from "../../src/world/city/transit.js";
 import { interactions } from "./isometric/interactions.js";
 import { availableStall, stallAt } from "./isometric/visits.js";
-import { loadDolls } from "./isometric/dolls.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
 import { drawLots, updateHouseGate } from "./isometric/lots.js";
@@ -329,7 +328,7 @@ function updateLocationLabel(mode?:string) {
   const station=STATIONS.find(s=>nearStop(p,s));
   const room=inside(currentPlace);
   const label = room?room.unit?"Room "+room.unit:levelName(room.floor):deckAt(currentPlace)?"Underground · B1":mode==="car"?"My car":!isTown() ? stationFor(currentPlace)?.name ?? "Kape" : mode ? (mode==="train"?"Skyline rail":mode==="taxi"?"Taxi":"City bus") :
-    station ? station.name : inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
+    station ? station.name : p.y>=COAST_START?"Pearl Beach":inFair(p)?"Orchard Fair":inZoo(p)?"Canopy Zoo":districtIndex(p)>0 ? DISTRICTS[districtIndex(p)] : p.y < 14 ? "North Quarter" : p.y < 28 ? "Station Row" :
     p.y > 60 ? "South Quay" : p.y > 43 ? "Garden Walk" : p.x < 24 ? "West Gardens" :
     p.x >= 54 ? "Blossom Island" : p.x > 44 ? "Civic Square" : p.x<=30 ? "Market Street" : "Liwasan Park";
   if (locationNameEl.textContent !== label) locationNameEl.textContent = label;
@@ -418,7 +417,13 @@ function drawFrame(now:number) {
   if(townView) for(const lot of lotSprites) updateHouseGate(lot,id=>players[visible.findIndex(m=>m.id===id)],elapsedFrame,climate?.lights,climate?.tint);
   people.traffic(frame,camera,width/scale,height/scale,climate);
   if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
-  for (const npc of npcs) people.draw(jobPose(npc,stamp,reducedMotion),townView);
+  for(const npc of npcs) {
+    if(townView) {
+      const p=foot(npc.position,true);
+      if(Math.abs(p.x-camera.x)>width/(2*scale)+120 || Math.abs(p.y-camera.y)>height*.67/scale+130) continue;
+    }
+    people.draw(jobPose(npc,stamp,reducedMotion),townView);
+  }
   for (const [i,m] of visible.entries()) {
     if(driving.aboard(m.id) || (townView && m.id===memberId && driving.seated && !mine)) {
       if(m.id===memberId) destinationMarker.visible=false;
@@ -1227,12 +1232,14 @@ buy.addEventListener("click", () => {
 
 async function start() {
   app = new PIXI.Application();
+  // Fetch the character painter while Pixi initializes its rendering backend.
+  const characters=import("./isometric/dolls.js").then(art=>art.loadDolls());
   await app.init({
     canvas, width:innerWidth, height:innerHeight, background:0x225653,
     antialias:false, resolution:Math.min(devicePixelRatio || 1, 1.75), autoDensity:true
   });
   app.ticker.maxFPS = reducedMotion ? 30 : 60;
-  const [city,dolls] = await Promise.all([loadCity(),loadDolls()]);
+  const [city,dolls] = await Promise.all([loadCity(),characters]);
   textures = city;
   worldLayer = app.stage.addChild(new PIXI.Container());
   sceneLayer = worldLayer.addChild(new PIXI.Container());

@@ -1,6 +1,6 @@
 import type { Berth } from "./parking.js";
 import { climateAt } from "./climate.js";
-import { insideEdge as junctionEdge, junction, roundCorner, type Journey } from "./navigation.js";
+import { insideEdge as junctionEdge, junction, roundCorner, turnInset, bendSpeed, type Journey } from "./navigation.js";
 import { plaza, terminal as busTerminal } from "./transit.js";
 import type { Point } from "../../protocol.js";
 import { laneY, profiles, type RoadBand, type Route, type VehicleKind } from "./trafficRoutes.js";
@@ -140,7 +140,7 @@ function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<number,T
     const center=v.road===turn.road?car.road.centerY:intersect;
     const d=(center-v.x)*v.direction;
     if(committed(v,center)) return stop;
-    if(v.road===turn.road && v.direction===turn.direction && d<=0 && -d<junctionEdge+(car.length+v.length)/2+1.4) return stop;
+    if(v.road===turn.road && v.direction===turn.direction && d<=0 && -d<turnInset(car)+(car.length+v.length)/2+1.4) return stop;
   }
   route.reserved=true;
   locks.set(key,car);
@@ -221,13 +221,14 @@ function advance(car: TrafficVehicle, lane: TrafficVehicle[], people: readonly P
   const cruise = (car.brakeUntil && car.clock<car.brakeUntil?0:car.cruise) * Math.sqrt(grip) * (1 + 0.052 * Math.sin(car.x * 0.37 + car.cycle));
   const braking = profile.acceleration * 1.65 * grip;
   const turn=car.journey?.turns[0];
-  const untilTurn=turn?(turn.road.centerY-car.x)*sign-junctionEdge:Infinity;
-  const target = Math.min(cruise,1.7+Math.max(0,untilTurn)*.35, Math.sqrt(2 * braking * available), clearance < distance && clearance<toDepot ? Math.max(0, clearance * 1.55) : Infinity);
+  const untilTurn=turn?(turn.road.centerY-car.x)*sign-turnInset(car):Infinity;
+  const bend=turn?Math.sqrt(bendSpeed(car,turn,grip)**2+2*braking*Math.max(0,untilTurn)):Infinity;
+  const target = Math.min(cruise,bend, Math.sqrt(2 * braking * available), clearance < distance && clearance<toDepot ? Math.max(0, clearance * 1.55) : Infinity);
   const delta = Math.max(-braking * dt, Math.min(target - car.speed, profile.acceleration * grip * dt));
   car.speed += delta;
   const travel = Math.min(available, car.speed * dt / Math.hypot(1, slope));
   if (turn && car.journey?.reserved && untilTurn<=travel+.00001) {
-    car.x=turn.road.centerY-sign*junctionEdge;
+    car.x=turn.road.centerY-sign*turnInset(car);
     car.journey.curve=0;
     car.state="cruise";
     return;

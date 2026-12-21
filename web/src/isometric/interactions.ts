@@ -1,6 +1,6 @@
 import { climateAt } from "../../../src/world/city/climate.js";
 import type { Point } from "../../../src/protocol.js";
-import { DISTRICTS, districtIndex, MARKET, TOWN_SQUARE_HEIGHT, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
+import { COAST_START, DISTRICTS, districtIndex, MARKET, TOWN_SQUARE_HEIGHT, TOWN_SQUARE_CAFE_DOOR } from "../../../src/world/townSquareLayout.js";
 import { callStatus, conversation, landmarks, stallAt, type Visit } from "./visits.js";
 import type { CallView as StreetCall, CityFrame } from "../../../src/world/city/frame.js";
 import { LINES, departure, routeById, nearStop, type Mode, type Line } from "../../../src/world/city/transit.js";
@@ -45,7 +45,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (mode==="train" && !station) station=nearest.from.id;
     const options=LINES.filter(l=>l.mode===mode && (!station || l.from.id===station))
       .sort((a,b)=>distance(a.from)-distance(b.from));
-    show("Skyline rail","Choose your station and destination. Load your Skycard at the counter and tap at the gate.");
+    show("Skyline rail","Trains run 24 hours a day. Choose your station and destination. Load your Skycard at the counter and tap at the gate.");
     {
       const from=document.createElement("select");
       from.setAttribute("aria-label","Departure station");
@@ -120,10 +120,13 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
   let watch:StreetCall|undefined;
   let driver:number|undefined;
   let lastCall = -1;
+  let shore:Point|undefined;
+  const sunshade=(v:Visit)=>v.sprite==="parasol" && v.tile.y>=COAST_START;
   let resting = false;
   let arrival:Visit|undefined;
   const visits = new Set<string>();
   function close() {
+    if(shore) {shore=undefined;resting=false;}
     watch = arrival = report = driver = undefined;
     panel.hidden = true;
     timetable.clear();
@@ -234,6 +237,16 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     const {sprite,tile}=v;
     const [title,verb,detail]=landmarks[sprite];
     visits.add(sprite);
+    if(sunshade(v)) {
+      show("Pearl Beach","Take in the view from the shade.");
+      shore={x:tile.x,y:Math.min(TOWN_SQUARE_HEIGHT-1,tile.y+5)};
+      resting=true;
+      button("Stand up",cancel);
+      const carts=MARKET.filter(s=>s.y>=COAST_START && s.art==="juice");
+      const drink=carts.sort((a,b)=>Math.abs(a.x-tile.x)-Math.abs(b.x-tile.x))[0];
+      if(drink) button("Find a coconut cooler",()=>{cancel();walk(drink);});
+      return;
+    }
     const deliveries:Record<string,number> = {mart:6,bakery:4,florist:7,dessert:9,parasol:1};
     if (sprite in deliveries) return walk(MARKET[deliveries[sprite]]);
     close();
@@ -322,6 +335,10 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     if (!inTown) riding=undefined;
     service(p,walking,city);
     if (el("mapTools").hidden===outside) el("mapTools").hidden=!outside;
+    if(shore) {
+      if(walking || !inTown || riding) close();
+      else return shore;
+    }
     if(driver!==undefined && city) {
       const [x,y,state,,,,,destination,ramp]=city.cars[driver];
       const place=DISTRICTS[districtIndex({x,y})];
@@ -341,7 +358,7 @@ export function interactions(town:Town, people:Crowd, canvas:HTMLCanvasElement, 
     }
     if (arrival && !walking && Math.hypot(p.x-arrival.tile.x,p.y-arrival.tile.y)<3.4) {
       const target=arrival;
-      const [title,verb]=landmarks[target.sprite];
+      const [title,verb]=sunshade(target)?["Pearl Beach","Watch the waves"]:landmarks[target.sprite];
       show(title,visits.has(target.sprite)?"Welcome back.":visits.size+" places explored this visit");
       button(verb,()=>activate(target));
     }

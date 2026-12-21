@@ -1,21 +1,42 @@
-import {DISTRICTS,DISTRICT_COLUMNS,DISTRICT_SIZE,STATIONS,TOWN_SQUARE_WIDTH as size,
+import {DISTRICTS,DISTRICT_COLUMNS,DISTRICT_SIZE,STATIONS,TOWN_SQUARE_WIDTH as width,TOWN_SQUARE_HEIGHT as size,COAST_START,BOULEVARDS,TOWN_SQUARE_ROADS,
   TOWN_SQUARE_BUILDING_FOOTPRINTS,scenery,townSquareTiles} from "../../../src/world/townSquareLayout.js";
 import {trackAt,trackLength} from "../../../src/world/city/railPath.js";
 import type {Point} from "../../../src/protocol.js";
 
 const ink="#182d40",cream="#fff5d4";
-function streets() {
+function streets(detail:boolean) {
   const base=document.createElement("canvas");
-  base.width=base.height=size*4;
+  base.width=width*4;base.height=size*4;
   const ctx=base.getContext("2d")!;
   ctx.scale(4,4);
-  const colors:Record<string,string>={water:"#61b8c5",grass:"#96ca82",sidewalk:"#f4ddb5",building:"#e9bd8b",
+  const colors:Record<string,string>={sand:"#ffebba",water:"#61b8c5",grass:"#96ca82",sidewalk:"#f4ddb5",building:"#e9bd8b",
     crosswalk:"#fcedd2",asphalt:"#faf1d3",boardwalk:"#d29365",road:"#fff1cc",park:"#91c87a"};
+  const districts=["#c4dbab","#e2c9ac","#9ec9a1","#ebcdc3","#b0cdd5",
+    "#aed29d","#b4cbb0","#e8d2b2","#cbd99d","#add4cf"];
+  for(let i=0;i<DISTRICTS.length;i++) {
+    ctx.fillStyle=districts[(i+Math.floor(i/10)*3)%districts.length];
+    ctx.fillRect(i%5*72,Math.floor(i/5)*72,72,72);
+  }
+  if(!detail) {
+    for(const weight of [4.6,3.2]) {
+      ctx.fillStyle=weight>4?"#9a8a7444":"#fff7de";
+      for(const x of BOULEVARDS) ctx.fillRect(x+.5-weight/2,0,weight,COAST_START);
+      for(const road of TOWN_SQUARE_ROADS) ctx.fillRect(0,road.startY+1.5-weight/2,width,weight);
+    }
+    ctx.fillStyle="#ffe8aa";ctx.fillRect(0,COAST_START,width,16);
+    ctx.fillStyle="#53c2c1";ctx.fillRect(0,size-5,width,5);
+    ctx.fillStyle="#358da6";ctx.fillRect(0,size-3,width,3);
+  }
   townSquareTiles.forEach((row,y)=>row.forEach((kind,x)=>{
+    if(!detail && kind!=="water" && kind!=="plaza") return;
     ctx.fillStyle=colors[kind]??"#e3d2a7";
     ctx.fillRect(x,y,1,1);
   }));
   for(const b of TOWN_SQUARE_BUILDING_FOOTPRINTS) {
+    if(!detail) {
+      ctx.fillStyle="#6346581c";ctx.fillRect(b.x,b.y,3,3);
+      continue;
+    }
     ctx.fillStyle="#af876e";ctx.fillRect(b.x,b.y+.5,3,3);
     ctx.fillStyle=b.sprite==="apartment"?"#6398a6":b.sprite==="hotel"?"#997db0":"#d49467";
     ctx.fillRect(b.x,b.y,3,3);
@@ -29,7 +50,7 @@ function streets() {
     const p=trackAt(d);
     ctx.lineTo(p.x,p.y);
   }
-  ctx.lineWidth=1.25;ctx.strokeStyle="#347782";ctx.stroke();
+  ctx.lineWidth=detail?1.25:1.6;ctx.strokeStyle="#256c74";ctx.stroke();
   ctx.setLineDash([1,2]);ctx.lineWidth=.6;ctx.strokeStyle=cream;ctx.stroke();
   for(const p of STATIONS) {
     ctx.fillStyle="#2c5c71";ctx.fillRect(p.x-4,p.y-2,4,4);
@@ -40,11 +61,12 @@ function streets() {
 
 export type Markers={me:Point;driver?:Point;path?:Point[];curb?:Point;pin?:Point};
 export function mapArt() {
-  const base=streets();
+  const overview=streets(false);
+  let local:HTMLCanvasElement|undefined;
   function paint(canvas:HTMLCanvasElement,points:Markers,mode:"mini"|"city"|"near") {
     const {me,driver,curb,pin}=points;
     const ctx=canvas.getContext("2d")!,w=canvas.width,h=canvas.height;
-    let scale=w/size,left=0,top=0;
+    let scale=w/size,left=(width-size)*scale/2,top=0;
     const targets=[me,driver,curb,driver && curb?undefined:pin].filter((p):p is Point=>!!p);
     if(mode==="near") {
       const xs=targets.map(p=>p.x),ys=targets.map(p=>p.y);
@@ -53,16 +75,25 @@ export function mapArt() {
       left=(x+dx/2)*scale-w/2;
       top=(y+dy/2)*scale-h/2;
     }
-    ctx.fillStyle="#4997aa";ctx.fillRect(0,0,w,h);
-    ctx.drawImage(base,-left,-top,size*scale,size*scale);
+    ctx.fillStyle="#358da6";ctx.fillRect(0,0,w,h);
+    ctx.drawImage(mode==="near"?(local??=streets(true)):overview,-left,-top,width*scale,size*scale);
     const pos=(p:Point)=>({x:(p.x+.5)*scale-left,y:(p.y+.5)*scale-top});
     if(mode==="city") {
-      ctx.font="bold 16px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.font="800 17px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.lineJoin="round";ctx.lineWidth=5;
       for(const [i,label] of DISTRICTS.entries()) {
-        const x=(i%DISTRICT_COLUMNS+.5)*DISTRICT_SIZE*scale,y=(Math.floor(i/DISTRICT_COLUMNS)+.65)*DISTRICT_SIZE*scale;
-        ctx.strokeStyle=cream;ctx.strokeText(label,x,y);
-        ctx.fillStyle=ink;ctx.fillText(label,x,y);
+        const x=(i%DISTRICT_COLUMNS+.5)*DISTRICT_SIZE*scale-left,y=(Math.floor(i/DISTRICT_COLUMNS)+.73)*DISTRICT_SIZE*scale;
+        const w=Math.min(ctx.measureText(label).width+14,145);
+        ctx.fillStyle="#fff6deed";
+        ctx.beginPath();ctx.roundRect(x-w/2,y-12,w,25,8);ctx.fill();
+        ctx.fillStyle=ink;ctx.fillText(label,x,y,w-9);
+      }
+      ctx.fillStyle="#824733";ctx.fillText("P E A R L    B E A C H",w/2,(COAST_START+6)*scale);
+      for(const stop of STATIONS) {
+        const {x,y}=pos({x:stop.x-2,y:stop.y});
+        ctx.fillStyle="#154956";ctx.beginPath();ctx.roundRect(x-9,y-9,18,18,4);ctx.fill();
+        ctx.fillStyle=cream;ctx.fillRect(x-5,y-5,10,7);ctx.fillRect(x-4,y+3,3,2);ctx.fillRect(x+1,y+3,3,2);
+        ctx.fillStyle=ink;ctx.fillRect(x-4,y-4,8,3);
       }
     }
     const route=points.path;

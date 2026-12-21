@@ -5,6 +5,7 @@ import type { CityFrame } from "../../../src/world/city/frame.js";
 export class CityStream {
   private frames:CityFrame[]=[];
   private offset=Infinity;
+  private index=new WeakMap<CityFrame,Map<string,CityFrame["actors"][number]>>();
 
   clear() {
     this.frames=[];
@@ -26,21 +27,24 @@ export class CityStream {
     if (!b || target<=a.serverNow) return a;
     const t=(target-a.serverNow)/(b.serverNow-a.serverNow);
     const mix=(x:number,y:number)=>x+(y-x)*t;
-    const actors=new Map(b.actors.map(p=>[p.id,p]));
+    let actors=this.index.get(b);
+    if(!actors) this.index.set(b,actors=new Map(b.actors.map(p=>[p.id,p])));
     return {...a,clock:mix(a.clock,b.clock),serverNow:target,
-      cars:a.cars.map(([x,y,state,job,direction,vertical,heading,target,ramp,speed],i)=>{
+      cars:a.cars.map(([x,y,state,job,direction,vertical,heading,target,ramp,speed,door],i)=>{
         const next=b.cars[i];
-        if (Math.hypot(next[0]-x,next[1]-y)>8 || state==="depot") return a.cars[i];
+        if (state==="depot" || !next || (next[0]-x)**2+(next[1]-y)**2>64) return a.cars[i];
         let angle=heading;
-        if (angle!=null && next[6]!=null) {
-          const delta=next[6]-angle;
+        if (angle!=null || next[6]!=null) {
+          const straight=(d:number,v:number)=>v?d*Math.PI/2:d<0?Math.PI:0;
+          angle??=straight(direction,vertical);
+          const delta=(next[6]??straight(next[4],next[5]))-angle;
           angle+=t*Math.atan2(Math.sin(delta),Math.cos(delta));
         }
-        return [mix(x,next[0]),mix(y,next[1]),state,job,direction,vertical,angle,target,ramp!=null && next[8]!=null ? mix(ramp,next[8]) : ramp,speed];
+        return [mix(x,next[0]),mix(y,next[1]),state,job,direction,vertical,angle,target,ramp!=null && next[8]!=null ? mix(ramp,next[8]) : ramp,speed,door || next[10]?mix(door??0,next[10]??0):undefined];
       }),
       actors:a.actors.map(p=>{
-        const q=actors.get(p.id);
-        if (!q || Math.hypot(q.x-p.x,q.y-p.y)>3) return p;
+        const q=actors!.get(p.id);
+        if (!q || (q.x-p.x)**2+(q.y-p.y)**2>9) return p;
         return {...p,x:mix(p.x,q.x),y:mix(p.y,q.y),
           phase:q.phase>=p.phase?mix(p.phase,q.phase):p.phase,opacity:mix(p.opacity??1,q.opacity??1)};
       })};

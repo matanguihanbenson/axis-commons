@@ -1,4 +1,4 @@
-import { glow } from "./nightFX.js";
+import { glow, headlight } from "./nightFX.js";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { RAIL_HEIGHT, railPiers, STATIONS, TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
@@ -22,7 +22,7 @@ export function platformPoint(rider:RiderView) {
 }
 // Both end cars have a cab. The shuttle changes ends while stopped and never
 // needs a flipped, cropped or teleported sprite to return along the same line.
-function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
+function coach(cab:-1|0|1, open:number,angle:number,night:boolean) {
   const canvas=document.createElement("canvas");
   canvas.width=184;
   canvas.height=146;
@@ -52,7 +52,7 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
     ctx.beginPath(); ctx.arc(...point(.45,y,8),5,0,Math.PI*2);ctx.fill();
   }
   side(.56,-1.6,3.2,14,79,outline);
-  side(.56,-1.55,3.1,18,72,night?"#7786ae":"#d8e4ed");
+  side(.56,-1.55,3.1,18,72,night?"#948689":"#d8e4ed");
   side(.56,-1.55,3.1,21,14,"#2465b0");
   side(.56,-1.55,3.1,36,5,"#23c6c2");
   for (let i=0;i<6;i++) {
@@ -63,13 +63,14 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
     side(.56,y+.04,.36,73,4,"#a0dee0");
     if (i===1 || i===4) {
       side(.56,y-.02,.5,18,67,outline);
-      if (!open) {
-        side(.56,y+.02,.42,20,63,"#a6c2d2");
-        side(.56,y+.05,.36,51,26,night?"#ffdc7c":"#29526d");
-        side(.56,y+.2,.04,19,60,outline);
-      } else {
-        side(.56,y+.03,.4,21,58,night?"#ffc565":"#5d4845");
-        side(.56,y+.03,.4,21,7,"#ffc749");
+      side(.56,y+.03,.4,21,58,night?"#ffc565":"#5d4845");
+      side(.56,y+.03,.4,21,7,"#ffc749");
+      for(const sign of [-1,1]) {
+        const w=.205*(1-open);
+        if(w<.008) continue;
+        const edge=y+(sign===1?.44-w:.02);
+        side(.56,edge,w,20,63,"#b2bfc0");
+        side(.56,edge,w*.88,51,26,night?"#ffdc7c":"#29526d");
       }
     }
   }
@@ -84,8 +85,8 @@ function coach(cab:-1|0|1, open:boolean,angle:number,night:boolean) {
     front(-.22,.44,81,6,"#ffae39");
   }
   roof(-.56,-1.6,1.12,3.2,93,outline);
-  roof(-.51,-1.55,1.02,3.1,93,night?"#91a1bc":"#fff4d8");
-  roof(-.44,-1.5,.12,3,93,night?"#bbcdea":"#ffffff");
+  roof(-.51,-1.55,1.02,3.1,93,night?"#a39a9d":"#fff4d8");
+  roof(-.44,-1.5,.12,3,93,night?"#d7d0c0":"#ffffff");
   if (cab===-1) roof(-.48,-1.53,.96,.28,94,"#356485");
   for (const y of [-.94,.38]) {
     roof(-.32,y,.64,.59,94,"#7993ab");
@@ -258,7 +259,7 @@ export function railway(layer:Container) {
     const light=rolling.addChild(new Container());
     const cabin=glow(light,0,0,283,93,0xffb641,.31);
     const nose=glow(light,0,0,138,110,0xffdd85,.68);
-    const beam=light.addChild(new Graphics());
+    const beam=headlight(light);beam.alpha=.42;
     return {index,sprite,light,cabin,nose,beam};
   }));
   const platform=layer.addChild(new Container());
@@ -294,7 +295,7 @@ export function railway(layer:Container) {
         else if(span.art && !near(span.center,1500)) {span.art.destroy();span.art=undefined;}
       }
       for(const {p,piers} of pillars) piers.visible=near(p,310);
-      const tint=night?0x7b83b1:0xffffff;
+      const tint=night?0x867e84:0xffffff;
       columns.tint=bridge.tint=tint;
       for(const {point,group,lift,lit,deck,piers} of signs) {
         lit.visible=night;
@@ -317,8 +318,9 @@ export function railway(layer:Container) {
           const dir=Math.sign(mirror?p.dx:p.dy);
           const angle=Math.round(Math.atan2((mirror?p.dy:p.dx)*dir,Math.abs(mirror?p.dx:p.dy))*16);
           const cab=index*dir as -1|0|1;
-          const key=[cab,angle,train.doors,night].join();
-          if (!textures.has(key)) textures.set(key,coach(cab,train.doors,angle/16,night));
+          const opening=Math.round(train.opening*6)/6;
+          const key=[cab,angle,opening,night].join();
+          if (!textures.has(key)) textures.set(key,coach(cab,opening,angle/16,night));
           sprite.texture=textures.get(key)!;
           sprite.scale.set(mirror?-2:2,2);
           sprite.zIndex=Math.round(sprite.y);
@@ -331,10 +333,11 @@ export function railway(layer:Container) {
             nose.visible=index!==0;
             nose.tint=leading?0xffe49e:0xff4331;
             nose.position.set(sprite.x+1.55*index*dx,sprite.y+1.55*index*dy-37);
-            beam.clear();
+            beam.visible=leading;
             if(leading) {
-              const x=nose.x,y=nose.y,u=x+index*dx*2.6,v=y+index*dy*2.6+25;
-              beam.poly([x,y,u-2*dy,v+dx*.5,u+2*dy,v-dx*.5]).fill({color:0xffefba,alpha:.24});
+              beam.position.set(nose.x,nose.y+13);
+              beam.rotation=Math.atan2(index*dy,index*dx);
+              beam.setSize(4*Math.hypot(dx,dy),118);
             }
           }
         }

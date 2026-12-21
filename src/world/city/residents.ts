@@ -1,7 +1,7 @@
 import { clearCrossing } from "./trafficRoutes.js";
 import type { Point } from "../../protocol.js";
 import { createTownSquareMap, findPath, isWalkable, manhattan } from "../map.js";
-import { DISTRICTS, districtIndex, districtStops, BOULEVARDS, MARKET, STATIONS, ZOO, FAIR, HABITATS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
+import { COAST_START, DISTRICTS, districtIndex, districtStops, BOULEVARDS, MARKET, STATIONS, ZOO, FAIR, HABITATS, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_CAFE_DOOR } from "../townSquareLayout.js";
 import { TRAFFIC_ROADS } from "./cityLayout.js";
 import type { ActorPose } from "./frame.js";
 import { LINES, type Line } from "./transit.js";
@@ -13,6 +13,7 @@ export interface Citizen extends Point {
   home:Place;
   unit:number;
   parkRegular?:boolean;
+  beachRegular?:boolean;
   work:Place;
   goal:Place;
   path:Point[];
@@ -38,7 +39,7 @@ const doors:Place[]=TOWN_SQUARE_BUILDING_FOOTPRINTS.flatMap(b=>{
 });
 const neighborhoods=DISTRICTS.map((_,i)=>doors.filter(d=>districtIndex(d)===i));
 const shops=neighborhoods[0];
-const stalls=MARKET.map(s=>({x:s.x+1,y:s.y,activity:"shopping"})).filter(p=>isWalkable(map,p));
+const stalls=MARKET.filter(s=>s.y<COAST_START).map(s=>({x:s.x+1,y:s.y,activity:"shopping"})).filter(p=>isWalkable(map,p));
 const attractions:Place[]=[ZOO,FAIR,...HABITATS.map(h=>({x:h.x+2,y:h.y})),{x:33,y:99},{x:39,y:99},{x:35,y:104}]
   .map(p=>({...p,activity:"sightseeing"}));
 const plazas:Place[]=[...stalls,{x:38,y:39,activity:"resting"},{x:39,y:35,activity:"resting"},
@@ -90,6 +91,11 @@ export function route(c:Citizen,target:Point) {
   c.path=findPath(map,start,target,door) ?? [];
 }
 
+function beachSpot(district:number,random:()=>number):Place {
+  const x=district%5*72+2+Math.floor(random()*68);
+  return {x,y:COAST_START+(random()<.23?1:11+Math.floor(random()*4)),activity:"sightseeing"};
+}
+
 export function population(random:()=>number, count=68) {
   const pick=<T>(a:T[])=>a[Math.floor(random()*a.length)];
   const list:Citizen[]=[];
@@ -100,9 +106,10 @@ export function population(random:()=>number, count=68) {
     const home={...pick(units),activity:"home"};
     const work=d?{...pick(block),activity:"at work"}:pick(offices);
     const profession=d?"local":i%9===0?"courier":i%23===0?"pickpocket":"local";
-    const origin=d===districtIndex(ZOO)?pick(attractions):d?pick([...block,...block.filter(p=>Math.abs(p.y-districtStops[d-1].y)<12)]):i%3===0 ? pick(access) : pick(spots);
+    const beachRegular=d>=20 && Math.floor((i-108)/24)%4!==3;
+    const origin=beachRegular?beachSpot(d,random):d===districtIndex(ZOO)?pick(attractions):d?pick([...block,...block.filter(p=>Math.abs(p.y-districtStops[d-1].y)<12)]):i%3===0 ? pick(access) : pick(spots);
     const c:Citizen={x:origin.x,y:origin.y,id:"neighbor/"+i,sprite:i%7?"citizen":"elder",home,work,unit:i+101,
-      parkRegular:i>=84 && i<108,goal:origin,activity:origin.activity,path:[],direction:{x:1,y:0},profession,
+      beachRegular,parkRegular:i>=84 && i<108,goal:origin,activity:origin.activity,path:[],direction:{x:1,y:0},profession,
       speed:profession==="courier"?2.45:.92+random()*.63,breakTime:random()*3,
       cashBag:origin.activity==="shopping",fatigue:random()*40,caution:0,busy:false};
     list.push(c);
@@ -113,6 +120,14 @@ export function population(random:()=>number, count=68) {
 function chooseGoal(c:Citizen,random:()=>number) {
   const choose=<T>(a:T[])=>a[Math.floor(random()*a.length)];
   const district=districtIndex(c.home);
+  if (c.beachRegular && c.activity==="sightseeing" && c.fatigue<76) {
+    const destination=beachSpot(district,random);
+    if(random()<.24) {
+      const stand=MARKET.find(s=>s.y>=COAST_START && Math.abs(s.x-c.x)<18);
+      if(stand) return {x:stand.x+1,y:stand.y,activity:"shopping"};
+    }
+    return destination;
+  }
   if (c.parkRegular && c.fatigue<86) return choose(attractions);
   if (c.profession==="local" && c.activity==="home" && random()<.22) {
     const dest=choose(STATIONS.filter(s=>districtIndex(s)!==district && Math.abs(s.x-c.x)+Math.abs(s.y-c.y)<155));
@@ -122,6 +137,7 @@ function chooseGoal(c:Citizen,random:()=>number) {
     if(district===districtIndex(ZOO) && !c.cashBag && c.fatigue<50 && random()<.72) return choose(attractions);
     if (c.activity==="home") return c.work;
     if (c.cashBag || c.fatigue>52 || random()<.38) return c.home;
+    if(district>=20 && random()<.38) return beachSpot(district,random);
     if (random()<.3) return {...districtStops[district-1],activity:"resting"};
     return choose(neighborhoods[district]);
   }

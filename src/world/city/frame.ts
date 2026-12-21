@@ -47,7 +47,7 @@ export interface CityFrame {
   clock:number;
   serverNow:number;
   drivers?:Array<{index:number;id:string;model:number}>;
-  cars:[number,number,TrafficVehicle["state"],string|undefined,1|-1,number,number?,string?,number?,number?][];
+  cars:[number,number,TrafficVehicle["state"],string|undefined,1|-1,number,number?,string?,number?,number?,number?][];
   actors:ActorPose[];
   calls:CallView[];
   riders:RiderView[];

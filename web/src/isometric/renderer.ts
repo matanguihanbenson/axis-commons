@@ -1,11 +1,12 @@
+import { ocean, sand } from "./coast.js";
 import { siteLights, streetLights } from "./nightFX.js";
 import { garageViews } from "./garages.js";
 import type { CityFrame } from "../../../src/world/city/frame.js";
 import type { climateAt } from "../../../src/world/city/climate.js";
-import { Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
+import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import {
-  BOULEVARDS, SIDE_CROSSINGS, PARK, scenery, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_BUS_TERMINAL,
+  COAST_START, BOULEVARDS, SIDE_CROSSINGS, PARK, scenery, TOWN_SQUARE_BUILDING_FOOTPRINTS, TOWN_SQUARE_BUS_TERMINAL,
   TOWN_SQUARE_HEIGHT, TOWN_SQUARE_WIDTH, townSquareTiles
 } from "../../../src/world/townSquareLayout.js";
 import { depthKey, projectWorldPoint } from "./projection.js";
@@ -18,29 +19,9 @@ import { blocksInView, BLOCK, blockKey } from "./streaming.js";
 const project = (p: Point) => projectWorldPoint(p, TOWN_SQUARE_HEIGHT);
 const darken=(a:number,b:number)=>[16,8,0].reduce((rgb,k)=>
   rgb | Math.round(((a>>k)&255)*((b>>k)&255)/255)<<k,0);
-const waterColor = 0x3faac2;
-
-function sea() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#" + waterColor.toString(16);
-  ctx.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 132; i++) {
-    const x = i * 197 % 477, y = i * 43 % 250;
-    ctx.fillStyle = i % 3 ? "#23869b40" : "#fff9ce77";
-    ctx.beginPath();
-    ctx.ellipse(x + 14, y + 3, 4 + i % 11, 1 + i % 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const water = new TilingSprite({ texture: Texture.from(canvas), width: TOWN_SQUARE_WIDTH*128+10000, height: TOWN_SQUARE_HEIGHT*64+10000 });
-  water.position.set(-5000, -5000);
-  return water;
-}
-
 function pavement(x: number, y: number) {
   const kind = townSquareTiles[y][x];
+  if(y>=COAST_START && kind!=="boardwalk") return "sand"+((x*7+y*13+x*y)%6);
   if (["road", "roadMark", "crosswalk", "busTerminal"].includes(kind)) return "asphalt";
   if (kind==="plaza" && (x>71 || y>71)) return "plaza";
   if (kind==="platform") return "cobblestone";
@@ -74,7 +55,7 @@ function streetPaint(left:number,top:number) {
     if (y<top || y>=bottom) continue;
     for (let i=left;i<right;i++) {
       if (BOULEVARDS.some(x=>Math.abs(x-i)<2)) continue;
-      strip(i-.5,y-1.78,1,3.56,0x41404c);
+      strip(i-.5,y-1.78,1,3.56,0x454451);
       if (road.crossings.includes(i)) {
         for (let k=0;k<10;k++) strip(i-.44,y-1.59+.33*k,.88,.16,0xfffaea);
         strip(i-.86,y+.03,.075,1.52,0xfffaea);
@@ -86,8 +67,8 @@ function streetPaint(left:number,top:number) {
   }
   for (const x of BOULEVARDS) {
     if (x<left || x>=right) continue;
-    for (let y=top;y<bottom;y++) {
-      strip(x-1.78,y-.5,3.56,1,0x41404c);
+    for (let y=top;y<Math.min(bottom,COAST_START);y++) {
+      strip(x-1.78,y-.5,3.56,1,0x454451);
       if (TRAFFIC_ROADS.some(r=>Math.abs(r.centerY-y)<2)) continue;
       if (SIDE_CROSSINGS.includes(y)) {
         for (let k=0;k<10;k++) strip(x-1.59+.33*k,y-.44,.16,.88,0xfffaea);
@@ -97,10 +78,10 @@ function streetPaint(left:number,top:number) {
       for (const offset of [-1.76,1.7]) strip(x+offset,y-.5,.06,1,0xfff6d6);
     }
   }
-  if (left===0 || top===0 || right===TOWN_SQUARE_WIDTH || bottom===TOWN_SQUARE_HEIGHT) {
+  if (left===0 || top===0 || right===TOWN_SQUARE_WIDTH) {
     for(let i=0;i<BLOCK;i++) {
-      for(const y of [top===0?-.95:undefined,bottom===TOWN_SQUARE_HEIGHT?bottom-.5:undefined]) {
-        if(y===undefined) continue;
+      if(top===0) {
+        const y=-.95;
         strip(left+i-.5,y,1,.45,0xb88256); strip(left+i-.5,y+.14,1,.07,0xf3c895);
       }
       for(const x of [left===0?-.95:undefined,right===TOWN_SQUARE_WIDTH?right-.5:undefined]) {
@@ -161,7 +142,8 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   // Street paint extends into neighboring blocks. Put precipitation above
   // the entire road pass so streaming order cannot clear stripes of snow.
   const surface=ground.addChild(new Container());
-  ground.addChildAt(sea(),0);
+  const tide=ocean(ground);
+  for(let i=0;i<6;i++) textures.set("sand"+i,sand(i));
   const sizes:Record<string,number>={hospital:403,house:276,museum:359,tower:291,office:340,hotel:338,mall:362,cinema:321,apartment:332,wheel:356};
   function register(site:Site) {
     targets.push(site);
@@ -212,6 +194,22 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       if (kind==="grass") grass.set(tile,(x*7+y)%3===0?0xe9f5cb:0xffffff);
     }
     ink.addChild(streetPaint(x0,y0));
+    if(y0>=COAST_START) {
+      const rugs=ink.addChild(new Graphics()),piece=painter(rugs);
+      for(let x=x0;x<x0+BLOCK;x++) if(x%8===2) {
+        const index=(x-2)/8,y=COAST_START+6+(index*5%7);
+        if(y<y0 || y>=y0+BLOCK) continue;
+        const col=[0xed6757,0x35a6b6,0xf7a539,0x967ac4][index%4];
+        piece(x-.02,y+.04,.79,1.47,0xd3ad85);
+        piece(x,y,.76,1.44,0xfff9e9);
+        for(let i=0;i<4;i++) piece(x+.03,y+.13+i*.35,.7,.16,col);
+        const p=project({x:x+.93,y:y+.25});
+        rugs.ellipse(p.x,p.y+8,13,6).fill(0xdfbd8c);
+        rugs.circle(p.x,p.y,11).fill(0xee6744);
+        rugs.circle(p.x-4,p.y-2,7).fill(0xfffcdf);
+        rugs.circle(p.x-4,p.y-5,4).fill(0x419abd);
+      }
+    }
     if (key===blockKey(PARK)) ink.addChild(mosaic());
     if (key===blockKey(TOWN_SQUARE_BUS_TERMINAL)) ink.addChild(busBay());
     surface.addChild(rain,snow);
@@ -248,6 +246,13 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
       const windows=sprite==="apartment" && lit?apartmentWindows(lit.texture):undefined;
       if(lit && windows) lit.texture=windows.texture;
       block.sites.push({...site,art,glow,lit,windows,frost:mask("Snow")});
+      if(building || sprite==="tree" || sprite==="pink" || sprite==="palm") {
+        const x=center.x,y=center.y,a=width*.45,b=width*.19;
+        const reach=Math.min(art.height*.39,178);
+        shadows.poly([x-a,y,x-a-reach,y-reach*.21,x-reach,y-b-reach*.21,
+          x+a-reach,y-reach*.21,x+a,y,x,y+b]).fill({color:0x301f3a,alpha:.14});
+        shadows.ellipse(x-6,y+4,a,b).fill({color:0x41212a,alpha:.16});
+      }
       if (sprite!=="boat") shadows.ellipse(center.x+width*.065,center.y,width*.47,width*(building ? .23:.12))
         .fill({color:0x382f28,alpha:.18});
       if (sprite==="fountain") {
@@ -340,6 +345,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     },
     update(focus: Point, halfWidth: number, halfHeight: number, time: number, following:boolean, sky?:ReturnType<typeof climateAt>,frame?:CityFrame) {
       stream(focus,halfWidth,halfHeight);
+      tide(time,focus.y,halfHeight);
       parking.update(frame);
       const cover=sky?.cover??0,wet=sky?.wet??0;
       for(const {snow,rain,ink} of chunks.values()) {

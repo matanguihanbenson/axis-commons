@@ -19,6 +19,25 @@ export function glow(root:Container,x:number,y:number,w:number,h:number,color:nu
   return sprite;
 }
 
+// Optical falloff along the street plane. Both beams share one alpha mask.
+let cone:Texture|undefined;
+export function headlight(root:Container) {
+  if(!cone) {
+    const sheet=document.createElement("canvas");sheet.width=128;sheet.height=64;
+    const ctx=sheet.getContext("2d")!,pixels=ctx.createImageData(128,64);
+    for(let i=0;i<128*64;i++) {
+      const d=(i%128)/127,y=(Math.floor(i/128)-31.5)/(5+27*d);
+      const a=Math.exp(-2.8*y*y)*(1-d)**1.65*Math.min(1,d*15);
+      pixels.data.set([255,241,193,Math.round(248*a)],4*i);
+    }
+    ctx.putImageData(pixels,0,0);
+    cone=Texture.from(sheet);
+  }
+  const beam=root.addChild(new Sprite(cone));
+  beam.anchor.set(0,.5);beam.blendMode="add";
+  return beam;
+}
+
 const strips=new Map<string,typeof lampPosts>();
 for(const post of lampPosts) {
   const key=blockKey(post);
@@ -68,8 +87,8 @@ export function streetLights(depth:Container) {
 }
 
 export function siteLights(depth:Container,art:Sprite,sprite:string,building:boolean) {
-  const neon:Record<string,number>={arcade:0xf753ed,clinic:0x6af7ef,cinema:0xff6b58,
-    hospital:0x78ffec,dessert:0xff779c,mart:0x72ffa9,books:0x98bcff,fountain:0x36caff};
+  const neon:Record<string,number>={arcade:0xff8563,clinic:0xffdeb5,cinema:0xff6b58,
+    hospital:0xffe3bc,dessert:0xff779c,mart:0xffde82,books:0xffc472,fountain:0xffcf93};
   const lamp=sprite==="lamp",fountain=sprite==="fountain";
   const booth=["juice","fruit","grill","blooms","shelter","fairGate","zooGate","stage","carousel","gazebo"].includes(sprite);
   if(!building && !lamp && !fountain && !booth) return;
@@ -81,8 +100,8 @@ export function siteLights(depth:Container,art:Sprite,sprite:string,building:boo
     glow(light,0,-h*.8,130,130,0xffb553,.66);
     light.addChild(new Graphics().rect(-6,-h*.8-6,12,12).fill(0xfff9c4));
   } else if(fountain) {
-    glow(light,0,-h*.24,w*1.4,h*.9,0x22cfff,.64);
-    glow(light,0,-h*.56,w*.55,h,0xbbfdff,.42);
+    glow(light,0,-h*.24,w*1.4,h*.9,0xffc877,.37);
+    glow(light,0,-h*.56,w*.55,h,0xfff6d7,.32);
   } else {
     glow(light,0,-h*.19,w*1.32,Math.min(240,h*.87),col,.32);
     if(neon[sprite]) glow(light,0,-h*.56,w*1.28,h*.69,col,.26);
