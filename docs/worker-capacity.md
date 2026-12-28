@@ -1,6 +1,95 @@
 # Local Worker capacity and Free plan estimates
 
-## Five islands and a 100-player day, 29 December 2026
+## D-144 · Simultaneous players across five islands, 29 December 2026
+
+This revision extends D-001, D-002, D-004, D-020, D-026, D-091, D-123 and D-138 through D-143. The hosted pilot is still closed. All experiments used local processes. Nothing in the following commands opens the public pilot.
+
+```powershell
+npm test
+npm run test:worker
+npm run bench:islands -- --hundred
+npm run bench:islands -- --hundred --legacy
+npm run bench:islands -- --moving
+npm run bench:islands -- --walking --legacy
+npm run bench:islands -- --walking
+npm run bench:worker -- --stride
+npm run bench:sockets -- --bus
+npm run budget:free -- 100 24 24 100 0.1
+npm run budget:free -- 100 24 24 100 0.1 --regular
+```
+
+### What changed
+
+- A held key or joystick direction requests up to 16 validated tiles on the server. The browser can renew near the last tile, redirect, or finish the current step on release or blur. The speed is unchanged at 625 ms per straight tile. An uninterrupted straight route needs about one message per ten seconds after startup. A tap, turn, obstruction or release changes this rate. Clicking a destination continues to use one walk request. Disconnection stops the route.
+- The browser negotiates `delta-v2`. Unchanged motor identities and appearances can refer back to the previous ordered snapshot, with exact positions, door state, headings, models and loading state. Place changes, backpressure gaps and private trips reset the shared baseline. Old clients still get the old format. The server caches a public roster once per place per publication and applies each player's private information separately. NPC and movement changes go to the affected places. A player crossing a doorway updates both sides.
+- When an outer island has neither observers nor a passenger trip for 30 seconds, unassigned circulating drivers can finish their loops, enter a depot and sleep. They keep their identities and rejoin through the usual gap checks when the island is visited or booked. Regional deliveries, passenger trips, cross-island services and the central city keep their real physics while the simulation is active. Parking off camera can change the future timing of an unwatched queue. This does not put an entire interconnected island to sleep.
+- Reference weather now uses lazy hourly anchors and exact minute integration. UI-only tint and clock labels are computed on demand. Actual snow and water remain authoritative, advance with street physics and survive checkpoints. No elapsed-time approximation replaces live incidents, vehicle interactions or ground accumulation.
+- The Worker records HTTP calls reaching the object, inbound frames, alarms, SQL cursor totals, KV operations, alarm schedules and estimated active time in one aggregate UTC-day ledger. It uses existing events and no extra timer. It normally flushes about once a minute and on the last disconnect, sooner for large message or write volumes. The calculator now includes a ledger write reserve. Forced saves, cold starts and activity patterns can vary.
+
+### What the guard protects
+
+New admissions pause at 70% of a tracked daily meter including the configured reserve, or 70% of the free object's storage limit. Existing sessions can still play and log out. This is an admission guard, not a hard account-wide spending cap. It cannot see other Workers, requests stopped upstream, all provider billing overhead or unflushed usage after an eviction. Idle time before eviction can also overestimate active duration. At 85%, the operating plan calls for winding sessions down. The guard does not forcibly disconnect existing players.
+
+The optional `PILOT_RESERVED_PERCENT` setting reserves the same percentage on each daily meter for other applications. The optional `PILOT_CONNECTIONS` integer permits a controlled test ceiling of 1 through 100. Neither setting changes the closed-by-default switch. The configured default remains 12 connections. Increasing this setting requires a separate operational decision. The pure calculator still flags any peak above the default pilot. It does not contact Cloudflare.
+
+### All-day planning
+
+At 100 players the raw [object request allowance](https://developers.cloudflare.com/durable-objects/platform/pricing/) would permit about 0.23 inbound messages per player per second before upgrades, alarms and any other account traffic. One action every four seconds already consumes 108,000 units per day for actions alone. One shared object active for 24 hours consumes 11,059.2 GB-s, about 85.1% of the 13,000 daily allowance. It reaches the project's conservative 70% admission threshold after about 19 h 45 min even with no other usage. This limits late joins and reconnects.
+
+The regular-input case assumes exactly one action every ten seconds per player, with no long gaps or extra heartbeats. The conservative case reserves full idle heartbeats and session sweeps in addition to that input. Both cases budget one indexed session read per inbound message and idle check, two extra reads per action or resume, and 500 additional reads and 500 additional writes per player for account and gameplay events. These are planning reserves. They cannot bound account activity, purchases or abusive traffic.
+
+| Projected daily use | Object request units | SQLite reads | SQLite writes | Duration |
+| --- | ---: | ---: | ---: | ---: |
+| Regular input | 44,605 | 2,642,300 | 54,852 | 11,059.2 GB-s |
+| Including all idle reserves | 51,805 | 3,362,300 | 54,924 | 11,059.2 GB-s |
+
+The former four-read allowance for each message and idle sweep gave 6,386,400 projected reads in the conservative case. Part of the improvement comes from refining reserves for idle checks. Directory lookups now occur on connection and wake. The game continues to check the session digest, player and expiry in SQLite on each message and idle sweep. Schema version 2 revokes sessions transactionally when an account is banned. A ban also incurs deletion and index writes. The projections still exceed the project's pilot admission threshold on duration. At one action every five seconds the conservative read estimate exceeds the free limit.
+
+### Local measurements
+
+The 100-player comparison ran a deterministic local Node simulation for 200 street steps (20 simulated seconds) on a rainy night. Each of the five islands had 20 simultaneous synthetic receivers. All 564 residents, 628 city vehicles and 2,026 regional motors were present. No alarms fired. These receivers hashed packets in process. They did not render, issue gameplay commands or use real network connections.
+
+| Publication mode | Bytes before compression | Packets | Median step | p95 step | Worst step | Sampled peak Node heap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous format and global publication | 873,455,640 | 32,100 | 65.8 ms | 120.65 ms | 573.19 ms | 108,564,048 B |
+| Regional deltas and scoped publication, initial run | 372,201,660 | 22,500 | 68.75 ms | 159.3 ms | 720.24 ms | 108,159,632 B |
+| After isolating scheduled events from publication | 372,201,660 | 22,500 | 47.63 ms | 122.61 ms | 516.41 ms | 109,457,768 B |
+
+Both optimized runs produced the same SHA-256 digest over all transmitted bytes. A separate regression test verifies that a scoped roster update leaves a due doorway crossing for the host to announce to both places.
+
+Bytes fell by 57.4% and packets by 29.9%. Absolute traffic is still high at about 18.6 MB per simulated second across 100 receivers. Cloudflare does not bill outgoing WebSocket messages as requests. These savings affect transport and client work. Step times include hashing, differ between runs and exceeded the 100 ms target at p95. Node heap alone cannot establish total isolate memory or Worker CPU usage.
+
+Two additional local tests sent one staggered, validated movement request every 100 ms across the population, or one request every ten seconds per player. They used the same rainy-night physics, full population and 20 simulated seconds as the receiver test. Both include action replies and changes to visible player lists. Neither includes passkey sessions, WebSocket network costs or rendering.
+
+| Input pattern | Accepted / blocked | Planned tiles | Uncompressed bytes | Packets | Median step | p95 step | Worst step |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Diagonal directions near crowded spawns | 110 / 90 | 1,577 | 388,605,257 | 24,900 | 74.92 ms | 178.44 ms | 743.78 ms |
+| Clear paths, previous format and global publication | 200 / 0 | 3,200 | 1,032,010,492 | 40,300 | 75.28 ms | 142.74 ms | 568.41 ms |
+| Clear paths, scoped updates | 200 / 0 | 3,200 | 430,284,732 | 26,700 | 76.85 ms | 188.23 ms | 815.12 ms |
+| Clear paths, scoped updates repeated | 200 / 0 | 3,200 | 430,284,732 | 26,700 | 81.05 ms | 204.13 ms | 491.36 ms |
+
+The clear-path comparison saved 58.3% of bytes and 33.7% of packets. The comparison uses the same stride inputs for both formats. Both scoped runs had worse p95 step times than the previous format. The second scoped run produced the same payload digest with the regression suite finished. The next performance work should profile CPU time in physics and packet generation independently. Neither the 100 ms server interval nor smooth rendering is assured.
+
+The crowded test chooses diagonal directions without first checking obstacles. The clear-path test finds a different walkable row for each player on each island, then asks each to walk 16 tiles out and back. The staggered start gives ten seconds with all 100 routes active. Planned tiles include the portions of the second paths still in progress at the end. The measured server times also include the test harness, and other processes were running. This is a short simulation of input and fan-out, not a day-long capacity test.
+
+The local Worker browser run used two passkey users at 1280 by 800, uncapped, at 20:30 in rain. Full graphics and population were enabled.
+
+| Phase | FPS, first / second | p95 frame, ms | Longest frame, ms |
+| --- | --- | --- | --- |
+| Walking | 40.7 / 41.5 | 63.2 / 53.5 | 151.7 / 161.1 |
+| Zooming | 45.2 / 41.3 | 41.3 / 44.2 | 177.3 / 508.1 |
+
+Both booked the same bus. Boarding timed out after 125 seconds with about 23 seconds of city progress. There is no valid browser bus FPS or full-trip score for this run. The Worker advanced 143.6 simulated seconds over 372.4 wall seconds through zoom. Resource contention on the test machine makes it difficult to isolate individual causes. Neither a sustained 60 FPS nor a responsive 100-player deployment was demonstrated.
+
+A separate keyboard test received 16-step routes on both clients with two commands each (press and release). Neither player drifted during the check 1.1 seconds after stopping. That run timed out on the subsequent click test. The harness now releases the key on browser time and avoids clicking an already reached destination. This timing change awaits another rendered run.
+
+To separate boarding from rendering, two disposable passkey sessions used local WebSockets with Chromium closed after enrollment. The test waited for the actual walk durations returned by the server (6.768 s and 17.134 s). Both clients boarded the same park-to-fair bus at the same city time, reported identical coordinates after it moved over a tile and decoded 490 deltas each. Each had three accepted requests including resume and zero rejections. Over 54.776 wall seconds the server advanced 54.7 simulated seconds, with a median tick interval of 95 ms, p95 of 116 ms and maximum gap of 4,066 ms. After warmup there were 12 SQL reads, two SQL writes, one KV write and one alarm schedule. The street timer stopped after disconnect. This check ends after motion begins and provides no rendered FPS.
+
+The local passkey and SQLite tests covered the admission pause, logout during a pause, hibernation, cold restore, recovery, expiry and session revocation on ban. One integration attempt timed out on the first socket after hibernation. The retry passed with close-code diagnostics. No timeout or session deadline was relaxed.
+
+## Earlier five-island estimates, D-142 and D-143
+
+These figures predate the admission ledger, regional deltas and held-key routing. Use the current calculator for planning.
 
 Decisions D-001, D-002, D-004, D-020, D-026, D-091, D-123, D-128, D-132, D-133, D-135, D-138, D-139, D-140, D-141, D-142 and D-143. No deployment or paid fallback. The hosted pilot stays closed. Its limit is 12 connections across all places. A daily visitor count alone says little about peak connections, time with at least one player present or the number of actions.
 

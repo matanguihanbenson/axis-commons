@@ -48,6 +48,7 @@ export interface RiderView {
 export type MotorPose=[id:string,x:number,y:number,heading:number,kind:TrafficVehicle["kind"]|"cycle"|"motorbike",
   model:number,speed:number,unloading?:number,door?:number];
 export interface CityFrame {
+  place?:string;
   motors?:MotorPose[];
   journey?:import("./voyage.js").View;
   type:"city";

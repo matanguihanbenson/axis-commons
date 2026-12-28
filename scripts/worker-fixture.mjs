@@ -24,12 +24,12 @@ export async function pilotFixture({plugins=[],assets,open=false,inspect=false}=
   const port=server.address().port;
   await new Promise(resolve=>server.close(resolve));
   const origin="http://localhost:"+port;
-  const options=(open)=>convertV4MiniflareOptions({
+  const options=(open,reserve="0")=>convertV4MiniflareOptions({
     host:"127.0.0.1",port,cf:false,name:config.name,script,modules:true,unsafeInspectDurableObjects:true,
     ...(inspect?{inspectorPort:0}:{}),
     compatibilityDate:config.compatibility_date,
     durableObjects:{PILOT:{className:config.durable_objects.bindings[0].class_name,useSQLite:true}},
-    bindings:open?{LOCAL_ORIGIN:origin,PILOT_OPEN:"true",INVITES:JSON.stringify(invites)}:config.vars,
+    bindings:open?{LOCAL_ORIGIN:origin,PILOT_OPEN:"true",PILOT_RESERVED_PERCENT:reserve,INVITES:JSON.stringify(invites)}:config.vars,
     assets:{directory:assets??config.assets.directory,binding:"ASSETS",routerConfig:{has_user_worker:true,invoke_user_worker_ahead_of_assets:true}}
   });
   const mf=new Miniflare(options(open));

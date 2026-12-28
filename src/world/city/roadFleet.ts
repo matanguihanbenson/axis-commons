@@ -36,6 +36,10 @@ function trafficDemand(row:TrafficVehicle[]) {
 export class RoadFleet {
   clock=0;
   private readonly active=new Set<string>();
+  private readonly observed=new Map<string,number>();
+  private readonly trips=new Map<string,number>();
+  private readonly resting=new Map<string,Task[]>();
+  private readonly origins=new WeakMap<Motor,Street>();
   private readonly tasks=new Set<Task>();
   readonly motors=new Set<Motor>();
   private readonly lanes=new Map<string,TrafficVehicle[]>();
@@ -92,10 +96,34 @@ export class RoadFleet {
     while(m.car.state!=="depot" && m.car.state!=="service") yield;
   }
 
+  // A passenger can still be looking at the destination while their
+  // authoritative member record belongs to the departure island.
+  protected *watch(task:Task,places:Set<string>):Task {
+    for(const id of places) this.trips.set(id,(this.trips.get(id)??0)+1);
+    try {yield* task;}
+    finally {
+      for(const id of places) {
+        this.trips.set(id,this.trips.get(id)!-1);
+        this.observed.set(id,this.clock);
+      }
+    }
+  }
+  protected vacant(place:string) {
+    return !this.trips.get(place) && this.clock-(this.observed.get(place)??this.clock)>=30_000;
+  }
+  parkedCount(place:string) {return this.resting.get(place)?.length??0;}
+
   // Only allocate the full background fleet when an island is visited.
   // Regional drivers run on their own streets even on unvisited shores.
   visit(place:string) {
-    if(!outer(place) || this.active.has(place)) return;
+    if(!outer(place)) return;
+    this.observed.set(place,this.clock);
+    const waiting=this.resting.get(place);
+    if(waiting) {
+      this.resting.delete(place);
+      for(const task of waiting) this.run(task);
+    }
+    if(this.active.has(place)) return;
     this.active.add(place);
     if(!this.populate) return;
     for(const vertical of [false,true]) for(const center of avenues) for(const direction of [1,-1] as const)
@@ -110,6 +138,7 @@ export class RoadFleet {
           m.car.length=lane===3?1:1.35;
           m.car.cruise=lane===3?2:3.8;
         }
+        this.origins.set(m,{road,direction,at});
         this.run(this.circulate(m,place,lane));
       }
   }
@@ -126,6 +155,22 @@ export class RoadFleet {
     }
     m.available=true;
     while(m.available) {
+      const origin=this.origins.get(m);
+      if(origin && this.vacant(place)) {
+        // Finish the loop, then leave through the depot. Never park a
+        // reserved turn or remove a driver from a live queue mid-lane.
+        m.available=false;
+        routeDriver(v);
+        while(v.state!=="depot") yield;
+        this.leave(m);
+        const next=this.restart(m,place,lane,origin);
+        if(this.vacant(place)) {
+          let waiting=this.resting.get(place);
+          if(!waiting) this.resting.set(place,waiting=[]);
+          waiting.push(next);
+        } else this.run(next);
+        return;
+      }
       const vertical=!!v.road.vertical,dir=v.direction;
       let demand=this.demand.get(place);
       if(!demand) this.demand.set(place,demand=trafficDemand(this.traffic(place)));
@@ -151,6 +196,14 @@ export class RoadFleet {
       routeDriver(v,route);
       while(m.available && v.journey?.turns.length) yield;
     }
+  }
+
+  private *restart(m:Motor,place:string,lane:number,start:Street):Task {
+    const {id,kind,model,cycle,cruise,length}=m.car;
+    m.car={...driver(id,kind,place,start,model),cycle,cruise,length};
+    // Reuse the ordinary collision-checked initial merge. An occupied
+    // berth remains off the street until there is a legal opening.
+    yield* this.circulate(m,place,lane);
   }
 
   private *returnTrip(v:TrafficVehicle,place:string,road:number):Task {

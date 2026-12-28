@@ -6,7 +6,7 @@ import { isDirection, isPoint } from "./world/validation.js";
 
 const ALLOWED_INTENTIONS = new Set([
   "join","motor","building","voyage","registerCraft","ticket",
-  "move",
+  "move", "stride",
   "walk",
   "setAvatar",
   "planMeeting",
@@ -80,6 +80,9 @@ export function isEnvelope(value: unknown): value is ClientEnvelope {
     case "greet": return typeof intention.actorId==="string";
     case "buy":
       return typeof intention.stallId === "string";
+    case "stop": return intention.finishStep===undefined || typeof intention.finishStep==="boolean";
+    case "stride": return isDirection(intention.direction) && typeof intention.mapRevision==="string" &&
+      typeof intention.single==="boolean";
     case "move":
       if (!isDirection(intention.direction)) {
         return false;
@@ -111,6 +114,7 @@ export function cityPackets(world:World) {
   let packet:string|undefined,city:ReturnType<typeof world.cityFrame>|undefined;
   const halls=new Map<string,ReturnType<typeof world.hallFrame>>();
   const serialized=new Map<string,string>();
+  const islands=new Map<string,ReturnType<typeof world.cityFrame>>();
   const hallAt=(place:string)=>{
     if(!halls.has(place)) halls.set(place,world.hallFrame(place));
     return halls.get(place);
@@ -118,8 +122,8 @@ export function cityPackets(world:World) {
   return (memberId:string, socket:{send(payload:string):void}, wire?:CityWire)=>{
     const place=world.getPlace(memberId);
     const journey=world.roadView(memberId);
-    if(journey || place!=="town-square") wire?.forget(socket);
     if(journey) {
+      wire?.forget(socket);
       // Only the passenger receives their camera track. A traveler
       // approaching another shore needs traffic, not its member roster.
       if(journey.place==="town-square") {
@@ -139,6 +143,16 @@ export function cityPackets(world:World) {
       socket.send(wire?wire.packet(socket,city):(packet??=JSON.stringify(city)));
     } else {
       const hall=hallAt(place);
+      if(wire?.regional && hall?.motors) {
+        let island=islands.get(place);
+        if(!island) {
+          island={...hall,type:"city",cars:[],riders:[],calls:[],waves:[]};
+          islands.set(place,island);
+        }
+        socket.send(wire.packet(socket,island));
+        return;
+      }
+      wire?.forget(socket);
       if(hall) {
         let payload=serialized.get(place);
         if(!payload) {
@@ -151,9 +165,8 @@ export function cityPackets(world:World) {
   };
 }
 
-export function presence(world:World,memberId:string) {
-  const placeId = world.getPlace(memberId);
-  const snapshot = world.getSnapshot(placeId, memberId);
+export function presence(world:World,memberId:string,batch?:ReturnType<World["snapshotBatch"]>) {
+  const snapshot=batch?batch(memberId):world.getSnapshot(world.getPlace(memberId),memberId);
   const plans = world.getPlansForMember(memberId);
   const planRequests = world.getPlanRequestsForMember(memberId);
   return JSON.stringify({ type: "presence", ...snapshot, plans, planRequests });

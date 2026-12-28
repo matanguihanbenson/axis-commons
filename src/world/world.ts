@@ -17,9 +17,10 @@ import type { ClientEnvelope, Direction, Point, ServerResult } from "../protocol
 import { MARKET, STATIONS, VISIT_TICKETS } from "./townSquareLayout.js";
 import { isWalkable, manhattan, findPath, getExit } from "./map.js";
 import type { TileMap } from "./map.js";
+import {isDirection,isPoint} from "./validation.js";
 import type { HouseRecord, LotRecord, WorldStore } from "./store.js";
 import {
-  directionDelta,
+  directionDelta, stridePath,
   completedWalkSteps,
   elapsedWalkStepMs,
   totalWalkDurationMs,
@@ -154,6 +155,7 @@ export class World {
     waypoints: Point[];
     startedAt: number;
     stepDurationsMs: number[];
+    held?:boolean;
   }>();
   private readonly purchases = new Map<string, string[]>();
   private readonly sharedTables = new Set<string>();
@@ -232,13 +234,11 @@ export class World {
   }
 
   private isPlaceActive(placeId: string): boolean {
-    return this.store.listMembers().some((m) => {
-      if (!this.connected.has(m.id)) return false;
-      return this.currentPlaceId(m.id) === placeId;
-    });
+    for(const id of this.connected) if(this.currentPlaceId(id)===placeId) return true;
+    return false;
   }
 
-  private tickNpcs(now: number): boolean {
+  private tickNpcs(now: number,places?:Set<string>): boolean {
     let changed = false;
     for (const state of this.npcs.values()) {
       const job = NPC_JOBS.find((j) => j.id === state.jobId);
@@ -269,6 +269,7 @@ export class World {
           state.loopIndex = (state.loopIndex + 1) % steps.length;
           state.stepStartedAt = now;
           changed = true;
+          places?.add(state.placeId);
           this.persistNpc(state);
           continue;
         }
@@ -283,6 +284,7 @@ export class World {
         state.stepStartedAt = state.stepStartedAt + dur;
         if (state.stepStartedAt > now) state.stepStartedAt = now;
         changed = true;
+        places?.add(state.placeId);
         this.persistNpc(state);
       }
     }
@@ -382,7 +384,7 @@ export class World {
     const city=this.streets();
     const now=this.now();
     if(this.liveCalendar) city.date=new Date(now).toISOString().slice(0,10);
-    const previousNight=climateAt(city.clock,city.date).night;
+    const previousNight=climateAt(city.clock,city.date,city.surface).night;
     if(!this.regionalStarted) {
       regionalTraffic(this.roads);
       this.regionalStarted=true;
@@ -414,7 +416,7 @@ export class World {
       if(this.passage.players.get(id)?.trip?.mode==="car") this.cars.valet(id,place,p);
       return true;
     })) changed=true;
-    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock,city.date).night;
+    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock,city.date,city.surface).night;
   }
 
   hallFrame(place:string) {
@@ -636,7 +638,7 @@ export class World {
     } else if(activeMember && this.cars.seated(activeMember) &&
        !["motor","join","reconnect","reportIncident"].includes(envelope.intention.kind)) {
       result=fail("Park and get out before walking or using other services.");
-    } else if (booked && ["walk","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
+    } else if (booked && ["walk","stride","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
       result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
     } else switch (envelope.intention.kind) {
       case "registerCraft":
@@ -692,6 +694,11 @@ export class World {
         }
         break;
       }
+      case "stride": {
+        const {direction,mapRevision,single}=envelope.intention;
+        result=activeMember?this.walk(activeMember,direction,mapRevision,this.now(),single):fail("Join first.");
+        break;
+      }
       case "walk": {
         if (activeMember === null) {
           result = fail("Join first.");
@@ -711,7 +718,7 @@ export class World {
         if (activeMember === null) {
           result = fail("Join first.");
         } else {
-          result = this.stop(activeMember);
+          result = envelope.intention.finishStep?this.finishStride(activeMember):this.stop(activeMember);
         }
         break;
       }
@@ -1040,11 +1047,25 @@ export class World {
     return ok({ place: exit.to, position, revision: map.revision, path: [], stepDurationsMs: [] });
   }
 
+  private finishStride(id:string):ServerResult {
+    const route=this.activePaths.get(id),now=this.now();
+    if(!route?.held) return ok({});
+    const n=completedWalkSteps(route.stepDurationsMs,now-route.startedAt);
+    if(n>=route.waypoints.length) return ok({});
+    const position=route.waypoints[n];
+    const path=route.waypoints.slice(0,n+1),stepDurationsMs=route.stepDurationsMs.slice(0,n+1);
+    this.activePaths.set(id,{...route,held:false,waypoints:path,stepDurationsMs});
+    this.store.setPosition(id,position);
+    this.lastMoveDurationMs.set(id,totalWalkDurationMs(stepDurationsMs));
+    return ok({position,path,pathStart:route.start,startedAt:route.startedAt,stepDurationsMs});
+  }
+
   walk(
     memberId: string,
-    destination: Point,
+    goal: Point | Direction,
     mapRevision?: string,
-    now = this.now()
+    now = this.now(),
+    single=false
   ): ServerResult {
     const placeId = this.currentPlaceId(memberId);
     const map = this.currentMap(memberId);
@@ -1055,16 +1076,7 @@ export class World {
     if (!position) {
       return fail("Join first.");
     }
-    if (
-      !destination ||
-      typeof destination !== "object" ||
-      typeof (destination as Point).x !== "number" ||
-      typeof (destination as Point).y !== "number" ||
-      !Number.isFinite((destination as Point).x) ||
-      !Number.isFinite((destination as Point).y)
-    ) {
-      return fail("That move is not allowed.");
-    }
+    if(typeof goal==="string" ? !isDirection(goal) : !isPoint(goal)) return fail("That move is not allowed.");
 
     // A redirect keeps the segment already on screen, including its original clock.
     const active = this.activePaths.get(memberId);
@@ -1072,6 +1084,16 @@ export class World {
     const next = active?.waypoints[completed];
     const origin = next ?? position;
     const occupied=this.occupied(placeId,memberId);
+    const stride=typeof goal==="string"?stridePath(origin,goal,single,
+      p=>isWalkable(map,p) && !occupied.has(p.x+","+p.y),p=>!!getExit(map,p)):undefined;
+    if(stride && !stride.length) {
+      if(active?.held && next) {
+        const trimmed=this.finishStride(memberId);
+        return ok({...trimmed.data as object,blocked:true});
+      }
+      return fail("Path blocked. Turn or use a marked crossing.");
+    }
+    let destination=typeof goal==="string"?stride!.at(-1)!:goal;
     // Simultaneous arrivals can share the approach to a desk, doorway or stop.
     const pickups=placeId==="town-square" ? LINES.map(line=>line.from) : stationFor(placeId) ? [COUNTER,GATE] : [];
     if (occupied.has(destination.x+","+destination.y) &&
@@ -1079,7 +1101,7 @@ export class World {
       const alternate=this.findAvailableSpawn(map,placeId,memberId,destination);
       if (alternate && nearStop(alternate,destination)) destination=alternate;
     }
-    const path = findPath(map, origin, destination, occupied);
+    const path = stride??findPath(map, origin, destination, occupied);
     if (!path) return fail("That path is blocked. Choose an open tile or a marked crossing.");
     let start = origin;
     let startedAt = now;
@@ -1096,7 +1118,7 @@ export class World {
     if (path.length) {
       this.lastMoveAt.set(memberId, startedAt);
       this.lastMoveDurationMs.set(memberId, totalWalkDurationMs(durations));
-      this.activePaths.set(memberId, { start, waypoints: path, startedAt, stepDurationsMs: durations });
+      this.activePaths.set(memberId, { start, waypoints: path, startedAt, stepDurationsMs: durations,held:!!stride && !single });
     } else {
       this.activePaths.delete(memberId);
       // A doorway is also the arrival tile. An explicit click can go straight back.
@@ -1796,13 +1818,18 @@ export class World {
     return this.runActivity(now) || changed;
   }
 
-  runActivity(now=this.now()):boolean {
+  runActivity(now=this.now(),places?:Set<string>):boolean {
     let changed=false;
     for (const [id, route] of this.activePaths) {
       if (this.inTransit(id, now)) continue;
-      if (this.finishExit(id, route.waypoints[route.waypoints.length - 1])?.ok) changed = true;
+      const source=this.currentPlaceId(id);
+      if (this.finishExit(id, route.waypoints[route.waypoints.length - 1])?.ok) {
+        places?.add(source);
+        places?.add(this.currentPlaceId(id));
+        changed=true;
+      }
     }
-    return this.tickNpcs(now) || changed;
+    return this.tickNpcs(now,places) || changed;
   }
 
   private snapshotHouse(house: HouseRecord, now: number): Record<string, unknown> {
@@ -1877,6 +1904,37 @@ export class World {
     return this.currentPlaceId(memberId);
   }
 
+  // A batch lives for one publication only. Cache the public roster,
+  // never a member's bag, private ride, accounts or social details.
+  snapshotBatch() {
+    const shared=new Map<string,ReturnType<World["getSnapshot"]>>();
+    return (id:string)=>{
+      const place=this.getPlace(id);
+      let base=shared.get(place);
+      if(!base) {
+        // A scoped publication must never consume another place's due
+        // NPC, doorway or persistent event. The host runs those deadlines.
+        base=this.publicSnapshot(place,this.now());
+        shared.set(place,base);
+      }
+      return this.personalize(base,id);
+    };
+  }
+
+  private personalize(base:ReturnType<World["getSnapshot"]>,id:string) {
+    const place=base.place;
+    return {...base,
+      passport:this.passage.players.get(id),
+      members:base.members.map(m=>m.id===id?
+        {...m,drink:this.store.getDrink(id),awards:this.store.listAwards(id)}:m),
+      orbitPairs:this.store.getOrbitPairs().filter(pair=>pair.includes(id)),
+      residence:this.residences.view(place,id),
+      parking:place==="town-square" || deckAt(place)?this.cars.view(place,id):undefined,
+      railBalance:stationFor(place)?this.cards.get(id)??0:undefined,
+      bag:[...(this.purchases.get(id)??[])]
+    };
+  }
+
   getSnapshot(placeId?: string, forMemberId?: string): {
     place: string;
     revision: string;
@@ -1907,13 +1965,18 @@ export class World {
     serverNow: number;
   } {
     const targetPlace = placeId ?? this.defaultPlaceId;
-    const targetMap = this.maps.get(targetPlace)!;
     const now = this.now();
     this.runAlarm(now);
+    const base=this.publicSnapshot(targetPlace,now);
+    return forMemberId?this.personalize(base,forMemberId):base;
+  }
+
+  private publicSnapshot(targetPlace:string,now:number):ReturnType<World["getSnapshot"]> {
+    const targetMap = this.maps.get(targetPlace)!;
     return {
       place: targetPlace,
       revision: targetMap.revision,
-      passport:forMemberId?this.passage.players.get(forMemberId):undefined,
+      passport:undefined,
       travelling:[...this.connected].filter(id=>this.currentPlaceId(id)===targetPlace && this.isTravelling(id)),
       members: this.store
         .listMembers()
@@ -1929,7 +1992,7 @@ export class World {
             const elapsed = now - activePath.startedAt;
             const completed = completedWalkSteps(activePath.stepDurationsMs, elapsed);
             if (completed >= activePath.waypoints.length) {
-              this.activePaths.delete(member.id);
+              if(!getExit(targetMap,activePath.waypoints.at(-1)!)) this.activePaths.delete(member.id);
             } else {
               path = activePath.waypoints;
               pathStart = { ...activePath.start };
@@ -1946,8 +2009,8 @@ export class World {
             avatar: this.store.getAvatar(member.id),
             position: this.store.getPosition(member.id),
             seatId: this.store.getMemberSeat(member.id),
-            drink: member.id === forMemberId ? this.store.getDrink(member.id) : undefined,
-            awards: member.id === forMemberId ? this.store.listAwards(member.id) : [],
+            drink:undefined,
+            awards:[],
             path,
             pathStart,
             pathStartedAt,
@@ -1955,16 +2018,13 @@ export class World {
             stepDurationsMs
           };
         }),
-      orbitPairs:
-        forMemberId === undefined
-          ? []
-          : this.store.getOrbitPairs().filter((pair) => pair.includes(forMemberId)),
+      orbitPairs:[],
       lots: targetPlace === "town-square" ? this.snapshotLots(now) : [],
-      residence: forMemberId?this.residences.view(targetPlace,forMemberId):undefined,
-      parking: forMemberId && (targetPlace==="town-square" || deckAt(targetPlace)) ? this.cars.view(targetPlace,forMemberId) : undefined,
-      railBalance: forMemberId && stationFor(targetPlace) ? this.cards.get(forMemberId)??0 : undefined,
+      residence:undefined,
+      parking:undefined,
+      railBalance:undefined,
       railClock: stationFor(targetPlace) || inside(targetPlace) || deckAt(targetPlace) ? this.streets().clock : undefined,
-      bag: forMemberId ? [...(this.purchases.get(forMemberId) ?? [])] : undefined,
+      bag:undefined,
       npcs: this.snapshotNpcs(targetPlace, now),
       serverNow: now
     };

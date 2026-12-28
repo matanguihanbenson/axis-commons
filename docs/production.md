@@ -85,6 +85,8 @@ Both hosts share the same [world](../src/world/world.ts), [validation and filter
 
 The [v1 class migration](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) creates SQLite-backed storage for the named `invited-pilot-v1` object. Keep this name and `PILOT` binding stable. Append future class migrations and version data changes in [schema.ts](../worker/schema.ts). No D1 resource, connection string or external database is needed.
 
+The independent SQLite schema advances to version 2 on first open. It removes sessions belonging to banned members and installs a trigger to revoke all sessions atomically on future bans. Unbanning requires a fresh login. Each message still checks session ownership and expiry. A release that only understands schema version 1 cannot read the upgraded database. Test migration and rollback with disposable data before opening admission.
+
 The [storage adapter](../worker/game.ts) keeps accounts, credentials, avatar choices, seats, awards, Orbit relationships, plans, lots, houses, room keys, car registrations, fare balances and other progress. Object key-value storage holds one replacement checkpoint of completed return tiles, clock and ground conditions. It checkpoints every 30 seconds in an active city, on disconnect and at selected transitions. A crash can lose recent movement. Traffic and trips rebuild from the last safe return point. Calendar season follows UTC and a later forecast can change the weather. Neither server records a trail of player positions.
 
 ## 7. Pre-release checks
@@ -130,4 +132,10 @@ Record the commit, Worker version, migrations, schema version, restore bookmark 
 - For corrupted storage, stop writes. Review the impact on every member before approving recovery. Hosted [SQLite point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) covers the whole object, including key-value state, within 30 days. Reconcile subsequent purchases, deletions and revocations before reopening. Local JSON files require their own backup.
 - To withdraw the release, close admissions and restore only the affected hostname through the approved change process. Retain the object and migration history for recovery.
 
-Project decisions used here include D-001, D-002, D-004, D-007, D-016, D-094, D-102, D-109, D-123, D-138, D-139, D-140, D-141, D-142 and D-143.
+## Daily admission guard
+
+The object stores one UTC-day aggregate of its own estimated resource use. At 70% it pauses new sessions, authentication flows and upgrades. Logout stays available. Existing sessions require operator supervision, especially at the proposed 85% wind-down point. Unflushed work and external account use can make the counters incomplete. Use the actual Cloudflare account meters before deciding to open or expand the pilot.
+
+The settings `PILOT_RESERVED_PERCENT` and `PILOT_CONNECTIONS` are optional string variables. They default to zero extra percentage points and twelve sockets, respectively. Invalid limits keep the pilot closed. Increasing the connection limit up to 100 is intended for controlled testing. It does not grant extra Free quota or verify concurrency. See the [capacity report](worker-capacity.md).
+
+Project decisions used here include D-001, D-002, D-004, D-007, D-016, D-094, D-102, D-109, D-123, D-138, D-139, D-140, D-141, D-142, D-143 and D-144.

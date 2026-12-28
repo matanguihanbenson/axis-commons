@@ -1,4 +1,7 @@
+import {admissionSettings} from "../src/world/freeQuota";
 export interface Settings {
+  PILOT_CONNECTIONS?:string;
+  PILOT_RESERVED_PERCENT?:string;
   PILOT_OPEN:string;
   INVITES?:string;
   LOCAL_ORIGIN?:string;
@@ -24,7 +27,9 @@ export function settings(env:Settings) {
     if(!Array.isArray(invites) || invites.length>100 ||
         !invites.every(i=>typeof i?.hash==="string" && /^[a-f0-9]{64}$/.test(i.hash) &&
           Number.isSafeInteger(i.expires))) return;
-    return {origin,rpID:new URL(origin).hostname,
+    const limits=admissionSettings(env.PILOT_CONNECTIONS,env.PILOT_RESERVED_PERCENT);
+    if(!limits) return;
+    return {origin,rpID:new URL(origin).hostname,...limits,
       invites:new Map<string,number>(invites.map(i=>[i.hash,i.expires]))};
   } catch {return;}
 }

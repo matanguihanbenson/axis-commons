@@ -3,6 +3,7 @@ import {Accounts} from "./accounts";
 import {guard,json,Refusal,settings,type Settings} from "./http";
 import {Live} from "./live";
 import {migrate} from "./schema";
+import {Budget} from "./budget";
 
 interface Env extends Settings {
   PILOT:DurableObjectNamespace<PilotWorld>;
@@ -28,6 +29,7 @@ export default {
 
 export class PilotWorld extends DurableObject<Env> {
   private accounts?:Accounts;
+  private budget?:Budget;
   private live?:Live;
   private next=Infinity;
   private cleanupAt=Infinity;
@@ -41,10 +43,11 @@ export class PilotWorld extends DurableObject<Env> {
       for(const ws of ctx.getWebSockets()) ws.close(4001);
       return;
     }
-    migrate(ctx.storage);
-    this.accounts=new Accounts(ctx.storage,config,(id,hash)=>this.live?.revoke(id,hash));
+    const budget=this.budget=new Budget(ctx.storage,config.reserve);
+    migrate(budget.storage);
+    this.accounts=new Accounts(budget.storage,config,(id,hash)=>this.live?.revoke(id,hash));
     this.cleanupAt=this.accounts.nextCleanup();
-    this.live=new Live(ctx,this.accounts,()=>this.schedule());
+    this.live=new Live(ctx,this.accounts,()=>this.schedule(),budget,config.capacity);
     // A wake can be the pending alarm itself. Preserve an earlier alarm
     // and avoid writing the same deadline on every socket reactivation.
     ctx.blockConcurrencyWhile(async()=>{
@@ -57,12 +60,15 @@ export class PilotWorld extends DurableObject<Env> {
     const due=Math.min(this.live?.deadline()??Infinity,this.cleanupAt);
     if(due>=this.next || !Number.isFinite(due)) return;
     this.next=due;
+    this.budget?.charge("writes");
     this.ctx.waitUntil(this.ctx.storage.setAlarm(due));
   }
 
   async fetch(req:Request) {
     const config=settings(this.env);
-    if(!config || !this.accounts || !this.live) return closed();
+    const budget=this.budget;
+    if(!config || !this.accounts || !this.live || !budget) return closed();
+    budget.charge("http");
     try {
       const path=guard(req,config);
       if(Date.now()-this.window>=60000) {
@@ -73,6 +79,10 @@ export class PilotWorld extends DurableObject<Env> {
       const hits=(this.requests.get(ip)??0)+1;
       if(hits>60 || this.requests.size>=128) throw new Refusal(429,"Too many requests. Wait a minute and retry.");
       this.requests.set(ip,hits);
+      // Always let a player revoke their session. A refused upgrade is
+      // also surfaced on /api/session so the UI stops automatic retries.
+      if(path!=="/api/logout" && budget.status()!=="below 70%")
+        return json({paused:true,message:"New joins are paused to protect the daily allowance. Your saved progress is unchanged. Try again after 00:00 UTC."},503);
       const hash=await this.accounts.token(req);
       if(path==="/ws") return this.live.open(hash);
       const response=await this.accounts.route(path,req,hash);
@@ -82,19 +92,32 @@ export class PilotWorld extends DurableObject<Env> {
       }
       return response;
     } catch(e) {return refused(e);}
+    finally {budget.save();}
   }
 
-  webSocketMessage(ws:WebSocket,raw:string|ArrayBuffer) {this.live?.message(ws,raw);}
-  webSocketClose(ws:WebSocket) {this.live?.close(ws);}
-  webSocketError(ws:WebSocket) {this.live?.close(ws,1011);}
+  webSocketMessage(ws:WebSocket,raw:string|ArrayBuffer) {
+    this.budget?.charge("inbound");
+    try {this.live?.message(ws,raw);}
+    finally {this.budget?.save(!this.live?.size);}
+  }
+  webSocketClose(ws:WebSocket) {
+    this.live?.close(ws);
+    if(!this.live?.size) this.budget?.save(true);
+  }
+  webSocketError(ws:WebSocket) {
+    this.live?.close(ws,1011);
+    if(!this.live?.size) this.budget?.save(true);
+  }
 
   alarm() {
     this.next=Infinity;
+    this.budget?.charge("alarms");
     if(this.accounts && Date.now()>=this.cleanupAt) {
       this.accounts.cleanup();
       this.cleanupAt=this.accounts.nextCleanup();
     }
     this.live?.alarm();
     this.schedule();
+    this.budget?.save(!this.live?.size);
   }
 }

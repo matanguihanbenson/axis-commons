@@ -4,6 +4,7 @@ import {
   type AuthenticationResponseJSON, type RegistrationResponseJSON
 } from "@simplewebauthn/server";
 import {Refusal,json,readBody,type Config} from "./http";
+import type {PilotStorage} from "./budget";
 
 const lifetime=7*24*3600000;
 const cookie=(token:string)=>"__Host-commons="+token+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+(token?lifetime/1000:0);
@@ -20,8 +21,8 @@ const invalid=()=>new Refusal(400,"The passkey check failed or expired. Start ag
 const denied=()=>new Refusal(403,"This code is invalid, used or expired. Check it and try again.");
 
 export class Accounts {
-  private sql:SqlStorage;
-  constructor(private storage:DurableObjectStorage,private config:Config,
+  private sql:PilotStorage["sql"];
+  constructor(private storage:PilotStorage,private config:Config,
     private revoke:(member:string,session?:string)=>void) {
     this.sql=storage.sql;
   }
@@ -36,6 +37,14 @@ export class Accounts {
     return this.sql.exec<Session>(
       "SELECT id,handle,expires FROM sessions JOIN accounts ON member=id WHERE digest=? AND expires>? AND banned=0",
       hash,Date.now()).toArray()[0];
+  }
+
+  // Upgrades and wakes read the full account. Once bound, each action
+  // still validates the session. Bans, logout and recovery delete that row.
+  validBinding(hash:string,id:string) {
+    return this.sql.exec<{member:string}>(
+      "SELECT member FROM sessions WHERE digest=? AND expires>?",hash,Date.now()
+    ).toArray()[0]?.member===id;
   }
 
   nextCleanup() {

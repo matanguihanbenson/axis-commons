@@ -1,8 +1,10 @@
-import type {ActorPose,CityFrame} from "./frame.js";
+import type {ActorPose,CityFrame,MotorPose} from "./frame.js";
 
 type Car=CityFrame["cars"][number];
 type Motion=[index:number,phase:number,x?:number,y?:number];
-type Delta=Omit<CityFrame,"type"|"actors"|"cars"> & {
+type MotorChange=MotorPose | number | [index:number,x:number,y:number,speed:number,heading?:number];
+type Delta=Omit<CityFrame,"type"|"actors"|"cars"|"motors"> & {
+  motors?:MotorChange[];
   type:"city-delta";
   base:number;
   actors:Array<ActorPose|Motion>;
@@ -25,9 +27,32 @@ function carChange(c:Car,p?:Car):Delta["cars"][number] {
   return typeof c[9]==="number"?[c[0],c[1],c[9]]:c;
 }
 
-export function changes(frame:CityFrame,base:CityFrame):Delta {
+function motorChanges(rows:MotorPose[],before:MotorPose[]):MotorChange[] {
+  // Identity can move to another row as vehicles enter and leave tunnels.
+  const index=new Map(before.map((r,i)=>[r[0],i]));
+  return rows.map((r):MotorChange=>{
+    const i=index.get(r[0]);
+    if(i===undefined) return r;
+    const b=before[i];
+    if(b[4]!==r[4] || b[5]!==r[5] || b.length!==r.length || b[7]!==r[7] || b[8]!==r[8]) return r;
+    if(b[3]!==r[3]) return [i,r[1],r[2],r[6],r[3]];
+    return b[1]===r[1] && b[2]===r[2] && b[6]===r[6]?i:[i,r[1],r[2],r[6]];
+  });
+}
+
+function motorRow(row:MotorChange,previous:MotorPose[]):MotorPose {
+  if(typeof row==="number") return previous[row];
+  if(row.length>=7) return row as MotorPose;
+  const [i,x,y,speed,heading]=row as [number,number,number,number,number?];
+  const restored:MotorPose=[...previous[i]];
+  restored[1]=x; restored[2]=y; restored[3]=heading??restored[3]; restored[6]=speed;
+  return restored;
+}
+
+export function changes(frame:CityFrame,base:CityFrame,regional=false):Delta {
   const index=new Map(base.actors.map((p,i)=>[p.id,i]));
   return {...frame,type:"city-delta",base:base.clock,
+    motors:regional && frame.motors && base.motors?motorChanges(frame.motors,base.motors):frame.motors,
     cars:frame.cars.map((c,i)=>carChange(c,base.cars[i])),
     actors:frame.actors.map((p):ActorPose|Motion=>{
       const i=index.get(p.id);
@@ -40,9 +65,10 @@ export function changes(frame:CityFrame,base:CityFrame):Delta {
 }
 
 export function restoreFrame(delta:Delta,previous?:CityFrame):CityFrame|undefined {
-  if(!previous || previous.clock!==delta.base) return;
-  const {base,actors,cars,...frame}=delta;
+  if(!previous || previous.clock!==delta.base || previous.place!==delta.place) return;
+  const {base,actors,cars,motors,...frame}=delta;
   return {...frame,type:"city",
+    ...(motors?{motors:motors.map(row=>motorRow(row,previous.motors??[]))}:{}),
     cars:cars.map((row,i):Car=>{
       if(!row) return previous.cars[i];
       if(row.length!==3) return row;
@@ -58,28 +84,27 @@ export function restoreFrame(delta:Delta,previous?:CityFrame):CityFrame|undefine
   };
 }
 
-// Only shared, town-wide snapshots enter this cache. A private journey
+// Only shared, place-wide snapshots enter this cache. A private journey
 // never becomes another player's baseline. Slow and new clients get a
 // complete snapshot after any gap in the ordered WebSocket stream.
 export class CityWire {
   private sent=new WeakMap<object,CityFrame>();
-  private current?:CityFrame;
-  private previous?:CityFrame;
-  private patch?:string;
-  private full?:string;
+  private views=new Map<string,{current:CityFrame;previous?:CityFrame;patch?:string;full?:string}>();
+  constructor(readonly regional=false) {}
 
   forget(socket:object) {this.sent.delete(socket);}
 
   packet(socket:object,frame:CityFrame) {
-    if(this.current!==frame) {
-      this.previous=this.current;
-      this.current=frame;
-      this.full=this.patch=undefined;
+    const place=frame.place??"town-square";
+    let view=this.views.get(place);
+    if(view?.current!==frame) {
+      view={current:frame,previous:view?.current};
+      this.views.set(place,view);
     }
     const base=this.sent.get(socket);
     this.sent.set(socket,frame);
-    if(base && base===this.previous)
-      return this.patch??=JSON.stringify(changes(frame,base));
-    return this.full??=JSON.stringify(frame);
+    if(base && base===view.previous)
+      return view.patch??=JSON.stringify(changes(frame,base,this.regional));
+    return view.full??=JSON.stringify(frame);
   }
 }

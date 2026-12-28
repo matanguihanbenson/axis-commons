@@ -1,3 +1,4 @@
+import type {PilotStorage} from "./budget";
 import {createWorld} from "../src/world/factory";
 import {pilot} from "../src/world/pilot";
 import {seatChanges,type SavedSeat} from "../src/world/seatChanges";
@@ -23,9 +24,9 @@ export class Game {
   private previousSeats=new Map<string,SavedSeat>();
   private awards=new Set<string>();
   private lastCheckpoint=0;
-  private sql:SqlStorage;
+  private sql:PilotStorage["sql"];
 
-  constructor(private db:DurableObjectStorage,live:Set<string>) {
+  constructor(private db:PilotStorage,live:Set<string>) {
     this.sql=db.sql;
     for(const {name,body} of this.sql.exec<{name:string;body:string}>("SELECT name,body FROM progress"))
       this.values.set(name,body);

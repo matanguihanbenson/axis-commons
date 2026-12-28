@@ -26,7 +26,8 @@ async function player(cookie) {
   await once(ws,"open");
   async function act(intention) {
     ws.send(JSON.stringify({seq:++seq,actionId:crypto.randomUUID(),intention}));
-    await until(()=>replies.length,"reply to "+intention.kind,30000);
+    await until(()=>replies.length || reason!==undefined,"reply to "+intention.kind,30000);
+    if(!replies.length) throw Error("Socket closed with "+reason+" while waiting for "+intention.kind);
     return replies.shift();
   }
   return {act,roster:()=>roster,frames:()=>frames,reason:()=>reason,ws};
@@ -35,6 +36,13 @@ let instance,browser;
 try {
   await mf.ready;
   assert.equal((await fetch(origin+"/api/session")).status,503);
+  await mf.setOptions(options(true,"71"));
+  const paused=await fetch(origin+"/api/session");
+  assert.equal(paused.status,503);
+  assert.ok((await paused.json()).paused);
+  assert.equal((await post("logout",{})).status,200);
+  const refused=await once(new WebSocket(url,{origin}),"error");
+  assert.match(refused[0].message,/503/);
   await mf.setOptions(options(true));
   assert.equal((await fetch(origin+"/api/session")).status,401);
   assert.equal((await post("options",{mode:"login"},{Origin:"https://example.org"})).status,403);
@@ -125,6 +133,9 @@ try {
   await db.exec("UPDATE accounts SET banned=1 WHERE id=?",id);
   returned.ws.send(JSON.stringify({seq:3,actionId:crypto.randomUUID(),intention:{kind:"wave"}}));
   await until(()=>returned.reason()===4001,"ban on live socket");
+  assert.equal((await db.exec("SELECT COUNT(*) n FROM sessions WHERE member=?",id))[0].n,0);
+  await db.exec("UPDATE accounts SET banned=0 WHERE id=?",id);
+  assert.equal((await fetch(origin+"/api/session",{headers:{cookie:recovered.cookie}})).status,401);
   await db.exec("UPDATE sessions SET expires=0 WHERE member=?",bJoin.data.memberId);
   await b('document.getElementById("wave").click()');
   await until(async()=>{

@@ -24,7 +24,7 @@ import { cafeMap, townSquareMap, maps } from "./map.js";
 import { cafeScene, townSquareScene } from "./scene.js";
 import { followCamera, positionAlongWalk } from "./motion.js";
 import { HOUSE_BLUEPRINTS, LOT_SPECS } from "../../src/world/homes.js";
-import { completedWalkSteps, directionDelta, totalWalkDurationMs } from "../../src/world/movement.js";
+import { completedWalkSteps, totalWalkDurationMs } from "../../src/world/movement.js";
 import { COAST_START, inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
@@ -121,6 +121,7 @@ let heldMovementDirection: Direction | null = null;
 let movementReadyAt = 0;
 let movementTimer: number | null = null;
 let movementPending = false;
+let strideInFlight=false;
 let myPosition = { ...TOWN_SQUARE_SPAWN };
 let currentPlace = "town-square";
 let currentMap = townSquareMap;
@@ -232,12 +233,12 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
     return false;
   }
   seq += 1;
-  const kind = String(intention.kind ?? "");
+  const kind = intention.kind==="stride" || intention.finishStep===true?"walk":String(intention.kind ?? "");
   pendingActions.push({ kind, ...metadata });
   if (kind==="walk" || kind==="move") buy.hidden=true;
   const actionId = newActionId();
   const resume=hosted && (kind==="join" || kind==="reconnect");
-  socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v1":undefined, intention:resume?{kind:"resume"}:intention }));
+  socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v2":undefined, intention:resume?{kind:"resume"}:intention }));
   lastSend=Date.now();
   return true;
 }
@@ -312,28 +313,21 @@ function scheduleHeldMovementStep() {
     const dir = tap ?? heldMovementDirection;
     tap = null;
     if (!dir) return;
-    const me = self();
-    const steps = completedWalkSteps(me.stepDurationsMs ?? [], Date.now() - (me.pathStartedAt ?? 0));
-    const active = me.path?.[steps];
-    const origin = active ?? myPosition;
-    const { x, y } = directionDelta(dir);
-    const choices = [{x, y}];
-    if (x && y) choices.push({x, y:0}, {x:0, y});
-    const goal = choices.map(d => ({x:origin.x+d.x,y:origin.y+d.y})).find(p =>
-      open(p) && (p.x === origin.x || p.y === origin.y ||
-        (open({x:origin.x, y:p.y}) && open({x:p.x, y:origin.y}))));
-    if (!goal) {
-      if (active && (me.path?.length ?? 0) > steps+1) send({kind:"walk", destination:active, mapRevision:currentRevision});
-      toast("Path blocked. Turn or use a marked crossing.");
-      return;
-    }
-    movementPending = send({kind:"walk",destination:goal,mapRevision:currentRevision},{movementDirection:dir});
+    const single=!heldMovementDirection;
+    movementPending=send({kind:"stride",direction:dir,single,mapRevision:currentRevision},{movementDirection:dir});
+    strideInFlight=movementPending && !single;
   }, Math.max(0, movementReadyAt - Date.now()));
 }
 
 let chordTimer: number | undefined;
 function setHeldMovementDirection(direction: Direction | null) {
+  if(direction!==heldMovementDirection) movementReadyAt=0;
   heldMovementDirection = direction;
+  if(!direction && strideInFlight) {
+    // Ordered behind the initial stride even if its reply is still in flight.
+    strideInFlight=false;
+    send({kind:"stop",finishStep:true});
+  }
   if (direction) {
     explore?.cancel();
     hall?.cancel();
@@ -901,6 +895,7 @@ function applyResult(result: any): void {
     if (pendingAction.movementDirection || pendingAction.movementBarrier) {
       movementPending = false;
       if (pendingAction.movementDirection) {
+        strideInFlight=false;
         heldMovementDirection = null;
         clearMovementTimer();
       } else {
@@ -974,7 +969,15 @@ function applyResult(result: any): void {
   }
   if (pendingAction.movementDirection) {
     movementPending = false;
-    movementReadyAt = data.startedAt + totalWalkDurationMs(data.stepDurationsMs);
+    if(data.blocked) {
+      heldMovementDirection=null;
+      strideInFlight=false;
+      toast("Path blocked. Turn or use a marked crossing.");
+    }
+    const durations:number[]=data.stepDurationsMs??[];
+    // Renew inside the last tile so the reply can arrive before it ends.
+    const early=durations.length>1?Math.min(220,(durations.at(-1)??0)/2):0;
+    movementReadyAt=tap || !heldMovementDirection?0:data.startedAt+totalWalkDurationMs(durations)-early;
     scheduleHeldMovementStep();
   } else if (pendingAction.movementBarrier) {
     movementPending = false;
@@ -999,6 +1002,9 @@ let retries=0;
 function connect(): void {
 
   pendingActions.length = 0;
+  strideInFlight=false;
+  tap=null;
+  pressedKeys.clear();
   heldMovementDirection = null;
   movementPending = false;
   clearMovementTimer();
@@ -1043,7 +1049,8 @@ function connect(): void {
     }
     if (payload?.type==="city") {
       previous=payload;
-      if (payload.journey || isTown()) cityStream.receive(payload);
+      if(payload.place===currentPlace) hallTime=payload.serverNow;
+      if (payload.journey || (payload.place??"town-square")===currentPlace) cityStream.receive(payload);
       return;
     }
     if (payload && payload.type === "presence") {
@@ -1081,6 +1088,11 @@ function connect(): void {
     reconnectTimer = window.setTimeout(async () => {
       if(hosted) {
         const s=await fetch("/api/session",{cache:"no-store"}).then(r=>r.json()).catch(()=>undefined);
+        if(s?.paused) {
+          statusEl.textContent=s.message;
+          toast(s.message);
+          return;
+        }
         if(s!==undefined && s?.id!==memberId) return location.reload();
       }
       connect();

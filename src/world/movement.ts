@@ -41,6 +41,27 @@ export function elapsedWalkStepMs(stepDurationsMs: readonly number[], completedS
   return stepDurationsMs.slice(0, completedSteps).reduce((total, duration) => total + duration, 0);
 }
 
+// One finite reservation per sustained input. The host rechecks occupancy
+// on renewal, at corners and at the entrance to each new place.
+export const strideTiles=16;
+export function stridePath(start:Point,direction:Direction,single:boolean,
+  open:(p:Point)=>boolean,exit:(p:Point)=>boolean) {
+  const path:Point[]=[];
+  const {x,y}=directionDelta(direction);
+  let at=start;
+  for(let i=0;i<(single?1:strideTiles);i++) {
+    const forward={x:at.x+x,y:at.y+y};
+    const across={x:forward.x,y:at.y},along={x:at.x,y:forward.y};
+    if(open(forward) && (!x || !y || open(across) && open(along))) at=forward;
+    else if(x && y && open(across)) at=across;
+    else if(x && y && open(along)) at=along;
+    else break;
+    path.push(at);
+    if(exit(at)) break;
+  }
+  return path;
+}
+
 export function directionDelta(direction: Direction): Point {
   switch (direction) {
     case "up":

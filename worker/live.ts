@@ -4,6 +4,7 @@ import {streetSchedule} from "../src/world/city/streetClock";
 import {CityWire} from "../src/world/city/wire";
 import {pilot,sessionDue} from "../src/world/pilot";
 import {Game} from "./game";
+import type {Budget} from "./budget";
 import type {Accounts} from "./accounts";
 import {Refusal} from "./http";
 
@@ -14,6 +15,7 @@ interface Peer extends RateLimitState {
   expires:number;
   joined:boolean;
   stream?:boolean;
+  regional?:boolean;
   lastSeen?:number;
   checkedAt?:number;
   joinBy:number;
@@ -23,12 +25,15 @@ interface Peer extends RateLimitState {
 export class Live {
   private game?:Game;
   private wire=new CityWire();
+  private regional=new CityWire(true);
   private clients=new Map<WebSocket,Peer>();
   private timer?:ReturnType<typeof setTimeout>;
   private activityTimer?:ReturnType<typeof setTimeout>;
   private activityAt=Infinity;
 
-  constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void) {
+  get size(){return this.clients.size;}
+  constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void,
+      private budget:Budget,private capacity:number) {
     const live=new Set<string>();
     for(const ws of ctx.getWebSockets()) {
       const peer=ws.deserializeAttachment() as Peer|null;
@@ -40,8 +45,9 @@ export class Live {
       this.clients.set(ws,peer);
       if(peer.joined) live.add(peer.id);
     }
-    if(live.size || ctx.storage.kv.get("return-v1")) {
-      this.game=ctx.storage.transactionSync(()=>new Game(ctx.storage,live));
+    const db=budget.storage;
+    if(live.size || db.kv.get("return-v1")) {
+      this.game=db.transactionSync(()=>new Game(db,live));
       this.publish();
     }
   }
@@ -49,7 +55,7 @@ export class Live {
   open(hash:string) {
     const s=this.accounts.session(hash);
     if(!s) throw new Refusal(401);
-    if(this.clients.size>=pilot.connections) throw new Refusal(503,"The pilot is full. Try again later.");
+    if(this.clients.size>=this.capacity) throw new Refusal(503,"The pilot is full. Try again later.");
     const [browser,ws]=Object.values(new WebSocketPair());
     const state:Peer={...s,hash,joined:false,joinBy:Date.now()+30000,seq:-1,windowStart:Date.now(),messageCount:0,violations:0};
     state.checkedAt=Date.now();
@@ -70,6 +76,7 @@ export class Live {
     if(!p) return;
     this.clients.delete(ws);
     this.wire.forget(ws);
+    this.regional.forget(ws);
     if(ws.readyState<2) ws.close(code);
     if(p.joined && this.game && ![...this.clients.values()].some(other=>other.id===p.id && other.joined)) {
       const game=this.game;
@@ -96,7 +103,7 @@ export class Live {
       if(rate.disconnect) return this.close(ws,4008);
       return fail("Too many requests. Try again in a moment.");
     }
-    if(this.accounts.session(p.hash)?.id!==p.id) return this.close(ws,4001);
+    if(!this.accounts.validBinding(p.hash,p.id)) return this.close(ws,4001);
     p.checkedAt=Date.now();
     if(p.joined && raw==="ping") return ws.send("pong");
     let env;
@@ -104,7 +111,8 @@ export class Live {
     const initial=!p.joined;
     if(initial) {
       if(env?.intention?.kind!=="resume" || Object.keys(env.intention).length!==1) return fail();
-      p.stream=env.stream==="delta-v1";
+      p.regional=env.stream==="delta-v2";
+      p.stream=p.regional || env.stream==="delta-v1";
       env.intention={kind:"join",memberId:p.id};
     }
     if(!isEnvelope(env) || env.seq<=p.seq) return fail();
@@ -116,16 +124,17 @@ export class Live {
         if(other!==ws && state.joined && state.id===p.id) this.close(other,4009);
       }
     }
-    const game=this.game??=this.ctx.storage.transactionSync(()=>new Game(this.ctx.storage,new Set()));
+    const game=this.game??=this.ctx.storage.transactionSync(()=>new Game(this.budget.storage,new Set()));
     game.register({id:p.id,displayName:p.handle});
     p.seq=env.seq;
+    const source=game.world.getPlace(p.id);
     const handled=this.ctx.storage.transactionSync(()=>{
       // Scope the initial action cache to the authenticated member, too.
       const seated=game.store.getMemberSeat(p.id);
       const outcome=game.world.handle(p.id,env);
       if(outcome.fresh && outcome.result.ok) {
         const changedSeat=seated!==game.store.getMemberSeat(p.id);
-        if(changedSeat || !["move","walk","stop","wave"].includes(kind)) game.flush();
+        if(changedSeat || !["move","walk","stride","stop","wave"].includes(kind)) game.flush();
         if(initial || changedSeat || kind==="building" ||
           env.intention.kind==="motor" && ["register","park","enter","street"].includes(env.intention.command))
           game.checkpoint(true);
@@ -137,15 +146,18 @@ export class Live {
     ws.serializeAttachment(p);
     ws.send(JSON.stringify(handled.result));
     if(handled.fresh && handled.result.ok) {
-      this.publish();
+      const movement=["move","stride","walk","stop"].includes(kind);
+      this.publish(movement?new Set([source,game.world.getPlace(p.id)]):undefined);
       this.schedule();
     }
   }
 
-  private publish() {
+  private publish(places?:Set<string>) {
     const world=this.game!.world;
+    const batch=world.snapshotBatch();
     for(const [ws,p] of this.clients) {
-      if(p.joined && p.expires>Date.now() && ws.readyState===1) ws.send(presence(world,p.id));
+      if(p.joined && p.expires>Date.now() && ws.readyState===1 &&
+         (!places || places.has(world.getPlace(p.id)))) ws.send(presence(world,p.id,batch));
     }
     if(!world.hasTownPlayers()) {
       if(this.timer!==undefined) clearTimeout(this.timer);
@@ -185,16 +197,18 @@ export class Live {
     this.expire();
     if(!elapsed || !game.world.hasTownPlayers()) return;
     const changed=game.world.stepCity(elapsed);
-    const activity=(game.world.nextActivityAt()??Infinity)<=Date.now() && game.world.runActivity();
+    const places=new Set<string>();
+    const activity=(game.world.nextActivityAt()??Infinity)<=Date.now() && game.world.runActivity(undefined,places);
     if(changed) {
       this.ctx.storage.transactionSync(()=>game.flush());
     }
-    if(changed || activity) this.publish();
+    if(changed || activity) this.publish(changed?undefined:places);
     game.checkpoint();
+    this.budget.save();
     const send=cityPackets(game.world);
     for(const [ws,p] of this.clients) {
       if(p.joined && p.expires>Date.now() && ws.readyState===1 && !(ws.bufferedAmount>=128*1024))
-        send(p.id,ws,p.stream?this.wire:undefined);
+        send(p.id,ws,p.regional?this.regional:p.stream?this.wire:undefined);
     }
   }
 
@@ -206,7 +220,7 @@ export class Live {
       else if(now>=p.expires) this.close(ws,4001);
       // Actions always check the session. Only an idle peer needs a separate query.
       else if(sessionDue(now,p.checkedAt)) {
-        if(this.accounts.session(p.hash)?.id!==p.id) this.close(ws,4001);
+        if(!this.accounts.validBinding(p.hash,p.id)) this.close(ws,4001);
         else p.checkedAt=now;
       }
     }

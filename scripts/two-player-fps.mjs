@@ -69,6 +69,11 @@ function inject(source) {
     const ext=gl?.getExtension("WEBGL_debug_renderer_info");
     window.probe={
       timeline:null,
+      key:(key,down)=>{
+        canvas.dispatchEvent(new KeyboardEvent(down?"keydown":"keyup",{key,bubbles:true}));
+      },
+      motion:()=>({x:here().x,y:here().y,pending:pendingActions.length,steps:self().path?.length??0,seq,
+        refusal:refusalsEl.textContent,dir:heldMovementDirection,joined:hasJoined}),
       graphics:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):app.renderer.constructor.name,
       cap:n=>{app.ticker.maxFPS=n;},walk:walkTo,voyage:send,trip:()=>send({kind:"ride",line:"bus/park/fair"}),
       zoom:(sign)=>document.getElementById(sign>0?"closer":"wider").click(),
@@ -194,11 +199,32 @@ try {
     writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
   };
   if(!rideOnly) await wait(4500);
+  if(worker && !rideOnly && process.argv.includes("--stride")) {
+    const initial=await both("probe.motion()");
+    // Release on the renderer's own clock. A slow diagnostic round trip
+    // must not keep the key held until the end of the walking course.
+    await both("probe.key('a',true); setTimeout(()=>probe.key('a',false),2150); void 0");
+    await wait(2500);
+    await until(async()=>(await both("probe.motion()")).every(p=>!p.pending),"released routes",12000);
+    await wait(1100);
+    const released=await both("probe.motion()");
+    await wait(1100);
+    const stopped=await both("probe.motion()");
+    results.keyboard=stopped.map((p,i)=>({
+      moved:Math.hypot(p.x-initial[i].x,p.y-initial[i].y),
+      commands:p.seq-initial[i].seq,drift:Math.hypot(p.x-released[i].x,p.y-released[i].y)
+    }));
+    console.log("Keyboard",results.keyboard);
+    if(results.keyboard.some(m=>!m.moved || m.commands!==2 || m.drift>.01))
+      errors.push("Sustained movement or stopping failed");
+  }
   if(!rideOnly) {
     const origin=await read();
+    const targets=origin.map((p,i)=>({x:(p.x<30?38:24)+i,y:41}));
+    const walk=(page,i)=>page("probe.walk("+JSON.stringify(targets[i])+")");
     if(profiling) await windows[0].profile(true);
     await measure("walk",async()=>{
-      await Promise.all(windows.map((p,i)=>p("probe.walk({x:"+(i?25:24)+",y:41})")));
+      await Promise.all(windows.map(walk));
       let nextTry=Date.now()+3000;
       await until(async()=>{
         const rows=await read();
@@ -207,7 +233,7 @@ try {
         if(Date.now()>=nextTry) {
           console.log("Waiting for walk",rows.map(p=>[p.x,p.y,p.clock,p.refusal]));
           for(const [i,ok] of moving.entries()) if(!ok)
-            await windows[i]("probe.walk({x:"+(i?25:24)+",y:41})");
+            await walk(windows[i],i);
           nextTry=Date.now()+5000;
         }
       },"movement on both clients",40000);

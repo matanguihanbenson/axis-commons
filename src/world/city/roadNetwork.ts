@@ -33,7 +33,7 @@ export class RoadNetwork extends RoadFleet {
     const live:View={...p,place:from,mode,model,stage:"Walk to pickup",heading:0,u:0,z:0,walk:true,moving:true};
     const trip:Trip={from,to,origin:{...p},target,mode,model,live,start:clock,duration:0};
     if(mode==="bus") this.buses.set(key,trip);
-    this.run(this.ride(trip,a,b,key));
+    this.run(this.watch(this.ride(trip,a,b,key),new Set([from,to])));
     return trip;
   }
 

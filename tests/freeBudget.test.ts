@@ -39,6 +39,19 @@ test("a hundred simultaneous players cannot fit the pilot or the daily action bu
   assert.equal(busy.status,"blocked");
 });
 
+test("only a known regular cadence can replace full idle heartbeat and read reserves",()=>{
+  const scenario={players:100,hours:24,activeHours:24,peak:100,actionsPerSecond:.1};
+  const regular=estimate({...scenario,regular:true});
+  assert.equal(regular.heartbeats,0);
+  assert.equal(regular.totals.requests,44605);
+  assert.equal(regular.totals.reads,2642300);
+  assert.equal(regular.capacity,true);
+  const reserved=estimate(scenario);
+  assert.equal(reserved.totals.reads,3362300);
+  assert.ok(reserved.totals.reads<free.reads);
+  assert.ok(estimate({...scenario,actionsPerSecond:.2}).exceeded.includes("reads"));
+});
+
 test("only changed seats incur writes, including hold expiry and swaps",()=>{
   const a={seat:"A",member:"one",held_until:null},b={seat:"B",member:"two",held_until:null};
   const rows=(...s:SavedSeat[])=>new Map(s.map(r=>[r.seat,r]));
