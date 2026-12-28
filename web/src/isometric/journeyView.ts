@@ -1,6 +1,7 @@
 import {Container,Sprite,Texture} from "pixi.js";
 import {glassRoad} from "./glassRoad.js";
 import {roadLamps} from "./roadLamps.js";
+import {placeAtDepth} from "./streetLayer.js";
 import {channelLength} from "../../../src/world/city/tunnel.js";
 import {islands,type Trip} from "../../../src/world/city/archipelago.js";
 import {itinerary,type View} from "../../../src/world/city/voyage.js";
@@ -69,8 +70,7 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     if(v && (tube || v.onRoad && (v.stage==="Boarding" || v.stage==="To the transit"))) prepare(v.heading,tube);
     if(!v || !root.visible) return;
     const layer=tube || v.walk?street:parent;
-    if(root.parent!==layer) layer.addChild(root);
-    root.zIndex=tube?-10:streetDepth(v,18);
+    placeAtDepth(layer,root,tube?-10:streetDepth(v,18));
     root.position.copyFrom(projectWorldPoint(v,TOWN_SQUARE_HEIGHT,v.z));
     const {walk,mode,heading,stage}=v;
     const secs=clock/1000;

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {heartbeat as heartbeatAction,pilot} from "../../src/world/pilot.js";
 import {yards} from "./isometric/depots.js";
 import { poseCanvas } from "./isometric/spritePages.js";
 import {islands,islandMap,outer,terminals,metroStops} from "../../src/world/city/archipelago.js";
@@ -39,6 +40,7 @@ import { interactions } from "./isometric/interactions.js";
 import { availableStall, stallAt } from "./isometric/visits.js";
 import { loadCity } from "./isometric/atlas.js";
 import { createTown } from "./isometric/renderer.js";
+import {StreetLayer} from "./isometric/streetLayer.js";
 import { drawLots, updateHouseGate } from "./isometric/lots.js";
 import {journeyArt} from "./isometric/journeyView.js";
 import { pickTile, projectWorldPoint } from "./isometric/projection.js";
@@ -106,6 +108,7 @@ interface MemberView {
 }
 
 let socket: WebSocket | null = null;
+let lastSend=0;
 let seq = 0;
 let actionCounter = 0;
 interface PendingAction {
@@ -167,7 +170,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
 let app: PIXI.Application;
 let worldLayer: PIXI.Container;
 let sceneLayer: PIXI.Container;
-let depthLayer: PIXI.Container;
+let depthLayer: StreetLayer;
 
 let town: ReturnType<typeof createTown>;
 const cityStream=new CityStream();
@@ -235,6 +238,7 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
   const actionId = newActionId();
   const resume=hosted && (kind==="join" || kind==="reconnect");
   socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v1":undefined, intention:resume?{kind:"resume"}:intention }));
+  lastSend=Date.now();
   return true;
 }
 
@@ -526,6 +530,7 @@ function drawFrame(now:number) {
     }
   }
   people.finish();
+  depthLayer.arrange();
   updateLocationLabel(mine?.mode,crossing);
   const stall = townView && !explore.booked && !watching && availableStall(position,moving,requestedStall);
   buy.hidden = !stall;
@@ -1005,9 +1010,14 @@ function connect(): void {
   // Half-open connections must not keep simulating an empty city.
   const heartbeat=hosted?window.setInterval(()=>{
     if(connection.readyState!==WebSocket.OPEN) return;
-    if(Date.now()-lastReply>90000) connection.close();
-    else connection.send("ping");
-  },15000):undefined;
+    const now=Date.now();
+    const action=heartbeatAction(now,lastReply,lastSend);
+    if(action==="close") connection.close();
+    if(action==="ping") {
+      connection.send("ping");
+      lastSend=now;
+    }
+  },pilot.sessionCheckMs):undefined;
   socket.addEventListener("open", () => {
     statusEl.textContent = "Joining...";
     send({ kind: hasJoined ? "reconnect" : "join", memberId });
@@ -1371,7 +1381,7 @@ async function start() {
   destinationMarker = sceneLayer.addChild(new PIXI.Graphics());
   islandScene=metropolis(worldLayer,textures,dolls);
   passage=islandRoutes(send,walkTo,()=>currentPlace,here,toast,(point,name)=>phone.transfer(point,name));
-  depthLayer = worldLayer.addChild(new PIXI.Container());
+  depthLayer = worldLayer.addChild(new StreetLayer());
   depthLayer.enableRenderGroup();
   depthLayer.sortableChildren = true;
   lamps=app.stage.addChild(new PIXI.Graphics());

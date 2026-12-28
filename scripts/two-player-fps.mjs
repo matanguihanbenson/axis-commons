@@ -15,7 +15,7 @@ const rideOnly=process.argv.includes("--ride-only");
 const bundled=worker || process.argv.includes("--bundle");
 const profiling=process.argv.includes("--profile");
 const rain=worker || process.argv.includes("--rain");
-const label=(worker?"worker-":"")+(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
+const label=(worker?"worker-":"")+(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":process.argv.includes("--repeat")?"repeat":"after")+"-"+(rain?"rain":"day");
 const continuousStorm=(islands || worker) && rain;
 const results={label,viewport:[1280,800],graphics:[],samples:[],continuousStorm};
 
@@ -68,6 +68,7 @@ function inject(source) {
     }
     const ext=gl?.getExtension("WEBGL_debug_renderer_info");
     window.probe={
+      timeline:null,
       graphics:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):app.renderer.constructor.name,
       cap:n=>{app.ticker.maxFPS=n;},walk:walkTo,voyage:send,trip:()=>send({kind:"ride",line:"bus/park/fair"}),
       zoom:(sign)=>document.getElementById(sign>0?"closer":"wider").click(),
@@ -83,6 +84,7 @@ function inject(source) {
         stage:j?.stage,place:currentPlace,u:j?.u,
         members:members.length,visible:!document.hidden,scale:camera?.scale,ride:trip?.vehicle||"",
         pending:!!trip,booking:trip?.line,driver:trip && !trip.vehicle?frame.calls.find(c=>c.kind==="bus" && c.at===39)?.vehicle:undefined,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
+      window.probe.timeline?.push([at,row.clock,row.cap===0 && row.visible && row.members>=2 && /Night.*Rain/.test(row.weather)]);
       if(${islands}) log.push({at,clock:row.clock,stage:row.stage,visible:row.visible,weather:row.weather,
         submit:row.submit,cap:app.ticker.maxFPS,vehicles:frame.cars.length+(frame.motors?.length??0)});
       else if(log.length<5000) log.push(row);
@@ -135,7 +137,7 @@ try {
 
     define:worker?{}:{"import.meta.env.VITE_WS_URL":JSON.stringify("ws://127.0.0.1:"+port)},
     server:{host:"127.0.0.1",port:5196,strictPort:false,hmr:false},
-    build:{outDir:resolve(worker?"dist/checks/worker-web":"dist/checks/fps-web"),emptyOutDir:false}};
+    build:{copyPublicDir:!process.argv.includes("--reuse-assets"),outDir:resolve(worker?"dist/checks/worker-web":"dist/checks/fps-web"),emptyOutDir:false}};
   const plugins=[{name:"local-fps",enforce:"pre",transform:(s,id)=>{
     if(continuousStorm && id.endsWith("/src/world/city/climate.ts")) return storm(s);
     if(id.endsWith("/src/main.ts")) return inject(s);
@@ -179,6 +181,7 @@ try {
   console.log(results.graphics,loads);
   if(worker) {
     results.startup=await web.sample(true);
+    await both("void (probe.timeline=[])");
     console.log("Warmup",results.startup);
   }
   if(islands) await roundTrip(windows,until,results,label);
@@ -251,6 +254,25 @@ try {
   await measure("ride",()=>wait(11000));
   }
   if(worker) {
+    // Include dispatch, pickup and boarding, even when the world stops
+    // advancing and the renderer is still presenting frames.
+    results.continuous=(await both("probe.timeline")).map((rows,i)=>{
+      if(rows.length<2 || rows.some(r=>!r[2])) throw Error("Invalid continuous sample");
+      const start=rows[0][0],ms=rows.at(-1)[0]-start;
+      const gaps=[];
+      let changed=start,longestHold=0;
+      for(let j=1;j<rows.length;j++) {
+        const [at,clock]=rows[j];
+        gaps.push(at-rows[j-1][0]);
+        longestHold=Math.max(longestHold,at-changed);
+        if(clock!==rows[j-1][1]) changed=at;
+      }
+      gaps.sort((a,b)=>a-b);
+      return {member:players[i],seconds:ms/1000,fps:1000*gaps.length/ms,p95:gaps[Math.ceil(.95*gaps.length)-1],
+        worst:gaps.at(-1),over100:gaps.filter(t=>t>=100).length,longestHold};
+    });
+    console.log("Continuous",results.continuous);
+    writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
     if(!results.meter.ticks || !results.meter.packets || !results.meter.sqlRead || !results.meter.actions)
       throw Error("Runtime instrumentation is incomplete");
   }

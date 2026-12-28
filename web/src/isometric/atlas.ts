@@ -118,7 +118,11 @@ export async function loadCity() {
       frames.set(name,texture);
     })
   ]);
-  const add=addTo.bind(null,frames);
+  const overlays=new Map<string,HTMLCanvasElement>();
+  const add=(key:string,board:HTMLCanvasElement)=>{
+    if(key.endsWith("Snow") || key.endsWith("Lit")) overlays.set(key,board);
+    else addTo(frames,key,board);
+  };
   wildlife.parkFrames(add);
   // Adapt the tall office facade as a hospital ward with a roof cross.
   const copy=(key:string)=>{
@@ -152,16 +156,46 @@ export async function loadCity() {
     add(key+"Lit",facade(label,"#284982",floors,true));
     add(key+"Snow",exposure(silhouettes.get(frames.get(key)!)!,true));
   }
+  for(const suffix of ["Lit","Snow"])
+    packOverlays(frames,[...overlays].filter(([name])=>name.endsWith(suffix)));
   return frames;
+}
+
+// Adjacent buildings used to switch GPU textures on every illuminated
+// facade. Keep the original pixels and filtering. Snow gets its own page
+// so a rainy night never needs to upload the winter artwork.
+function packOverlays(frames:Map<string,Texture>,items:[string,HTMLCanvasElement][]) {
+  const sheet=document.createElement("canvas");
+  let x=0,y=0,row=0,width=0;
+  const slots=items.sort((a,b)=>b[1].height-a[1].height).map(([key,board])=>{
+    if(x && x+board.width+2>1536) {y+=row;row=x=0;}
+    const frame=new Rectangle(x+1,y+1,board.width,board.height);
+    x+=board.width+2;
+    width=Math.max(width,x);
+    row=Math.max(row,board.height+2);
+    return {key,board,frame};
+  });
+  sheet.width=width;sheet.height=y+row;
+  const ctx=sheet.getContext("2d")!;
+  for(const {board,frame} of slots) {
+    const {x,y,width:w,height:h}=frame;
+    ctx.drawImage(board,x,y);
+    // Repeat the edge texels to match clamp-to-edge linear sampling.
+    for(const [src,dst] of [[0,x-1],[w-1,x+w]]) ctx.drawImage(board,src,0,1,h,dst,y,1,h);
+    for(const [src,dst] of [[y,y-1],[y+h-1,y+h]]) ctx.drawImage(sheet,x-1,src,w+2,1,x-1,dst,w+2,1);
+  }
+  const source=Texture.from(sheet,true).source;
+  source.scaleMode="linear";
+  for(const {key,board,frame} of slots) {
+    const texture=new Texture({source,frame});
+    if(key==="apartmentLit") silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
+    frames.set(key,texture);
+  }
 }
 
 function addTo(frames:Map<string,Texture>,key:string,board:HTMLCanvasElement) {
   const texture=Texture.from(board);
-  texture.source.scaleMode=/^(house|hospital)$|(?:Lit|Snow)$/.test(key)?"linear":"nearest";
-  if(key.endsWith("Snow") || key.endsWith("Lit") && key!=="apartmentLit") {
-    frames.set(key,texture);
-    return;
-  }
+  texture.source.scaleMode=/^(house|hospital)$/.test(key)?"linear":"nearest";
   silhouettes.set(texture,board.getContext("2d")!.getImageData(0,0,board.width,board.height));
   frames.set(key,texture);
 }

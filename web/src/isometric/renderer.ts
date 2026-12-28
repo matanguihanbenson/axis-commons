@@ -1,4 +1,5 @@
 import { fixedInk, ellipse } from "./ink.js";
+import {placeAtDepth} from "./streetLayer.js";
 import { ocean, sand } from "./coast.js";
 import { siteLights, streetLights } from "./nightFX.js";
 import { garageViews } from "./garages.js";
@@ -457,7 +458,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         if(sprite==="boat") {
           const river={x:55.5,y:35.7+4.86*Math.sin(time/3700)};
           art.position.copyFrom(project(river));
-          art.zIndex=Math.abs(river.y-36)<1.25?depthKey({x:55.5,y:36},3):depthKey(river,10);
+          placeAtDepth(depth,art,Math.abs(river.y-36)<1.25?depthKey({x:55.5,y:36},3):depthKey(river,10));
         }
         const dx = Math.abs(focus.x - art.x), dy = art.y - focus.y;
         art.visible = dx < halfWidth + Math.max(art.width*.83,125) && dy>-halfHeight-90 && dy<halfHeight+art.height+50;

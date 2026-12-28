@@ -1,4 +1,5 @@
 import {transportArt} from "./vehicleKit.js";
+import {placeAtDepth,streetZ} from "./streetLayer.js";
 import {vehiclePixelWidth} from "../../../src/world/city/vehicleScale.js";
 import { ellipse } from "./ink.js";
 import { yardPassage } from "./portals.js";
@@ -78,7 +79,7 @@ function person(layer: Container, name?: string, mine = false) {
   }}));
   caption.anchor.set(.5,1);
   caption.y = -76;
-  return {root,art,detail,caption,row:0,wavingUntil:0,lastDetail:""};
+  return {root,art,detail,caption,row:0,wavingUntil:0,lastDetail:"",lastSprite:"",lastPose:-1,lastCoat:""};
 }
 
 export function actors(layer: Container, frames: Map<string,Texture>, reduced: boolean,
@@ -217,16 +218,20 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     root.visible = true;drawn.add(root);
     const boarding=waiting.get(id);
     const parent=boarding?(boarding.side>0?platform:farPlatform):layer;
-    if (root.parent!==parent) parent.addChild(root);
     root.position.copyFrom(boarding??foot(pose,town));
-    root.zIndex = boarding ? boarding.y : town ? streetDepth(pose,18) : pose.y;
+    placeAtDepth(parent,root,boarding ? boarding.y : town ? streetDepth(pose,18) : pose.y);
     root.scale.set(town ? 1 : .66);
     root.alpha = boarding?.inLift ? 0 : pose.opacity ?? 1;
     if (!name && root.alpha > .25) hits.push({root,pose,call});
     const walking = !reduced && (boarding?boarding.walking:["walk","push","cycle","escape"].includes(action));
-    view.row = boarding ? (walking?facingRow(-boarding.direction,boarding.direction):0) : facingRow(facing,pose.dy ?? facing,view.row);
+    const row=boarding ? (walking?facingRow(-boarding.direction,boarding.direction):0) : facingRow(facing,pose.dy ?? facing,view.row);
+    const step=walking ? Math.floor(phase*8)%6 : 0;
+    const outer=town && !boarding?coat:"";
     art.tint=town?ambient:0xffffff;
-    art.texture = frameFor(id,sprite,view.row,walking ? Math.floor(phase*8)%6 : 0,town && !boarding?coat:"");
+    if(view.lastPose!==step || view.row!==row || view.lastSprite!==sprite || view.lastCoat!==outer) {
+      art.texture=frameFor(id,sprite,row,step,outer);
+      view.row=row;view.lastPose=step;view.lastSprite=sprite;view.lastCoat=outer;
+    }
     const down = action==="injured" || action==="ride";
     art.scale.set(1.94,action==="rest"?1.48:action==="tend"?1.36:1.94);
     art.rotation = down ? -1.27 : 0;
@@ -295,10 +300,11 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         v.owner=id;v.id="owned/"+id;
         fleet[index]=v;
       }
-      frame.cars.forEach(([x,y,state,request,direction,vertical,heading,target,ramp,speed,door],i)=>{
-        if(state==="depot" || !fleet[i]) return;
-        const p=foot({x,y},true);
+      frame.cars.forEach((data,i)=>{
+        if(data[2]==="depot" || !fleet[i]) return;
+        const p=foot({x:data[0],y:data[1]},true);
         if(Math.abs(p.x-focus.x)>width*.5+300 || Math.abs(p.y-focus.y)>height*.5+300) return;
+        let [x,y,state,request,direction,vertical,heading,target,ramp,speed,door]=data;
         let view=cars.get(i);
         if(!view) cars.set(i,view=makeCar(fleet[i]));
         visible.push(view);
@@ -317,7 +323,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         view.target=target??"";
         view.root.alpha=1-(ramp??0)**2;
         view.root.scale.x=vertical?-1:1;
-        Object.assign(fleet[i],{x,y,state,request,direction,speed:speed??0});
+        const car=view.car;
+        car.x=x;car.y=y;car.state=state;car.request=request;car.direction=direction;car.speed=speed??0;
       });
       for (const pose of frame.actors) {
         const center = waiting.get(pose.id)??foot(pose,true);
@@ -339,7 +346,7 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
     for (const {root,car,lights,rig,body,cabin,splash,orient,yaw,door,portal} of visible) {
       orient(yaw,door);
       root.position.copyFrom(foot(car,true));
-      root.zIndex=streetDepth(car,5);
+      placeAtDepth(layer,root,streetDepth(car,5));
       body.tint=climate?.tint??0xffffff;
       const dusk=climate?.lights??0;
       rig.update(dusk,climate?.wet,car.state==="brake" || car.state==="yield");
@@ -352,14 +359,14 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
   }
   function pick(p:Point) {
     const person = hits.filter(({root})=>Math.abs(p.x-root.x)<23 && p.y<root.y && p.y>root.y-77)
-      .sort((a,b)=>b.root.zIndex-a.root.zIndex)[0];
-    if (person) return {role:person.pose.sprite,home:person.pose.home,call:person.call,state:person.pose.action,id:person.pose.id,z:person.root.zIndex};
+      .sort((a,b)=>streetZ(b.root)-streetZ(a.root))[0];
+    if (person) return {role:person.pose.sprite,home:person.pose.home,call:person.call,state:person.pose.action,id:person.pose.id,z:streetZ(person.root)};
     for (const {root,car,target} of visible) {
       if (!root.visible) continue;
       const x = (p.x-root.x)*root.scale.x;
       if (Math.abs(x)<car.length*34 && Math.abs(p.y-root.y-x*.48+18)<43) {
         return {role:car.kind,model:car.kind==="private"?models[car.model!%models.length]:undefined,home:undefined,call:calls.find(c=>c.vehicle===car.id),
-          target,state:car.state,id:car.id,z:root.zIndex};
+          target,state:car.state,id:car.id,z:streetZ(root)};
       }
     }
   }

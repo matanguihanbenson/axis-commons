@@ -1,7 +1,8 @@
 import {cityPackets,isEnvelope,presence} from "../src/realtime";
 import {allowMessage,type RateLimitState} from "../src/world/rateLimit";
-import {streetClock} from "../src/world/city/streetClock";
+import {streetSchedule} from "../src/world/city/streetClock";
 import {CityWire} from "../src/world/city/wire";
+import {pilot,sessionDue} from "../src/world/pilot";
 import {Game} from "./game";
 import type {Accounts} from "./accounts";
 import {Refusal} from "./http";
@@ -14,6 +15,7 @@ interface Peer extends RateLimitState {
   joined:boolean;
   stream?:boolean;
   lastSeen?:number;
+  checkedAt?:number;
   joinBy:number;
   seq:number;
 }
@@ -22,10 +24,9 @@ export class Live {
   private game?:Game;
   private wire=new CityWire();
   private clients=new Map<WebSocket,Peer>();
-  private timer?:ReturnType<typeof setInterval>;
+  private timer?:ReturnType<typeof setTimeout>;
   private activityTimer?:ReturnType<typeof setTimeout>;
   private activityAt=Infinity;
-  private nextCheck=0;
 
   constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void) {
     const live=new Set<string>();
@@ -35,6 +36,7 @@ export class Live {
         ws.close(4001,"Sign in again.");
         continue;
       }
+      peer.checkedAt=Date.now();
       this.clients.set(ws,peer);
       if(peer.joined) live.add(peer.id);
     }
@@ -47,9 +49,10 @@ export class Live {
   open(hash:string) {
     const s=this.accounts.session(hash);
     if(!s) throw new Refusal(401);
-    if(this.clients.size>=12) throw new Refusal(503,"The pilot is full. Try again later.");
+    if(this.clients.size>=pilot.connections) throw new Refusal(503,"The pilot is full. Try again later.");
     const [browser,ws]=Object.values(new WebSocketPair());
     const state:Peer={...s,hash,joined:false,joinBy:Date.now()+30000,seq:-1,windowStart:Date.now(),messageCount:0,violations:0};
+    state.checkedAt=Date.now();
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(state);
     this.clients.set(ws,state);
@@ -94,6 +97,7 @@ export class Live {
       return fail("Too many requests. Try again in a moment.");
     }
     if(this.accounts.session(p.hash)?.id!==p.id) return this.close(ws,4001);
+    p.checkedAt=Date.now();
     if(p.joined && raw==="ping") return ws.send("pong");
     let env;
     try {env=JSON.parse(raw);} catch {return fail();}
@@ -144,13 +148,16 @@ export class Live {
       if(p.joined && p.expires>Date.now() && ws.readyState===1) ws.send(presence(world,p.id));
     }
     if(!world.hasTownPlayers()) {
-      if(this.timer!==undefined) clearInterval(this.timer);
+      if(this.timer!==undefined) clearTimeout(this.timer);
       this.timer=undefined;
     } else if(this.timer===undefined) {
-      // Keep catch-up work to two physics steps before yielding for input.
-      // A single delayed callback must not force ten more ticks at once.
-      const step=streetClock(Date.now(),250);
-      this.timer=setInterval(()=>this.tick(step(Date.now())),100);
+      const schedule=streetSchedule(Date.now());
+      const wake=()=>{
+        const {elapsed,delay}=schedule(Date.now());
+        this.timer=setTimeout(wake,delay);
+        if(elapsed) this.tick(elapsed);
+      };
+      this.timer=setTimeout(wake,100);
     }
     this.scheduleActivity();
   }
@@ -175,10 +182,7 @@ export class Live {
 
   private tick(elapsed:number) {
     const game=this.game!;
-    if(Date.now()>=this.nextCheck) {
-      this.expire();
-      this.nextCheck=Date.now()+15000;
-    }
+    this.expire();
     if(!elapsed || !game.world.hasTownPlayers()) return;
     const changed=game.world.stepCity(elapsed);
     const activity=(game.world.nextActivityAt()??Infinity)<=Date.now() && game.world.runActivity();
@@ -195,10 +199,16 @@ export class Live {
   }
 
   private expire() {
+    const now=Date.now();
     for(const [ws,p] of this.clients) {
-      if(!p.joined && Date.now()>=p.joinBy) this.close(ws,4008);
-      else if(p.stream && p.lastSeen!==undefined && Date.now()-p.lastSeen>120000) this.close(ws,4008);
-      else if(this.accounts.session(p.hash)?.id!==p.id) this.close(ws,4001);
+      if(!p.joined && now>=p.joinBy) this.close(ws,4008);
+      else if(p.stream && p.lastSeen!==undefined && now-p.lastSeen>pilot.staleMs) this.close(ws,4008);
+      else if(now>=p.expires) this.close(ws,4001);
+      // Actions always check the session. Only an idle peer needs a separate query.
+      else if(sessionDue(now,p.checkedAt)) {
+        if(this.accounts.session(p.hash)?.id!==p.id) this.close(ws,4001);
+        else p.checkedAt=now;
+      }
     }
   }
 

@@ -1,4 +1,81 @@
-# Two-player Worker capacity check
+# Local Worker capacity and Free plan estimates
+
+## Five islands and a 100-player day, 29 December 2026
+
+Decisions D-001, D-002, D-004, D-020, D-026, D-091, D-123, D-128, D-132, D-133, D-135, D-138, D-139, D-140, D-141, D-142 and D-143. No deployment or paid fallback. The hosted pilot stays closed. Its limit is 12 connections across all places. A daily visitor count alone says little about peak connections, time with at least one player present or the number of actions.
+
+**A hundred people playing continuously together will not fit this pilot.** One new action every four seconds each would produce 2.16 million incoming messages a day. Those actions alone would use 108,000 object request units. A hundred shorter visits can fit under the assumptions below. This is a planning estimate, not a claim about the available quota in a particular account.
+
+### Reproduce locally
+
+```powershell
+npm run budget:free
+npm run budget:free -- 100 1 12 10 1
+npm run bench:islands
+```
+
+The calculator arguments in order are daily players, hours each, hours with the object active, peak concurrent connections and actions per player per second. The optional `other` field on `estimate` takes additional daily usage by meter. Include other applications, extra logins, retries, failed joins, account housekeeping, large social workloads and any new features. Run the socket and browser checks separately using the instructions below.
+
+| Scenario | Active hours | Peak | Actions/s each | Object request units | Row reads | Row writes incl. reserve | GB-s | Planning result |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2 × 2 h | 2 | 2 | 4 | 2,921 | 236,208 | 1,240 | 921.6 | Below 70% |
+| 100 × 1 h | 12 | 10 | 1 | 19,705 | 1,610,400 | 51,440 | 5,529.6 | Below 70% |
+| 120 × 1 h | 12 | 12 | 1 | 23,646 | 1,932,480 | 61,440 | 5,529.6 | Below 70%, at connection cap |
+| 100 × 1 h | 12 | 10 | 4 | 73,705 | 5,930,400 | 51,440 | 5,529.6 | Read reserve exceeds Free |
+| 100 × 1 h | 24 | 10 | 1 | 19,705 | 1,610,400 | 52,880 | 11,059.2 | Above 85% duration guidance |
+| 100 × 24 h | 24 | 100 | 4 | 1,736,605 | 141,170,400 | 52,880 | 11,059.2 | Exceeds cap, requests and reads |
+| Free daily allowance | | | | 100,000 | 5,000,000 | 100,000 | 13,000 | Shared across the account |
+
+- Assume a single visit and four dynamic HTTP requests including the upgrade per visitor. These are also counted against the separate 100,000 outer Worker requests. Allow ten object alarm calls per visitor and one resume message. Divide inbound WebSocket messages by 20 once. Outgoing data still uses CPU and bandwidth.
+- Allow four reads for each incoming message and each 15-second session sweep. This deliberately budgets both the full idle heartbeat rate and the full idle sweep rate even when input replaces them. The server validates every action against SQLite. Add 500 reads and 500 writes per visitor as planning reserves covering registration, forced saves, index changes, cleanup, alarms and ordinary durable actions. These are assumptions, not measured per-user rates or enforced bounds. In the 100-visitor, 12-hour example, **50,000 of the 51,440 writes are reserve**. A workload heavy in durable actions can exceed this allowance.
+- One active object costs 0.128 GB per second of active wall time across all five islands, independent of the number of players. Five continuously active objects would use 55,296 GB-s per day. Keep the shared object. A faster tick helps responsiveness but does not reduce duration if it stays awake. Idle periods must be real hibernation or inactivity. Include startup and cooldown in active hours.
+- The [technical plan](technical-plan.md) proposes pausing expansion at 70% usage and closing admissions at 85% of any daily allowance. Those are project targets, not Cloudflare limits or a live quota controller. The tool assumes unused allowances unless supplied other usage. Keep testing local without confirmed headroom. Daily limits reset at 00:00 UTC (08:00 in Manila). Exhausting the SQLite daily limits can prevent objects from starting.
+- Check [object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [object limits](https://developers.cloudflare.com/durable-objects/platform/limits/) and [Worker limits](https://developers.cloudflare.com/workers/platform/limits/). The outer Worker has a 10 ms Free CPU allowance. The object has its own default 30-second CPU budget, refreshed by inbound events. A timer alone does not grant a fresh invocation budget. Neither local timing nor a V8 heap sample proves the 128 MB isolate limit, startup time or deployed CPU compliance. Stored data has separate limits of 1 GB per free SQLite object and 5 GB per account.
+
+### How the simulation saves work
+
+Traffic, incidents and NPC encounters depend on the order of events. The server keeps those interactions in memory at 100 ms steps while the street simulation is active. It never writes a row per vehicle or resident per tick. It stores one shared recovery checkpoint about every 30 active seconds, plus immediate saves for joins, departures and selected durable changes. A full day produces at most 2,880 scheduled checkpoints plus forced saves. Checkpoints restore the clock, surface and positions. After eviction, traffic is regenerated. An unattended city does not replay hours of interactions.
+
+The browser renders interpolated confirmed poses at the display rate. Heartbeats drop from four to at most one per idle minute, with recent commands standing in for a heartbeat. The host checks idle sessions separately, expires abandoned streams and writes only changed seating assignments. Two members on the same island can reuse a single serialized view of its public traffic each tick. Private journey overlays and player-specific presence remain separate. Shared schedules avoid recomputing the same outer-island pedestrians four times, while player crossings and boarding stay local to their own island.
+
+### Local replays
+
+The five-island fixture uses ten successive groups of ten synthetic members, two per island. Each group receives 20 ticks of the full simulation. It tests the hot path with 100 saved identities over 20 simulated seconds. It does not run for a day, open 100 simultaneous sockets, render ten windows or measure Cloudflare billing. All three runs produced 3,240 messages totaling 86,632,980 bytes with the same SHA-256 digest, 564 residents, 628 local vehicles, 2,026 regional motors and zero durable alarm deadlines. The first run measured 60.17 ms median and 132.97 ms p95 per step including serialization and hashing. The revised run measured 47.76 ms median and 95.26 ms p95 with a 444.09 ms maximum. The final replay after the outer-island map conversion measured 55.94 ms median, 118.13 ms p95 and 480.01 ms maximum. Host load varied. The 100 ms budget was exceeded on more than 5% of steps in that last run.
+
+The two-player 700-tick rainy-night replay also retained the original full message digest. Each compact receiver reconstructed every pose. Its 432 activity deadlines generated zero durable alarm deadlines. The sampled Node heap peak was about 87.4 MB in this run, compared with about 107 MB before the numeric walkability grid. These samples vary with garbage collection.
+
+### Local Worker and two-window retest
+
+Two real passkey accounts joined a temporary SQLite-backed Worker. In the socket-only run, both accounts issued a walk command each second for one minute. The 120 movement commands were accepted, and each receiver got a full snapshot followed by 618 consecutive deltas over the connection. The measured interval had 611 callbacks in 65.66 seconds, 65.7 seconds simulated, 241 SQL reads (previously 261), one SQL write, two KV writes and one alarm schedule. The extra alarm callback was a durable deadline. There were no ticks, requests from clients, alarms or storage operations during the separate two-second idle sample after disconnect. This is a short idle check.
+
+The socket run included local inspector sampling. Median and p95 gaps were 100 and 119 ms, with a 2,718 ms maximum. The first heap probe timed out during warmup. The later V8 sample showed 22.9 MB used and 86.2 MB allocated. These are point measurements, not peak Worker memory or deployed CPU measurements.
+
+A final socket run without the inspector accepted all 120 walks in 60.35 seconds, advanced 60.3 seconds of simulation and recorded 595 callbacks. Median, p95 and maximum gaps were 100, 115 and 544 ms. This interval used 240 SQL reads, zero direct SQL writes, two KV checkpoint writes, one alarm schedule and one alarm invocation. Both streams delivered 600 consecutive deltas after their full snapshots. The street timer again stopped on disconnect. Do not project a single minute of walking onto all game actions or infer a causal effect from the difference in maxima.
+
+The full browser test used two visible 1280 × 800 Chromium contexts on Intel UHD Graphics, the local Worker and a 20:30 rainy-night fixture. No frame cap was set during measurement. The first renderer paused only for the second client's cold start. Both then moved on foot, zoomed and traveled 21.3 tiles aboard the same Liwasan bus. The city kept all 564 residents, 628 local vehicles and regional traffic (190 regional motors at the end).
+
+| Measured interval | Luna FPS | Dara FPS | Luna p95 frame time | Dara p95 frame time |
+| --- | ---: | ---: | ---: | ---: |
+| Walk | 44.7 | 44.4 | 39.6 ms | 37.0 ms |
+| Zoom | 49.0 | 45.6 | 37.7 ms | 43.3 ms |
+| Moving bus | 47.9 | 49.7 | 32.1 ms | 29.5 ms |
+| Continuous, including waiting | 48.8 | 48.6 | 31.8 ms | 31.2 ms |
+
+The 70.562-second Worker window advanced 70.6 seconds of simulation with median, p95 and maximum callback gaps of 114, 352 and 788 ms. It handled six inbound messages, 24 SQL reads, two SQL writes, two checkpoint writes, one alarm schedule and one alarm invocation after warmup. Setup used eight HTTP calls, two inbound messages, 46 SQL reads, two KV reads and 62 combined writes. The clients received 30,283,680 bytes in the measured window. Their worst frame times were 127.3 and 257.3 ms, with three and five frames over 100 ms.
+
+**Stable 60 FPS and uninterrupted simulation were not achieved.** An earlier run in this session averaged 47.4 and 46.7 FPS, with a 6.122-second server gap and only 156.7 simulated seconds in 261.716 wall seconds. Averages alone hide stalls. Machine load, route timing, warmup and browser scheduling vary. Do not treat the difference in maximum gaps between runs as a guaranteed improvement.
+
+### Where further savings are possible
+
+1. **Measure actual play mix first.** The movement-only socket fixture averaged about two row reads per action. At that rate the 100 × 1 h example at one action per second would spend about 720,000 reads on input validation before idle checks and other costs. The planning model deliberately doubles that rate. Do not remove per-action revocation checks to reach a target. Measure shops, seats, property, reconnects and transport separately before increasing admission.
+2. **Budget each additional message.** One extra inbound event per second throughout 100 one-hour visits costs 18,000 object units. A click-to-walk route is already one intention. The next candidate is a server-validated held direction with immediate cancel on key release, focus loss or disconnection. Test short taps, lane crossings and late cancels before changing keyboard controls. A cheaper animation packet does not lower the incoming-message bill.
+3. **Keep inactive time truly idle.** Hibernation already works with waiting sockets. Revisit occupied interiors only after proving that ongoing pickups, crossings, incidents and wake deadlines keep their ordering. Reconstruct purely time-based effects from stored timestamps. Do not treat private journeys or emergencies as functions of elapsed time alone.
+4. **Separate bandwidth from quota.** A future per-island delta protocol can avoid retransmitting unchanged motor identities and livery. Require a per-socket baseline, full resync after a gap and exact pose comparisons before enabling it. Bandwidth and client parsing may fall while daily duration and request units stay unchanged.
+5. **Check the account before opening.** No local script can see other Workers, abusive traffic or live billing. With no paid fallback, plan for interruption when Free limits are exhausted. The build includes no scheduled traffic alarm, remote analytics collector or automatic plan change.
+
+## Earlier two-player evidence, D-141
+
+The remaining measurements and estimates below describe the previous build, including its former 15-second heartbeat. Use the updated calculator above for planning.
 
 Local evidence for D-001, D-002, D-004, D-020, D-026, D-091, D-123, D-138, D-139, D-140 and D-141. Tested 28 December 2026. Admission stays closed. All hosts, registrations, credentials and SQLite data used here were disposable and local.
 

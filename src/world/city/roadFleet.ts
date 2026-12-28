@@ -172,7 +172,12 @@ export class RoadFleet {
     this.people=new Map();
     this.people.set(main,[...people]);
     for(const [id,ps] of outside) {this.visit(id);this.people.set(id,[...ps]);}
-    for(const id of this.active) this.pedestrians(id).push(...islandWalkers(now/1000));
+    // The outer islands follow the same walking timetable. Each keeps
+    // its own player and passenger list for crossing and merge checks.
+    if(this.active.size) {
+      const scheduled=islandWalkers(now/1000);
+      for(const id of this.active) this.pedestrians(id).push(...scheduled);
+    }
     this.demand.clear();
     this.lanes.clear();
     this.lanes.set(main,[...local]);

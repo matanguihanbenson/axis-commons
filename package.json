@@ -15,6 +15,8 @@
     "test:worker": "npm run check:worker && npm run build:web && node scripts/test-worker.mjs",
     "bench:worker": "node --expose-gc scripts/two-player-fps.mjs --worker",
     "bench:sockets": "node scripts/worker-sockets.mjs",
+    "bench:islands": "npm run build && node --import ./scripts/storm-host.mjs scripts/island-load.mjs",
+    "budget:free": "npm run build && node scripts/free-budget.mjs",
     "bench:city": "npm run build && node --import ./scripts/storm-host.mjs scripts/city-cost.mjs after 700",
     "dev:server": "npm run build && node dist/src/server.js",
     "dev:web": "vite",

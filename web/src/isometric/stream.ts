@@ -3,32 +3,58 @@ import type {Point} from "../../../src/protocol.js";
 import type { CityFrame,MotorPose } from "../../../src/world/city/frame.js";
 import {blendPassage} from "../../../src/world/city/tunnel.js";
 
-// Both clients display the same short interval behind the host. A late frame
-// can hold a pose but never invent a new call or move through a red signal.
+// Play confirmed poses on simulation time. The host can deliver several
+// successive ticks together after a late callback. Their wall timestamps
+// may be nearly identical even though the cars moved for 200 ms.
 export class CityStream {
   private frames:CityFrame[]=[];
   private motorIndex=new WeakMap<CityFrame,Map<string,MotorPose>>();
-  private offset=Infinity;
+  private origin=Infinity;
+  private delay=135;
+  private cursor?:number;
+  private lastSample=0;
   private index=new WeakMap<CityFrame,Map<string,CityFrame["actors"][number]>>();
 
   clear() {
     this.frames=[];
-    this.offset=Infinity;
+    this.origin=Infinity;
+    this.cursor=undefined;
+    this.delay=135;
   }
 
   receive(frame:CityFrame,now=Date.now()) {
     const last=this.frames.at(-1);
     if (last && frame.clock<=last.clock) return;
-    this.offset=Math.min(this.offset,now-frame.serverNow);
+    // Include transport and scheduling jitter in the reserve. Shrink it
+    // slowly on recovery so a burst never plays in a single render frame.
+    const offset=now-frame.clock;
+    if(offset-this.origin>1500) this.origin=offset;
+    this.origin=Math.min(this.origin,offset);
+    this.delay=Math.max(135,this.delay-4,Math.min(340,135+offset-this.origin));
     this.frames.push(frame);
-    if (this.frames.length>5) this.frames.shift();
+    if (this.frames.length>8) this.frames.shift();
   }
 
   sample(now=Date.now(),camera?:Point & {scale:number},width=0,height=0):CityFrame|undefined {
-    const target=now-this.offset-135;
-    while (this.frames.length>1 && this.frames[1].serverNow<=target) this.frames.shift();
+    const latest=this.frames.at(-1);
+    if(!latest) return;
+    const desired=now-this.origin-this.delay;
+    let target=desired;
+    const dt=now-this.lastSample;
+    if(this.cursor!==undefined && dt>=0 && dt<700) {
+      // Ease through short under-runs. Never walk past the newest pose,
+      // rewind a red light or race through a queue to catch up.
+      const normal=this.cursor+dt;
+      const correction=Math.min(dt*.18,Math.max(-dt*.22,desired-normal));
+      target=normal+correction;
+      const margin=latest.clock-this.cursor;
+      if(margin<80 && dt<margin) target=Math.min(target,this.cursor+dt*(.45+margin/160));
+    }
+    this.lastSample=now;
+    this.cursor=target=Math.max(this.frames[0].clock,Math.min(target,latest.clock));
+    while(this.frames.length>1 && this.frames[1].clock<=target) this.frames.shift();
     const [a,b]=this.frames;
-    if (!b || target<=a.serverNow) return a;
+    if (!b || target<=a.clock) return a;
     // Keep all server poses for the map. Interpolate the expanded camera
     // region, tracked riders and their vehicles. Never cull a boarding pose.
     const halfW=camera?width*.5/camera.scale+1100:Infinity;
@@ -37,7 +63,7 @@ export class CityStream {
       Math.abs((x-y+TOWN_SQUARE_HEIGHT)*64-camera.x)<=halfW &&
       Math.abs((x+y+1)*32-camera.y)<=halfH;
     const tracking=a.riders.some(r=>!r.npc && !!r.vehicle) || a.drivers?.some(d=>d.id);
-    const t=(target-a.serverNow)/(b.serverNow-a.serverNow);
+    const t=(target-a.clock)/(b.clock-a.clock);
     const mix=(x:number,y:number)=>x+(y-x)*t;
     let actors=this.index.get(b);
     if(!actors) this.index.set(b,actors=new Map(b.actors.map(p=>[p.id,p])));
@@ -49,7 +75,7 @@ export class CityStream {
     const journey=underwater??(v && w && v.place===w.place && v.stage===w.stage && Math.hypot(w.x-v.x,w.y-v.y)<3 ?
       {...v,x:mix(v.x,w.x),y:mix(v.y,w.y),z:mix(v.z,w.z),heading:rotate(v.heading,w.heading),u:mix(v.u,w.u),
         distance:v.distance!=null && w.distance!=null?mix(v.distance,w.distance):v.distance}:v);
-    return {...a,clock:mix(a.clock,b.clock),serverNow:target,journey,
+    return {...a,clock:target,serverNow:mix(a.serverNow,b.serverNow),journey,
       motors:a.motors?.map((p):MotorPose=>{
         if(!near(p[1],p[2])) return p;
         const q=motors?.get(p[0]);
@@ -57,9 +83,11 @@ export class CityStream {
         return [p[0],mix(p[1],q[1]),mix(p[2],q[2]),rotate(p[3],q[3]),p[4],p[5],p[6],
           p[7]!=null && q[7]!=null?mix(p[7],q[7]):p[7],mix(p[8]??0,q[8]??0)];
       }),
-      cars:a.cars.map(([x,y,state,job,direction,vertical,heading,target,ramp,speed,door],i)=>{
+      cars:a.cars.map((car,i)=>{
         const next=b.cars[i];
-        if (state==="depot" || !tracking && !near(x,y) || !next || (next[0]-x)**2+(next[1]-y)**2>64) return a.cars[i];
+        if(car===next || car[2]==="depot" || !tracking && !near(car[0],car[1]) || !next) return car;
+        const [x,y,state,job,direction,vertical,heading,target,ramp,speed,door]=car;
+        if((next[0]-x)**2+(next[1]-y)**2>64) return car;
         let angle=heading;
         if (angle!=null || next[6]!=null) {
           const straight=(d:number,v:number)=>v?d*Math.PI/2:d<0?Math.PI:0;

@@ -3,6 +3,7 @@ import type {RoadNetwork} from "./roadNetwork.js";
 import {metroPeriod,metroOffset} from "./outerLoop.js";
 import type {Point} from "../../protocol.js";
 import type {TileMap} from "../map.js";
+import {WalkGrid} from "../walkGrid.js";
 import {TOWN_SQUARE_ID as home,TOWN_SQUARE_SPAWN,BEACH} from "../townSquareLayout.js";
 
 export const islands=[
@@ -63,16 +64,15 @@ export const crossings=[28,52,68,92,102,108,111,132,148,172,188,212];
 export const lane=(n:number)=>[10,...avenues,230].some(v=>Math.abs(v-n)<=5);
 const zebra=(n:number)=>crossings.some(v=>Math.abs(v-n)<=1);
 export const blockedParcel=(x:number,y:number)=>landmarks.some(p=>Math.abs(p.x-x)<=2 && Math.abs(p.y-y)<=2);
-let shared:Set<string>|undefined;
+let shared:WalkGrid|undefined;
 export function islandMap(id:string):TileMap {
   if(!outer(id)) throw Error("Unknown outer island");
   if(!shared) {
-    shared=new Set<string>();
-    for(let y=2;y<extent-2;y++) for(let x=2;x<extent-2;x++) {
-      if((lane(x) && !zebra(y)) || (lane(y) && !zebra(x)) ||
-        blockedParcel(x,y)) continue;
-      shared.add(x+","+y);
-    }
+    const roads=Array.from({length:extent},(_,i)=>lane(i));
+    const stripes=Array.from({length:extent},(_,i)=>zebra(i));
+    shared=WalkGrid.from(extent,extent,(x,y)=>
+      x>=2 && y>=2 && x<extent-2 && y<extent-2 && (!roads[x] || stripes[y]) &&
+      (!roads[y] || stripes[x]) && !blockedParcel(x,y));
   }
   return {id,width:extent,height:extent,revision:id+"-1",spawn:terminals(id).center,walkable:shared,
     seats:new Map(),tables:new Map(),exits:[]};

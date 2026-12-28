@@ -1,4 +1,6 @@
 import {createWorld} from "../src/world/factory";
+import {pilot} from "../src/world/pilot";
+import {seatChanges,type SavedSeat} from "../src/world/seatChanges";
 import type {Registration} from "../src/world/city/decks";
 import type {Tenancy} from "../src/world/city/properties";
 import type {Checkpoint} from "../src/world/checkpoint";
@@ -11,7 +13,6 @@ type Saved={
   lots:LotRecord[];
   houses:HouseRecord[];
 };
-type Seat={seat:string;member:string;held_until:number|null};
 
 // Only the pilot's durable outcomes cross this boundary. A new host builds
 // fresh traffic. Never write animation frames or a trail of coordinates.
@@ -19,7 +20,7 @@ export class Game {
   readonly world;
   readonly store;
   private values=new Map<string,string>();
-  private previousSeats="";
+  private previousSeats=new Map<string,SavedSeat>();
   private awards=new Set<string>();
   private lastCheckpoint=0;
   private sql:SqlStorage;
@@ -55,7 +56,9 @@ export class Game {
       this.awards.add(JSON.stringify([member,stamp]));
       store.addAward(member,stamp);
     }
-    for(const {seat,member,held_until} of this.sql.exec<Seat>("SELECT * FROM seats")) {
+    for(const row of this.sql.exec<SavedSeat>("SELECT * FROM seats")) {
+      const {seat,member,held_until}=row;
+      this.previousSeats.set(seat,row);
       const entry=store.getSeat(seat);
       if(!entry) continue;
       if(held_until===null && live.has(member)) {
@@ -98,7 +101,7 @@ export class Game {
   }
 
   checkpoint(force=false) {
-    if(!force && Date.now()-this.lastCheckpoint<30000) return;
+    if(!force && Date.now()-this.lastCheckpoint<pilot.checkpointMs) return;
     this.db.kv.put("return-v1",this.world.checkpoint());
     this.lastCheckpoint=Date.now();
   }
@@ -114,14 +117,16 @@ export class Game {
     };
     this.write("social",data);
     this.write("player",this.world.progress());
-    const seats=store.listSeats().filter(s=>s.occupant || s.heldFor)
-      .map(s=>[s.id,s.occupant??s.heldFor,s.heldUntil] as const);
-    const key=JSON.stringify(seats);
-    if(this.previousSeats!==key) {
-      this.sql.exec("DELETE FROM seats");
-      for(const row of seats) this.sql.exec("INSERT INTO seats VALUES(?,?,?)",...row);
-      this.previousSeats=key;
+    const seats=new Map<string,SavedSeat>();
+    for(const s of store.listSeats()) {
+      const member=s.occupant??s.heldFor;
+      if(member) seats.set(s.id,{seat:s.id,member,held_until:s.heldUntil});
     }
+    const {release,add,update}=seatChanges(this.previousSeats,seats);
+    for(const seat of release) this.sql.exec("DELETE FROM seats WHERE seat=?",seat);
+    for(const row of add) this.sql.exec("INSERT INTO seats VALUES(?,?,?)",row.seat,row.member,row.held_until);
+    for(const row of update) this.sql.exec("UPDATE seats SET held_until=? WHERE seat=?",row.held_until,row.seat);
+    this.previousSeats=seats;
     for(const {id} of members) for(const stamp of store.listAwards(id)) {
       const key=JSON.stringify([id,stamp]);
       if(this.awards.has(key)) continue;

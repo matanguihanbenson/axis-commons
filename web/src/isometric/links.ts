@@ -13,6 +13,7 @@ import type {loadDolls} from "./dolls.js";
 import {vehiclePixelWidth} from "../../../src/world/city/vehicleScale.js";
 
 import {roadLamps} from "./roadLamps.js";
+import {placeAtDepth} from "./streetLayer.js";
 
 function roadSprite() {
   const root=new Container(),rig=roadLamps(root);
@@ -52,12 +53,11 @@ export function linkTraffic(town:Container,district:Container,upper:Container,te
         if(!near(at,lights?425:310)) continue;
         const {root,body,glass,handler,crate,clip,rig}=pool[used]??=roadSprite();
         used++;
-        if(root.parent!==parent) parent.addChild(root);
+        placeAtDepth(parent,root,height?at.y+height:streetDepth({x,y},5));
         root.position.copyFrom(at);root.visible=true;
-        root.zIndex=height?at.y+height:streetDepth({x,y},5);
         body.tint=tint;
         let width:number,flip=false,anchor=.63;
-        glass.visible=false;
+        let lit:Texture|undefined;
         if(kind==="cycle" || kind==="motorbike") {
           body.texture=transportArt(kind,heading,[0x1a4773,0xc64239,0x417253][model%3]);
           width=kind==="cycle"?110:142;
@@ -68,10 +68,10 @@ export function linkTraffic(town:Container,district:Container,upper:Container,te
           const pose=motorPose(textures,heading,model,kind==="private"?undefined:kind,door);
           body.texture=pose.texture;
           width=vehiclePixelWidth(kind);flip=pose.vertical;anchor=.7;
-          if(lights && pose.lit) {
-            glass.visible=true;glass.texture=pose.lit;glass.alpha=lights;
-          }
+          if(lights) lit=pose.lit;
         }
+        glass.visible=!!lit;
+        if(lit) {glass.texture=lit;glass.alpha=lights;}
         body.anchor.set(.5,anchor);
         body.scale.set((flip?-1:1)*width/body.texture.width,width/body.texture.width);
         if(glass.visible) {glass.anchor.copyFrom(body.anchor);glass.scale.copyFrom(body.scale);}

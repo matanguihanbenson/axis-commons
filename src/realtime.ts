@@ -110,6 +110,7 @@ export function cityPackets(world:World) {
   // visibility filtering must never mutate another passenger's snapshot.
   let packet:string|undefined,city:ReturnType<typeof world.cityFrame>|undefined;
   const halls=new Map<string,ReturnType<typeof world.hallFrame>>();
+  const serialized=new Map<string,string>();
   const hallAt=(place:string)=>{
     if(!halls.has(place)) halls.set(place,world.hallFrame(place));
     return halls.get(place);
@@ -138,7 +139,14 @@ export function cityPackets(world:World) {
       socket.send(wire?wire.packet(socket,city):(packet??=JSON.stringify(city)));
     } else {
       const hall=hallAt(place);
-      if (hall) socket.send(JSON.stringify(hall));
+      if(hall) {
+        let payload=serialized.get(place);
+        if(!payload) {
+          payload=JSON.stringify(hall);
+          serialized.set(place,payload);
+        }
+        socket.send(payload);
+      }
     }
   };
 }

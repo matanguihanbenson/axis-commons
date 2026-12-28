@@ -1,4 +1,5 @@
 import type { Point } from "../protocol.js";
+import {WalkGrid} from "./walkGrid.js";
 import {
   TOWN_SQUARE_ID,
   TOWN_SQUARE_WIDTH,
@@ -25,7 +26,7 @@ export interface TileMap {
   width: number;
   height: number;
   spawn: Point;
-  walkable: Set<string>;
+  walkable: Set<string> | WalkGrid;
   seats: Map<string, SeatSpec>;
   tables: Map<string, TableSpec>;
   exits: Array<{ from: Point; to: string; toTile: Point }>;
@@ -83,18 +84,14 @@ export function createCafeMap(): TileMap {
 
 
 
+let townCells:WalkGrid|undefined;
 export function createTownSquareMap(): TileMap {
-  const width = TOWN_SQUARE_WIDTH;
-  const height = TOWN_SQUARE_HEIGHT;
-  const walkable = new Set<string>();
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      walkable.add(`${x},${y}`);
-    }
+  const width=TOWN_SQUARE_WIDTH,height=TOWN_SQUARE_HEIGHT;
+  if(!townCells) {
+    townCells=new WalkGrid(width,height);
+    for(const key of townSquareBlocked) townCells.delete(key);
   }
-  for (const key of townSquareBlocked) {
-    walkable.delete(key);
-  }
+  const walkable=new WalkGrid(width,height,townCells);
 
   return {
     id: TOWN_SQUARE_ID,
@@ -115,7 +112,9 @@ export function isWalkable(map: TileMap, point: Point): boolean {
     point.y >= 0 &&
     point.x < map.width &&
     point.y < map.height &&
-    map.walkable.has(`${point.x},${point.y}`)
+    (map.walkable instanceof WalkGrid
+      ? Number.isInteger(point.x) && Number.isInteger(point.y) && map.walkable.hasIndex(point.y*map.width+point.x)
+      : map.walkable.has(`${point.x},${point.y}`))
   );
 }
 
@@ -130,7 +129,6 @@ function scratch(size:number) {
     cost:new Float64Array(size),parent:new Int32Array(size),stamp:0};
 }
 let work=scratch(0);
-const townKeys=new Array<string>(TOWN_SQUARE_WIDTH*TOWN_SQUARE_HEIGHT);
 
 export function findPath(
   map: TileMap,
@@ -155,13 +153,22 @@ export function findPath(
   const stamp=++work.stamp;
   const {checked,closed,discovered,cost,parent}=work;
   const first=start.y*width+start.x,last=goal.y*width+goal.x;
+  const walkable=map.walkable;
+  // Seed only the current search. Blocked cells must not leak between
+  // simultaneous walks, occupants or changes of map.
+  if(walkable instanceof WalkGrid) for(const key of blocked) {
+    const i=walkable.index(key);
+    if(i>=0) checked[i]=-stamp;
+  }
   function legal(x:number,y:number) {
     if(x<0 || y<0 || x>=width || y>=height) return false;
     const index=y*width+x;
     if(Math.abs(checked[index])!==stamp) {
-      const id=width===TOWN_SQUARE_WIDTH && height===TOWN_SQUARE_HEIGHT ?
-        (townKeys[index]??=x+","+y) : x+","+y;
-      checked[index]=map.walkable.has(id) && !blocked.has(id)?stamp:-stamp;
+      if(walkable instanceof WalkGrid) checked[index]=walkable.hasIndex(index)?stamp:-stamp;
+      else {
+        const id=x+","+y;
+        checked[index]=walkable.has(id) && !blocked.has(id)?stamp:-stamp;
+      }
     }
     return checked[index]===stamp;
   }

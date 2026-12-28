@@ -1692,3 +1692,27 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: The original full payload digest matched. Both receivers reconstructed every compared frame with 58.5% fewer bytes. All 432 activity deadlines in the replay were transient. A two-hour shared instance uses an estimated 7.1% of daily duration. Stable 60 FPS, deployed memory, CPU and quota availability remain unverified. Admission stayed closed. No deployment, DNS change or fee.
 - Source: worker/index.ts, worker/live.ts, src/realtime.ts, src/world/world.ts, src/world/city/traffic.ts, streetClock.ts, wire.ts, web/src/main.ts, tests/realtime.test.ts, tests/wire.test.ts, scripts/city-cost.mjs, worker-fixture.mjs, worker-sockets.mjs, worker-storm.mjs, two-player-fps.mjs, test-worker.mjs, package.json, docs/production.md and docs/worker-capacity.md
+
+### D-142
+- Date: 29 December 2026
+- Area: Simulation timing and two-client rendering
+- Context: The owner requested smooth 60 FPS with two players in a rainy city at night, keeping every resident, vehicle and visual effect. D-141 measured long update gaps and simulation time falling behind the wall clock.
+- Decision: Extend D-001, D-002, D-004, D-020, D-026, D-091, D-123, D-128, D-132, D-133, D-135, D-138 and D-140 through D-141. Keep a phase-aligned 100 ms street timer, process at most two missed steps per callback, and interpolate confirmed poses using simulation time. Use numeric walkability, shared traffic lookups, depth-ordered strips and padded light and snow atlases. Measure the complete interval including boarding.
+- Alternatives considered: Slow the physics loop, skip traffic, lower image resolution, cap the second client, extrapolate through red lights or discard frames during waits.
+- Why: Irregular callbacks and repeated sorting, lookup and geometry work interrupt playback. Fixed steps preserve turn and braking order. A high renderer frame rate alone cannot prove the city is moving.
+- Evidence: The 700-tick replay preserved the original message digest and both compact receivers reconstructed every snapshot. Numeric path tests check every cell. The test procedure and results are in docs/worker-capacity.md.
+- Status: agent's call, pending owner
+- Outcome: Both clients walked, zoomed and boarded the same moving bus. Long frames and server gaps remain. Stable 60 FPS is unverified. All tests used local resources with no changes to admission or hosting.
+- Source: src/world/map.ts, walkGrid.ts, city/streetClock.ts, city/traffic.ts, worker/live.ts, web/src/main.ts, web/src/isometric/actors.ts, atlas.ts, journeyView.ts, links.ts, renderer.ts, stream.ts, streetLayer.ts, tests/playback.test.ts, streetLayer.test.ts, streetSchedule.test.ts, walkGrid.test.ts, scripts/two-player-fps.mjs and docs/worker-capacity.md
+
+### D-143
+- Date: 29 December 2026
+- Area: Five-island efficiency and Workers Free planning
+- Context: The owner asked whether 100 or more daily visitors, including the possibility of continuous play, can share the five islands at zero cost. The supplied estimates assumed a different scaffold with per-tick SQLite writes.
+- Decision: Extend D-001, D-002, D-004, D-020, D-026, D-091, D-123 and D-138 through D-142. Keep the shared SQLite object and existing pilot cap. Use traffic-aware application heartbeats, validate every action, sweep only sessions due for review, write seat changes individually and reuse common public packets within a place. Reuse pedestrian schedules and numeric island walkability. Model distinct visitors, peak simultaneous connections, active duration, actions and other account usage separately.
+- Alternatives considered: Write each citizen on a rotating schedule, reconstruct live incidents from elapsed time, split five continuously active hosts, increase the connection cap or use a paid fallback.
+- Why: Unobserved timers, inbound actions and indexed mutations have different costs. A real traffic encounter depends on earlier interactions. Removing duplicate work retains these interactions and keeps the server authoritative.
+- Evidence: npm run budget:free, npm run bench:islands, npm run test:worker, npm run bench:sockets, npm run bench:worker, the two-receiver replay and regression tests. See docs/worker-capacity.md for modeled reserves and observed results.
+- Status: agent's call, pending owner
+- Outcome: One hundred synthetic members rotated in cohorts of ten across five islands. The local Worker accepted 120 movement commands with 241 SQL reads. Short daily visits can fit the stated scenario. A continuously active object exceeds the proposed 85% duration threshold and 100 simultaneous players exceed pilot capacity. No deployment, DNS change, paid service or change to the admission limit.
+- Source: src/world/pilot.ts, seatChanges.ts, city/archipelago.ts, city/traffic.ts, city/trafficRoutes.ts, city/roadFleet.ts, src/realtime.ts, worker/live.ts, worker/game.ts, web/src/main.ts, scripts/freeBudget.ts, free-budget.mjs, island-load.mjs, tests/freeBudget.test.ts, tests/realtime.test.ts, tests/walkGrid.test.ts, package.json, docs/production.md and docs/worker-capacity.md
