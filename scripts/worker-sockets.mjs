@@ -115,7 +115,11 @@ try {
   writeFileSync("dist/checks/worker-sockets"+(bus?"-bus":"")+".json",JSON.stringify(report,null,2));
   assert.ok(meter.ticks && meter.sqlRead && meter.actions && meter.city);
   assert.ok(players.every(p=>p.accepted>1 && !p.rejected && p.deltas>3));
+  assert.equal(ending.ticking,false);
+  assert.equal(idle.ticking,false);
   assert.equal(idle.ticks,0);
+  assert.equal(idle.activeMs,ending.activeMs);
+  assert.equal(idle.kvWrite,0);
   console.log("Street timer stopped after both players left");
 } finally {
   for(const ws of sockets) ws.terminate();

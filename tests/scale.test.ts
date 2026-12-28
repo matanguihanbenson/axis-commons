@@ -7,6 +7,7 @@ import {cityPackets,isEnvelope} from "../src/realtime.js";
 import {CityWire,restoreFrame} from "../src/world/city/wire.js";
 import {stridePath,strideTiles} from "../src/world/movement.js";
 import {RoadFleet} from "../src/world/city/roadFleet.js";
+import {Activity} from "../src/world/city/activity.js";
 import {terminals} from "../src/world/city/archipelago.js";
 import {climateAt,YEAR_MS} from "../src/world/city/climate.js";
 import type {CityFrame,MotorPose} from "../src/world/city/frame.js";
@@ -117,24 +118,24 @@ test("a presence batch never reuses another member's inventory or awards",()=>{
   assert.equal(world.getSnapshot("town-square").bag,undefined);
 });
 
-test("an empty shore parks only after a completed route and wakes the same vehicle",()=>{
+test("an empty shore retains every driver, lane and pending turn until the next visit",()=>{
   const net=new RoadFleet(),id="isle/east";
   const outside=new Map([[id,[]]]);
-  net.step([],[],outside,100,1);
-  const first=[...net.motors].find(m=>m.place===id)!;
-  const identity=first.car.id;
-  first.car.journey=undefined;
-  net.step([],[],new Map(),30200,1);
-  assert.equal(first.available,false);
-  assert.equal(net.parkedCount(id),0);
-  first.car.state="depot";
-  net.step([],[],new Map(),30300,1);
-  assert.ok(net.parkedCount(id)>0);
-  assert.equal(first.place,undefined);
-  net.step([],[],outside,30400,1);
-  assert.equal(net.parkedCount(id),0);
-  assert.equal(first.car.id,identity);
-  assert.equal(net.motors.size,480);
+  const active=new Activity();
+  active.observe(id,terminals(id).center);
+  for(let t=100;t<=800;t+=100) net.step([],[],outside,t,1,active);
+  const first=[...net.motors].find(m=>m.place===id && m.car.speed>0)!;
+  const saved=net.poses(id);
+  const vehicle=first.car;
+  const asleep=new Activity();
+  asleep.observe("isle/west",terminals("isle/west").center);
+  for(const t of [900,2000,32000,72000]) net.step([],[],new Map(),t,1,asleep);
+  assert.deepEqual(net.poses(id),saved);
+  assert.equal(net.traffic(id).length,0);
+  net.step([],[],outside,72100,1,active);
+  assert.equal(first.car,vehicle);
+  assert.notDeepEqual(net.poses(id),saved);
+  assert.equal(net.motors.size,960);
 });
 
 test("on-demand forecasts agree across calendar wrap, reverse seeks and saved ground",()=>{

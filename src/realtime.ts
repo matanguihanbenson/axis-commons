@@ -6,7 +6,7 @@ import { isDirection, isPoint } from "./world/validation.js";
 
 const ALLOWED_INTENTIONS = new Set([
   "join","motor","building","voyage","registerCraft","ticket",
-  "move", "stride",
+  "move", "stride", "survey",
   "walk",
   "setAvatar",
   "planMeeting",
@@ -49,6 +49,8 @@ export function isEnvelope(value: unknown): value is ClientEnvelope {
     return false;
   }
   switch (intention.kind) {
+    case "survey": return typeof intention.place==="string" &&
+      (intention.point===null || isPoint(intention.point));
     case "join":
     case "reconnect":
     case "orbitInvite":

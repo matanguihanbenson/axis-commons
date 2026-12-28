@@ -361,24 +361,40 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     // Preserve a bounded ring through zoom reversals. Spend at most one
     // speculative build and one eviction per tick, never delay visible art.
     const next=pending.pop();
-    if(next) {
-      const block=makeBlock(next.x,next.y,blockKey(next));
-      display(block,false,false);
-      // Generate the road surface on approach, alongside the pavement.
-      // Avoid tessellating a row of puddles at once as it enters view.
-      if(wet>.005) block.rain=precipitation(block,false);
-      if(cover>.005) block.snow=precipitation(block,true);
-    }
+    if(next) warm(next,wet,cover);
     if(chunks.size>Math.max(96,keep.size+12)) {
       for(const [key,block] of chunks) if(!keep.has(key)) {unload(key,block);break;}
     }
   }
+  function warm(p:Point,wet:number,cover:number) {
+    const key=blockKey(p);
+    if(chunks.has(key)) return;
+    const block=makeBlock(p.x,p.y,key);
+    display(block,false,false);
+    if(wet>.005) block.rain=precipitation(block,false);
+    if(cover>.005) block.snow=precipitation(block,true);
+  }
+  let arrival="",approach:Point[]=[];
   const sparkles = depth.addChild(new Graphics());
   sparkles.zIndex=65000;
   const lights = new Map<Sprite, Graphics>();
   let burst: {p:Point; start:number; color:number} | undefined;
   return {
     targets,
+    // While another shore is visible, build one hidden receiving block
+    // per frame. Use the portal, port or air terminal, not the final curb.
+    prepare(at:Point,w:number,h:number,wet:number,cover:number) {
+      const key=blockKey(at);
+      if(arrival!==key) {
+        arrival=key;
+        const focus=project(at);
+        approach=blocksInView(focus,w,h).filter(p=>p.visible && !chunks.has(blockKey(p)));
+        const gap=(p:Point)=>Math.abs(p.x-at.x)+Math.abs(p.y-at.y);
+        approach.sort((a,b)=>gap(b)-gap(a));
+      }
+      const next=approach.pop();
+      if(next) warm(next,wet,cover);
+    },
     celebrate(v:Visit) {
       const color = ["pink","flowers","planter"].includes(v.sprite)?0xff91bc:
         ["fountain","boat"].includes(v.sprite)?0x87ffff:v.sprite==="tree"?0xc0f059:0xffdd57;
@@ -414,6 +430,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     },
     update(focus: Point, halfWidth: number, halfHeight: number, time: number, following:boolean, subject:Point, sky?:ReturnType<typeof climateAt>,frame?:CityFrame) {
       const cover=sky?.cover??0,wet=sky?.wet??0;
+      arrival="";
       stream(focus,halfWidth,halfHeight,wet,cover);
       parking.update(focus,halfWidth,halfHeight,frame);
       let water=false;

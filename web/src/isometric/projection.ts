@@ -22,9 +22,13 @@ export function projectTile(point: TilePoint, mapHeight: number, elevationPx = 0
   };
 }
 
+// Visibility tests run for every pose. Project the two axes separately
+// so a horizontal rejection does not allocate a temporary screen point.
+export const worldX=(x:number,y:number,height:number)=>(x-y+height)*ISO_HALF_WIDTH;
+export const worldY=(x:number,y:number)=>(x+y+1)*ISO_HALF_HEIGHT;
+
 export function projectWorldPoint(point: TilePoint, mapHeight: number, elevationPx = 0): ScreenPoint {
-  const top = projectTile(point, mapHeight, elevationPx);
-  return { x: top.x + ISO_HALF_WIDTH, y: top.y + ISO_HALF_HEIGHT };
+  return {x:worldX(point.x,point.y,mapHeight),y:worldY(point.x,point.y)-elevationPx};
 }
 
 export function inverseProjectPoint(point: ScreenPoint, mapHeight: number): TilePoint {

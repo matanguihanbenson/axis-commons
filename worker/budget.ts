@@ -18,6 +18,8 @@ export class Budget {
   private lastSave=0;
   private savedTraffic=0;
   private savedWrites=0;
+  private handlers=0;
+  private ticking=false;
 
   constructor(private raw:DurableObjectStorage,private reserve:number) {
     this.meter=new DailyMeter(Date.now(),raw.kv.get<Daily>(key));
@@ -36,6 +38,21 @@ export class Budget {
         put:<T>(name:string,value:T)=>{meter.counters.writes++;raw.kv.put(name,value);}
       }
     };
+  }
+
+  // A warm but hibernation-eligible object can go hours between calls.
+  // Count overlapping handlers only once and exclude that idle gap.
+  simulation(running:boolean) {
+    this.ticking=running;
+    this.meter.runningAt(Date.now(),running || this.handlers>0);
+  }
+  begin() {
+    this.handlers++;
+    this.meter.runningAt(Date.now(),true);
+  }
+  end() {
+    this.handlers--;
+    this.meter.runningAt(Date.now(),this.ticking || this.handlers>0);
   }
 
   private settle() {

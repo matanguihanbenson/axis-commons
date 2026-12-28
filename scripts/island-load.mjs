@@ -49,6 +49,7 @@ let accepted=0,blocked=0,tiles=0;
 const wire=new CityWire(!legacy),hash=createHash("sha256");
 let bytes=0,frames=0,alarms=0,heap=0;
 const timings=[];
+let awake;
 for(let i=0;i<members.length;i+=peak) {
   const cohort=members.slice(i,i+peak).map(({id,place})=>{
     assert.equal(world.join(id).ok,true);
@@ -95,8 +96,10 @@ for(let i=0;i<members.length;i+=peak) {
     timings.push(performance.now()-start);
     heap=Math.max(heap,process.memoryUsage().heapUsed);
   }
+  awake=Object.fromEntries(islands.map(({id})=>[id,world.activeDistricts(id)?.count??0]));
   for(const c of cohort) {world.disconnect(c.id);wire.forget(c);}
   assert.equal(world.hasTownPlayers(),false);
+  for(const {id} of islands) assert.equal(world.activeDistricts(id),undefined);
 }
 const city=world.city,sky=climateAt(city.clock,city.date,city.surface);
 timings.sort((a,b)=>a-b);
@@ -106,7 +109,7 @@ if(walking) {
   assert.equal(accepted,200);
   assert.equal(tiles,200*strideTiles);
 }
-const report={players:accounts.length,concurrent:peak,legacy,islands:places.length,steps:timings.length,
+const report={players:accounts.length,concurrent:peak,legacy,islands:places.length,awake,steps:timings.length,
   ...(moving?{accepted,blocked,plannedTiles:tiles}:{}),
   phase:sky.phase,weather:sky.weather,residents:city.residents.length,fleet:city.fleet.length,
   regional:world.roads.motors.size,bytes,frames,alarms,peakNodeHeap:heap,p50:pct(.5),p95:pct(.95),max:pct(1),

@@ -9,6 +9,7 @@ import {islandRoutes} from "./isometric/islandRoutes.js";
 import { survey } from "./isometric/survey.js";
 import { citySounds } from "./isometric/citySounds.js";
 import { viewCenter } from "./isometric/streaming.js";
+import {districtCell} from "../../src/world/city/activity.js";
 import {phoneApp} from "./isometric/phone.js";
 import { buildings } from "./isometric/interiorControls.js";
 import { inside, interiorMap, levelName } from "../../src/world/city/properties.js";
@@ -396,6 +397,8 @@ function drawRoute(me:MemberView, completed:number) {
 }
 
 let lastRoute = "";
+let surveyCell="",nextSurvey=0;
+let returnShore:Point|undefined;
 const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
 const avatarRole=(m:MemberView)=>looks[m.avatar??""]??(m.id==="ben"?"blue":"red");
 function walkStep(m:MemberView,stamp:number) {
@@ -456,7 +459,22 @@ function drawFrame(now:number) {
   lamps.scale.copyFrom(worldLayer.scale);
   railLayer.visible=!!frame;
   const center=viewCenter(camera,height/scale);
+  // Panning is local. Only notify the host of a change of distant district.
+  if(hasJoined && (free || surveyCell) && now>=nextSurvey) {
+    const point=free?pickTile(center,projectionHeight):null;
+    if(point) {
+      point.x=Math.max(0,Math.min(currentMap.width-1,point.x));
+      point.y=Math.max(0,Math.min(currentMap.height-1,point.y));
+    }
+    const key=point?currentPlace+"/"+districtCell(currentPlace,point):"";
+    if(key!==surveyCell && (!outside || currentPlace!==scenePlace ||
+       send({kind:"survey",place:currentPlace,point}))) {
+      surveyCell=key;
+      nextSurvey=now+600;
+    }
+  }
   if (frame) rail.update(frame.clock,center,width/(2*scale),height/(2*scale),!mine && !frame.riders.some(r=>r.id===memberId),climate?.night,camera);
+  if(isle && returnShore) town.prepare(returnShore,width/(2*scale),height/(2*scale),climate?.wet??0,climate?.cover??0);
   if (townView) town.update(center,width/(2*scale),height/(2*scale),reducedMotion?0:frame?.clock??0,!!watching || !!aboard,
     riding || aboard || deckPoint || foot(watching ?? position,true),climate,frame);
   for (const [id,pin] of riderPins) if(!riders.some(r=>r.id===id && r.vehicle && pointFor(r.vehicle))) pin.visible=false;
@@ -795,7 +813,9 @@ function handlePresence(payload: any): void {
   driving.sync(currentPlace,payload.parking,payload.railClock);
   phone.sync(payload.residence);
   passage.sync(payload.passport,payload.travelling);
-  const to=payload.passport?.trip?.to;
+  const trip=payload.passport?.trip;
+  const to=trip?.to;
+  returnShore=to===townSquareMap.id && !trip.arrived ? trip.approach??trip.target:undefined;
   if(to) islandScene.prepare(to,scene=>{void app.renderer.prepare?.upload(scene);});
   propertyUI.sync(currentPlace,payload.residence,payload.railClock);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
@@ -1003,6 +1023,7 @@ function connect(): void {
 
   pendingActions.length = 0;
   strideInFlight=false;
+  surveyCell="";
   tap=null;
   pressedKeys.clear();
   heldMovementDirection = null;

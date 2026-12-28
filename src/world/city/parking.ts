@@ -173,10 +173,11 @@ export function admit(car:TrafficVehicle) {
 
 const rampSeconds=2.1;
 const mergeLength=.85;
-export function parkStep(fleet:TrafficVehicle[],dt:number,now:number) {
+export function parkStep(fleet:TrafficVehicle[],dt:number,now:number,districts?:import("./activity.js").Districts) {
   for (const v of fleet) {
     const b=v.berth;
     if(!b) continue;
+    if(districts && v.state==="depot" && !v.owner && !b.motion && !districts.contains(b.here)) continue;
     if(b.motion) {
       const entering=b.motion==="in";
       const at=entering?b.destination:b.here;

@@ -75,7 +75,11 @@ const plugin={name:"night-load",setup(build) {
       "globalThis.meter.tick(elapsed,game); const changed=game.world.stepCity(elapsed);");
     else contents=contents.replace("super(ctx,env);","super(ctx,env); ("+instrument.toString()+")(ctx);")
       .replace("async fetch(req:Request) {",`async fetch(req:Request) {
-        if(new URL(req.url).hostname==="meter.invalid") return globalThis.meter.snapshot(new URL(req.url).pathname==="/reset");
+        if(new URL(req.url).hostname==="meter.invalid") {
+          globalThis.meter.m.ticking=this.live?.ticking??false;
+          globalThis.meter.m.activeMs=this.budget?.meter.counters.activeMs;
+          return globalThis.meter.snapshot(new URL(req.url).pathname==="/reset");
+        }
         globalThis.meter.m.http++;`)
       .replace("this.live?.message(ws,raw);","globalThis.meter.m.actions++;this.live?.message(ws,raw);")
       .replace("this.next=Infinity;","globalThis.meter.m.alarms++;this.next=Infinity;");

@@ -63,7 +63,7 @@ const addresses=new Map([...TRAFFIC_ROADS,...CROSS_TRAFFIC].map(road=>{
 
 // Keep a pool on local streets between calls. Other drivers have a destination
 // and may be diverted to collect a rider or respond to an incident.
-export function sendIdle(fleet:TrafficVehicle[],period:number) {
+export function sendIdle(fleet:TrafficVehicle[],period:number,districts?:import("./activity.js").Districts) {
   // Include inbound vehicles when assigning an idle driver. Always picking
   // the first suitable address sends whole fleets to the same few blocks.
   const loads=new Map<RoadBand,number>();
@@ -75,6 +75,7 @@ export function sendIdle(fleet:TrafficVehicle[],period:number) {
   for(const [i,v] of fleet.entries()) {
     if(!v.roaming || v.journey || v.request || !v.served || v.state!=="cruise" ||
         Math.abs(v.x-v.stop)<8) continue;
+    if(districts && !districts.corridor(!!v.road.vertical,v.road.centerY)) continue;
     const seed=i*7+v.cycle+period;
     const cross=v.road.vertical?TRAFFIC_ROADS:CROSS_TRAFFIC;
     const ahead=cross.filter(r=>(r.centerY-v.x)*v.direction>=11 && !(v.kind==="bus" && v.road.vertical && r.centerY<72)).sort((a,b)=>(a.centerY-b.centerY)*v.direction);

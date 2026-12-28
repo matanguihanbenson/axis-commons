@@ -11,7 +11,7 @@ import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Point } from "../../../src/protocol.js";
 import { stepDurationMs, type NpcStep } from "../../../src/world/npcs.js";
 import { TOWN_SQUARE_HEIGHT } from "../../../src/world/townSquareLayout.js";
-import { projectWorldPoint, streetDepth } from "./projection.js";
+import { projectWorldPoint, streetDepth, worldX, worldY } from "./projection.js";
 import { CROSS_TRAFFIC, TRAFFIC_ROADS } from "../../../src/world/city/cityLayout.js";
 import { cityFleet, models, garages, parked } from "../../../src/world/city/parking.js";
 import { avenueGreen } from "../../../src/world/city/traffic.js";
@@ -302,8 +302,8 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
       }
       frame.cars.forEach((data,i)=>{
         if(data[2]==="depot" || !fleet[i]) return;
-        const p=foot({x:data[0],y:data[1]},true);
-        if(Math.abs(p.x-focus.x)>width*.5+300 || Math.abs(p.y-focus.y)>height*.5+300) return;
+        if(Math.abs(worldX(data[0],data[1],TOWN_SQUARE_HEIGHT)-focus.x)>width*.5+300 ||
+           Math.abs(worldY(data[0],data[1])-focus.y)>height*.5+300) return;
         let [x,y,state,request,direction,vertical,heading,target,ramp,speed,door]=data;
         let view=cars.get(i);
         if(!view) cars.set(i,view=makeCar(fleet[i]));
@@ -327,9 +327,10 @@ export function actors(layer: Container, frames: Map<string,Texture>, reduced: b
         car.x=x;car.y=y;car.state=state;car.request=request;car.direction=direction;car.speed=speed??0;
       });
       for (const pose of frame.actors) {
-        const center = waiting.get(pose.id)??foot(pose,true);
-        if (Math.abs(center.x-focus.x)<width*.5+140 && Math.abs(center.y-focus.y)<height*.5+150 &&
-          (pose.opacity??1)>.001) draw(pose,true,undefined,false,calls.find(c=>c.id===pose.callId));
+        const platform=waiting.get(pose.id);
+        if(Math.abs((platform?.x??worldX(pose.x,pose.y,TOWN_SQUARE_HEIGHT))-focus.x)<width*.5+140 &&
+           Math.abs((platform?.y??worldY(pose.x,pose.y))-focus.y)<height*.5+150 &&
+           (pose.opacity??1)>.001) draw(pose,true,undefined,false,pose.callId?calls.find(c=>c.id===pose.callId):undefined);
       }
     }
     for(const post of signals) {

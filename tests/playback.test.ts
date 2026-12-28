@@ -7,6 +7,22 @@ function packet(clock:number,serverNow=clock):CityFrame {
   return {type:"city",clock,serverNow,actors:[],cars:[[clock/500,5,"cruise",undefined,1,0]],riders:[],waves:[],calls:[]};
 }
 
+test("a rider tracks the dispatched bus and occupied cars without blending unrelated distant traffic",()=>{
+  const stream=new CityStream();
+  for(const t of [0,100]) {
+    const f=packet(t);
+    f.cars=Array.from({length:4},()=>[...f.cars[0]]);
+    f.cars[2][3]="service";
+    f.drivers=[{index:1,id:"ben",model:0}];
+    f.riders=[{id:"ana",npc:false,vehicle:"bus",line:"ride",mode:"bus",wait:0,
+      pickup:{driver:0,call:"ride",from:{x:0,y:0},to:{x:0,y:5}}}];
+    stream.receive(f,t+100);
+  }
+  const frame=stream.sample(285,{x:0,y:0,scale:1},1280,800)!;
+  assert.deepEqual(frame.cars.map(car=>car[0]),[.1,.1,.1,0]);
+  assert.equal(stream.sample(440)!.cars[3][0],.2);
+});
+
 test("batched city ticks interpolate by distance in simulation time and never extrapolate",()=>{
   const stream=new CityStream();
   stream.receive(packet(0),100);

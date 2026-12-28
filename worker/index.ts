@@ -68,6 +68,7 @@ export class PilotWorld extends DurableObject<Env> {
     const config=settings(this.env);
     const budget=this.budget;
     if(!config || !this.accounts || !this.live || !budget) return closed();
+    budget.begin();
     budget.charge("http");
     try {
       const path=guard(req,config);
@@ -92,13 +93,14 @@ export class PilotWorld extends DurableObject<Env> {
       }
       return response;
     } catch(e) {return refused(e);}
-    finally {budget.save();}
+    finally {budget.end();budget.save();}
   }
 
   webSocketMessage(ws:WebSocket,raw:string|ArrayBuffer) {
+    this.budget?.begin();
     this.budget?.charge("inbound");
     try {this.live?.message(ws,raw);}
-    finally {this.budget?.save(!this.live?.size);}
+    finally {this.budget?.end();this.budget?.save(!this.live?.size);}
   }
   webSocketClose(ws:WebSocket) {
     this.live?.close(ws);
@@ -111,13 +113,18 @@ export class PilotWorld extends DurableObject<Env> {
 
   alarm() {
     this.next=Infinity;
-    this.budget?.charge("alarms");
-    if(this.accounts && Date.now()>=this.cleanupAt) {
-      this.accounts.cleanup();
-      this.cleanupAt=this.accounts.nextCleanup();
+    this.budget?.begin();
+    try {
+      this.budget?.charge("alarms");
+      if(this.accounts && Date.now()>=this.cleanupAt) {
+        this.accounts.cleanup();
+        this.cleanupAt=this.accounts.nextCleanup();
+      }
+      this.live?.alarm();
+      this.schedule();
+    } finally {
+      this.budget?.end();
+      this.budget?.save(!this.live?.size);
     }
-    this.live?.alarm();
-    this.schedule();
-    this.budget?.save(!this.live?.size);
   }
 }

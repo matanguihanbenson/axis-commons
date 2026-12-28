@@ -82,7 +82,7 @@ export const travelModes=["bus","taxi","car","ferry","yacht","flight","jet","hel
 export type Mode=typeof travelModes[number];
 export type TravelIntent={kind:"voyage";to:string;target:Point;mode:Mode} |
   {kind:"ticket";to:string} | {kind:"registerCraft";mode:Mode};
-export type Trip={live?:View;model?:number;legs?:Leg[];departAt?:number;arriveAfter?:number;arrived?:boolean;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
+export type Trip={live?:View;approach?:Point;model?:number;legs?:Leg[];departAt?:number;arriveAfter?:number;arrived?:boolean;from:string;to:string;origin:Point;target:Point;mode:Mode;start:number;duration:number};
 export type Passport={trip?:Trip;ticket?:string;owned:Mode[]};
 export const privateCraft=(m:Mode)=>m==="yacht" || m==="jet" || m==="helicopter";
 export const boarding=(id:string,m:Mode)=>{

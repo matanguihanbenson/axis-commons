@@ -33,6 +33,7 @@ export type Intention =
   | { kind: "cancelPlan"; memberId: string }
   | { kind: "stride"; direction: Direction; mapRevision: string; single: boolean }
   | { kind: "stop"; finishStep?: boolean }
+  | { kind: "survey"; place:string; point:Point|null }
   | { kind: "wave" }
   | { kind: "enterRail"; station:string }
   | { kind: "loadCard" }

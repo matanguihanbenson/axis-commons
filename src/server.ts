@@ -45,10 +45,8 @@ function saveWorld() {
     console.error("Could not save progress. Check write access and disk space in .local. The host will retry.",error);
   }
 }
+let checkpointTimer:ReturnType<typeof setInterval>|undefined;
 if(recovery) {
-  setInterval(()=>{
-    if([...clients.values()].some(c=>c.memberId)) saveWorld();
-  },5000).unref();
   const shutdown=()=>{saveWorld();process.exit();};
   for(const signal of ["SIGINT","SIGTERM"] as const) process.once(signal,shutdown);
   // Windows may terminate the child before signal handlers run.
@@ -64,6 +62,10 @@ const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
 
 let townTick:ReturnType<typeof setInterval>|undefined;
 function updateTownClock() {
+  if(recovery) {
+    if([...clients.values()].some(c=>c.memberId)) checkpointTimer??=setInterval(saveWorld,5000).unref();
+    else {clearInterval(checkpointTimer);checkpointTimer=undefined;}
+  }
   if (!world.hasTownPlayers()) {
     clearInterval(townTick);
     townTick=undefined;
@@ -172,6 +174,7 @@ wss.on("connection", (socket) => {
 
     if (handled.result.ok && handled.fresh) {
       const intention = envelope.intention as Intention;
+      if(intention.kind==="survey") return;
       if (intention.kind === "tableChat" && typeof handled.result.data === "object" && handled.result.data !== null) {
         const data = handled.result.data as { tableId?: string; text?: string };
         const tableId = data.tableId;

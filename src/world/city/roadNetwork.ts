@@ -29,11 +29,13 @@ export class RoadNetwork extends RoadFleet {
     const key=[from,to,a.road.id,a.at,target.x,target.y].join(":");
     const shared=mode==="bus"?this.buses.get(key):undefined;
     if(shared && shared.start===clock) return {...shared,origin:{...p}};
-    this.visit(from);this.visit(to);
+    this.visit(from);
     const live:View={...p,place:from,mode,model,stage:"Walk to pickup",heading:0,u:0,z:0,walk:true,moving:true};
-    const trip:Trip={from,to,origin:{...p},target,mode,model,live,start:clock,duration:0};
+    const approach=local?undefined:makePoint(vertical,edge(to,reverse(direction)),
+      direction===1?b.road.lastLaneY:b.road.firstLaneY);
+    const trip:Trip={from,to,origin:{...p},target,mode,model,live,approach,start:clock,duration:0};
     if(mode==="bus") this.buses.set(key,trip);
-    this.run(this.watch(this.ride(trip,a,b,key),new Set([from,to])));
+    this.run(this.ride(trip,a,b,key));
     return trip;
   }
 
@@ -99,6 +101,7 @@ export class RoadNetwork extends RoadFleet {
     const dispatch=function*(net:RoadNetwork):Task {
       if(nearby && assigned) {
         nearby.available=false;
+        nearby.car.circulating=false;
         followRoute(m.car,assigned.route);
       } else if(local && assigned) {
         m.car=local;local.request=id;local.managed=true;

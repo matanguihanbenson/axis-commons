@@ -110,8 +110,10 @@ export class Households {
     }
   }
 
-  step(now:number,hour:number) {
+  step(now:number,hour:number,districts?:import("./activity.js").Districts) {
     for(const s of this.stays) {
+      if(districts && !districts.contains(s.b.door) && !districts.contains(s.person) &&
+         !s.car?.berth?.motion && (s.phase==="home" || s.phase==="away")) continue;
       const {person:c,car,seed}=s,b=car?.berth;
       const sleep=21.25+seed%150/60,wake=5.25+seed%126/60;
       const night=hour>=sleep || hour<wake;

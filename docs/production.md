@@ -79,7 +79,7 @@ npm run dev:worker
 
 The production client signs in before connecting to the same host at `/ws`. The object validates the origin and session, accepts a [hibernating WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) and binds its identity on the server. The first intention is `resume`. Only the Node demo accepts a member selector. A newer active tab replaces the previous game connection. The closed pilot has a provisional ceiling of twelve sockets, including pending connections.
 
-Both hosts share the same [world](../src/world/world.ts), [validation and filtered updates](../src/realtime.ts). The city steps while a player occupies an active city area. Active timers keep the object awake. On wake, attachments are checked against saved sessions and the authoritative game is reconstructed. Treat sustained game CPU and traffic as unproven on Workers Free.
+Both hosts share the same [world](../src/world/world.ts), [validation and filtered updates](../src/realtime.ts). D-145 keeps one object for all five islands. Active players, camera views and approaching passengers determine which streets run. The last departure suspends an island in memory. As long as another city is active, the shared clock advances and the object can still consume duration. After the last disconnect the game checkpoints, cancels its timers and becomes eligible for [hibernation](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/). Persistent deadlines and account cleanup can still wake it. On wake, attachments are checked against saved sessions and the authoritative game is reconstructed. Treat sustained game CPU and traffic as unproven on Workers Free.
 
 ## 6. SQLite and return points
 
@@ -134,7 +134,7 @@ Record the commit, Worker version, migrations, schema version, restore bookmark 
 
 ## Daily admission guard
 
-The object stores one UTC-day aggregate of its own estimated resource use. At 70% it pauses new sessions, authentication flows and upgrades. Logout stays available. Existing sessions require operator supervision, especially at the proposed 85% wind-down point. Unflushed work and external account use can make the counters incomplete. Use the actual Cloudflare account meters before deciding to open or expand the pilot.
+The object stores one UTC-day aggregate of its own estimated resource use. The active-time estimate counts simulation timers and overlapping handlers once, excluding idle gaps. Cloudflare decides when hibernation occurs. At 70% the game pauses new sessions, authentication flows and upgrades. Logout stays available. Existing sessions require operator supervision, especially at the proposed 85% wind-down point. Unflushed work and external account use can make the counters incomplete. Use the actual Cloudflare account meters before deciding to open or expand the pilot.
 
 The settings `PILOT_RESERVED_PERCENT` and `PILOT_CONNECTIONS` are optional string variables. They default to zero extra percentage points and twelve sockets, respectively. Invalid limits keep the pilot closed. Increasing the connection limit up to 100 is intended for controlled testing. It does not grant extra Free quota or verify concurrency. See the [capacity report](worker-capacity.md).
 

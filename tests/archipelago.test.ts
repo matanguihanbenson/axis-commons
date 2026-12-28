@@ -71,6 +71,11 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
   assert.equal(world.getPlace("ana"),home);
   assert.equal(world.getSnapshot(home,"ana").passport?.trip?.to,east);
   advanceUntil(()=>world.roadView("ana")?.stage==="Glass passage");
+  advanceUntil(()=>(world.roadView("ana")?.distance??0)>=42);
+  assert.ok(world.activeDistricts(home) && world.activeDistricts(east));
+  advanceUntil(()=>(world.roadView("ana")?.distance??0)>=58);
+  assert.equal(world.activeDistricts(home),undefined);
+  assert.ok(world.activeDistricts(east));
   assert.equal(world.getPlace("ana"),home);
   advanceUntil(()=>world.getPlace("ana")===east && world.getPlace("ben")===east);
   assert.equal(world.getPlace("ana"),east);
@@ -80,6 +85,8 @@ test("two players can share a crossing, arrive separately, walk and return",()=>
   assert.ok(r.ok,r.message);
   now+=12000;world.stepCity(12000,100);
   assert.ok(act("ana",{kind:"voyage",to:home,mode:"taxi",target:terminals(home).center}).ok);
+  advanceUntil(()=>(world.roadView("ana")?.distance??0)>=58);
+  assert.ok(world.activeDistricts(home) && world.activeDistricts(east));
   advanceUntil(()=>world.getPlace("ana")===home);
   assert.equal(world.getPlace("ana"),home);assert.equal(world.getPlace("ben"),east);
   assert.equal(world.cityFrame().clock,world.hallFrame(east)?.clock);

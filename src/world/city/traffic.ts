@@ -17,6 +17,7 @@ export interface TrafficVehicle extends Route, Point {
   // Regional dispatch owns depot release and curb service. A maneuver
   // keeps a stationary lane reservation until the rear clears the lane.
   managed?:boolean;
+  circulating?:boolean;
   maneuver?:boolean;
   acrossLane?:boolean;
   model?:number;
@@ -372,7 +373,9 @@ function dispatchDepot(car:TrafficVehicle,fleet:TrafficVehicle[],now:number) {
   car.state="depart";
 }
 
-export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now: number, grip=climateAt(now).grip) {
+export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now: number, grip=climateAt(now).grip,
+  districts?:import("./activity.js").Districts) {
+  if(districts?.full) districts=undefined;
   const fleet=all.filter(c=>{
     if(c.passage) {
       if(now<c.passage.back) return false;
@@ -486,6 +489,22 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     }
     signals.set(road,closed);
   }
+  // A lane through an observed district runs end to end. Keep sleeping
+  // cars in the collision index. Clear turns, occupied junctions, active
+  // services, garage exits and their receiving roads before suspending.
+  const moving=new Set<RoadBand>();
+  if(districts) for(const [road,row] of byRoad) {
+    if(districts.corridor(!!road.vertical,road.centerY)) moving.add(road);
+    for(const v of row) {
+      const turn=v.journey?.turns[0];
+      if(turn && (v.journey?.reserved || Math.abs(turn.road.centerY-v.x)<24)) {
+        moving.add(road);moving.add(turn.road);
+      }
+      if(v.request || v.owner || v.maneuver || v.berth?.motion || v.state==="service" ||
+        v.kind==="truck" || v.managed && !v.circulating) moving.add(road);
+    }
+    if(!moving.has(road) && row.some(v=>crossings.get(road)!.some(c=>committed(v,c)))) moving.add(road);
+  }
   const transposed = people.map(({x,y})=>({x:y,y:x}));
   // A turning driver can block both streets and every parallel lane.
   // Index the same locks by axis once instead of scanning the whole city.
@@ -501,6 +520,10 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   for (const lane of lanes) {
     const vertical = lane[0].road.vertical;
     const road=lane[0].road;
+    if(districts && !moving.has(road)) {
+      for(const car of lane) car.clock=now;
+      continue;
+    }
     // A passenger on the sidewalk at the end of a zebra crossing is
     // outside the carriageway. The host also supplies the next walking
     // tile, so an approaching pedestrian still reserves the crossing.

@@ -29,6 +29,7 @@ export function* unload(net:RoadFleet,m:Motor,place:string,exit:Sign):Task {
     const facing=back?reverse(v.direction):v.direction;
     let elapsed=0,last=net.clock;
     while(elapsed<3200) {
+      if(!net.awake(place)) {last=net.clock;yield;continue;}
       if(!occupied()) elapsed+=Math.min(200,net.clock-last);
       last=net.clock;
       const t=Math.min(1,elapsed/3200);
@@ -43,7 +44,7 @@ export function* unload(net:RoadFleet,m:Motor,place:string,exit:Sign):Task {
   yield* swing(false);
   m.car.state="depot";
   const start=net.clock;
-  while(net.clock-start<profiles.truck.dwell*1000) {
+  while(!net.awake(place) || net.clock-start<profiles.truck.dwell*1000) {
     m.parking!.unloading=(net.clock-start)/(profiles.truck.dwell*1000);
     yield;
   }
@@ -55,10 +56,14 @@ export function* unload(net:RoadFleet,m:Motor,place:string,exit:Sign):Task {
   net.bays.delete(key);
 }
 
-export function* delivery(net:RoadFleet,place:string,i:number):Task {
+export function delivery(net:RoadFleet,place:string,i:number):Task {
   const road=serviceRoad(i);
   const start:Street={road,at:92,direction:1};
   const m=net.spawn("delivery/"+place+"/"+i,place,"truck",start,i);
+  return deliveryRoute(net,m,place,start);
+}
+
+function* deliveryRoute(net:RoadFleet,m:Motor,place:string,start:Street):Task {
   yield* net.join(m,place,start);
   while(true) {
     for(const at of [105,144,92]) {
@@ -68,10 +73,10 @@ export function* delivery(net:RoadFleet,place:string,i:number):Task {
   }
 }
 
-function* transit(net:RoadFleet,m:Motor,place:string,gate:Street):Task {
-  net.leave(m);
-  yield* net.wait(travelTime);
-  yield* net.join(m,place,gate);
+// Between visible shores, a driver can be in transit without a simulated
+// street. Only off-street legs get an ETA. Never remove a queued driver.
+function* scheduled(net:RoadFleet,m:Motor,tiles:number,dwell=0):Task {
+  yield* net.wait(1000*(tiles/m.car.cruise+dwell));
 }
 
 // Outbound and return legs are road references, never a time-to-position
@@ -94,23 +99,37 @@ export function* supplier(net:RoadFleet,place:string,i:number):Task {
   const at=[57.4,64,31,9][i];
   const enter=vertical?boulevard:street;
   const toward:Sign=vertical?(at>boulevard.centerY?1:-1):d;
-  yield* net.join(m,place,start);
+  const gate={road:outbound.at(-1)!.road,at:entry(place,back),direction:back};
+  const localDistance=Math.abs(120-start.at)+(vertical?Math.abs(service.centerY-gate.at):
+    Math.abs(120-gate.at)+distance(avenue));
+  const enterAt=entry(main,d);
+  const streetDistance=vertical?Math.abs(street.centerY-enterAt)+Math.abs(boulevard.centerY-at):Math.abs(at-enterAt);
+  let returning=false;
   while(true) {
-    yield* net.drive(m,[...outbound]);
-    // A second delivery must not reach the opposite curb and block
-    // the first truck's reverse path. Hold it off-street at dispatch.
-    net.leave(m);
-    const key=bayKey(main,{road:street,direction:toward,at});
-    while(net.bays.has(key)) yield;
-    net.bays.set(key,m);
+    while(!net.awake(place) && !net.awake(main)) yield;
+    if(net.awake(place)) {
+      yield* net.join(m,place,returning?gate:start);
+      if(returning) {
+        yield* net.drive(m,[...inbound],start.at);
+        yield* unload(net,m,place,1);
+      }
+      yield* net.drive(m,[...outbound]);
+      net.leave(m);
+    } else yield* scheduled(net,m,localDistance*(returning?2:1),returning?profiles.truck.dwell:0);
     yield* net.wait(travelTime);
-    yield* net.join(m,main,{road:enter,at:entry(main,d),direction:d});
-    yield* net.drive(m,vertical?[{road:street,direction:toward}]:[],at);
-    yield* unload(net,m,main,reverse(toward));
-    yield* net.drive(m,vertical?[{road:boulevard,direction:back}]:[]);
-    yield* transit(net,m,place,{road:outbound.at(-1)!.road,at:entry(place,back),direction:back});
-    yield* net.drive(m,[...inbound],start.at);
-    yield* unload(net,m,place,1);
+    if(net.awake(main)) {
+      // Reserve the destination bay before entering the visible queue.
+      const key=bayKey(main,{road:street,direction:toward,at});
+      while(net.bays.has(key)) yield;
+      net.bays.set(key,m);
+      yield* net.join(m,main,{road:enter,at:entry(main,d),direction:d});
+      yield* net.drive(m,vertical?[{road:street,direction:toward}]:[],at);
+      yield* unload(net,m,main,reverse(toward));
+      yield* net.drive(m,vertical?[{road:boulevard,direction:back}]:[]);
+      net.leave(m);
+    } else yield* scheduled(net,m,streetDistance*2,profiles.truck.dwell);
+    returning=true;
+    yield* net.wait(travelTime);
   }
 }
 
@@ -126,16 +145,24 @@ function* through(net:RoadFleet,place:string,i:number):Task {
     return route.vertical===vertical && route.sign!==sign;
   })!.id;
   const road=islandRoad(vertical,40*(1+i%5),kind==="bus"?2:0);
-  yield* net.join(m,main,start);
   while(true) {
     for(const dir of [d,reverse(d)]) {
-      yield* net.drive(m);
+      while(!net.awake(main) && !net.awake(opposite) && !net.awake(place)) yield;
+      if(net.awake(main)) {
+        yield* net.join(m,main,dir===d?start:{...start,at:entry(main,dir),direction:dir});
+        yield* net.drive(m);
+        net.leave(m);
+      } else yield* scheduled(net,m,shore(main));
+      yield* net.wait(travelTime);
       const to=dir===d?opposite:place;
-      yield* transit(net,m,to,{road,at:entry(to,dir),direction:dir});
-      const next=road.centerY===200?160:road.centerY+40;
-      const lane=kind==="bus"?2:0;
-      yield* net.drive(m,[turn(!vertical,dir>0?230:10,lane,next>road.centerY?1:-1),turn(vertical,next,lane,reverse(dir))]);
-      yield* transit(net,m,main,{road:street,at:entry(main,reverse(dir)),direction:reverse(dir)});
+      if(net.awake(to)) {
+        yield* net.join(m,to,{road,at:entry(to,dir),direction:dir});
+        const next=road.centerY===200?160:road.centerY+40;
+        const lane=kind==="bus"?2:0;
+        yield* net.drive(m,[turn(!vertical,dir>0?230:10,lane,next>road.centerY?1:-1),turn(vertical,next,lane,reverse(dir))]);
+        net.leave(m);
+      } else yield* scheduled(net,m,2*shore(to)+40);
+      yield* net.wait(travelTime);
     }
   }
 }
@@ -143,7 +170,7 @@ function* through(net:RoadFleet,place:string,i:number):Task {
 export function regionalTraffic(net:RoadFleet) {
   for(const {id} of islands.slice(1)) {
     for(let i=0;i<companies.length;i++) {
-      net.run(delivery(net,id,i));
+      net.run(delivery(net,id,i),id);
       net.run(supplier(net,id,i));
     }
     for(let i=0;i<12;i++) net.run(through(net,id,i));

@@ -6,7 +6,8 @@ import {worldPosition,stepTraffic,type TrafficVehicle} from "./traffic.js";
 import {profiles,type Route} from "./trafficRoutes.js";
 import {doorFraction} from "./transit.js";
 import type {MotorPose} from "./frame.js";
-import {portalTo} from "./islandLinks.js";
+import {enterPassage,portalTo} from "./islandLinks.js";
+import type {Activity} from "./activity.js";
 import type {Sign,Turn} from "./navigation.js";
 
 export type Motor={
@@ -35,12 +36,9 @@ function trafficDemand(row:TrafficVehicle[]) {
 // underground queue, even when both shores are being watched.
 export class RoadFleet {
   clock=0;
-  private readonly active=new Set<string>();
-  private readonly observed=new Map<string,number>();
-  private readonly trips=new Map<string,number>();
-  private readonly resting=new Map<string,Task[]>();
-  private readonly origins=new WeakMap<Motor,Street>();
-  private readonly tasks=new Set<Task>();
+  private readonly populated=new Set<string>();
+  private activity?:Activity;
+  private readonly tasks=new Map<Task,string|undefined>();
   readonly motors=new Set<Motor>();
   private readonly lanes=new Map<string,TrafficVehicle[]>();
   private people=new Map<string,Point[]>();
@@ -55,7 +53,8 @@ export class RoadFleet {
     this.motors.add(m);
     return m;
   }
-  run(task:Task) {this.tasks.add(task);}
+  run(task:Task,place?:string) {this.tasks.set(task,place);}
+  awake(place:string) {return !this.activity || this.activity.places.has(place);}
   traffic(place:string) {
     let row=this.lanes.get(place);
     if(!row) this.lanes.set(place,row=[]);
@@ -76,7 +75,7 @@ export class RoadFleet {
     let queue=this.gates.get(key);
     if(!queue) this.gates.set(key,queue=[]);
     queue.push(m);
-    while(queue[0]!==m || !this.canJoin(place,v,both)) yield;
+    while(!this.awake(place) || queue[0]!==m || !this.canJoin(place,v,both)) yield;
     queue.shift();
     if(!queue.length) this.gates.delete(key);
     v.clock=this.clock;
@@ -96,35 +95,11 @@ export class RoadFleet {
     while(m.car.state!=="depot" && m.car.state!=="service") yield;
   }
 
-  // A passenger can still be looking at the destination while their
-  // authoritative member record belongs to the departure island.
-  protected *watch(task:Task,places:Set<string>):Task {
-    for(const id of places) this.trips.set(id,(this.trips.get(id)??0)+1);
-    try {yield* task;}
-    finally {
-      for(const id of places) {
-        this.trips.set(id,this.trips.get(id)!-1);
-        this.observed.set(id,this.clock);
-      }
-    }
-  }
-  protected vacant(place:string) {
-    return !this.trips.get(place) && this.clock-(this.observed.get(place)??this.clock)>=30_000;
-  }
-  parkedCount(place:string) {return this.resting.get(place)?.length??0;}
-
-  // Only allocate the full background fleet when an island is visited.
-  // Regional drivers run on their own streets even on unvisited shores.
+  // Keep the existing drivers and suspended routes. Waking never
+  // respawns the fleet or resamples vehicle identities.
   visit(place:string) {
-    if(!outer(place)) return;
-    this.observed.set(place,this.clock);
-    const waiting=this.resting.get(place);
-    if(waiting) {
-      this.resting.delete(place);
-      for(const task of waiting) this.run(task);
-    }
-    if(this.active.has(place)) return;
-    this.active.add(place);
+    if(!outer(place) || this.populated.has(place)) return;
+    this.populated.add(place);
     if(!this.populate) return;
     for(const vertical of [false,true]) for(const center of avenues) for(const direction of [1,-1] as const)
       for(let lane=0;lane<4;lane++) for(let i=0;i<6;i++) {
@@ -138,8 +113,7 @@ export class RoadFleet {
           m.car.length=lane===3?1:1.35;
           m.car.cruise=lane===3?2:3.8;
         }
-        this.origins.set(m,{road,direction,at});
-        this.run(this.circulate(m,place,lane));
+        this.run(this.circulate(m,place,lane),place);
       }
   }
 
@@ -154,23 +128,9 @@ export class RoadFleet {
       m.place=place;this.traffic(place).push(v);
     }
     m.available=true;
+    v.circulating=true;
     while(m.available) {
-      const origin=this.origins.get(m);
-      if(origin && this.vacant(place)) {
-        // Finish the loop, then leave through the depot. Never park a
-        // reserved turn or remove a driver from a live queue mid-lane.
-        m.available=false;
-        routeDriver(v);
-        while(v.state!=="depot") yield;
-        this.leave(m);
-        const next=this.restart(m,place,lane,origin);
-        if(this.vacant(place)) {
-          let waiting=this.resting.get(place);
-          if(!waiting) this.resting.set(place,waiting=[]);
-          waiting.push(next);
-        } else this.run(next);
-        return;
-      }
+      if(!this.awake(place)) {yield;continue;}
       const vertical=!!v.road.vertical,dir=v.direction;
       let demand=this.demand.get(place);
       if(!demand) this.demand.set(place,demand=trafficDemand(this.traffic(place)));
@@ -198,13 +158,6 @@ export class RoadFleet {
     }
   }
 
-  private *restart(m:Motor,place:string,lane:number,start:Street):Task {
-    const {id,kind,model,cycle,cruise,length}=m.car;
-    m.car={...driver(id,kind,place,start,model),cycle,cruise,length};
-    // Reuse the ordinary collision-checked initial merge. An occupied
-    // berth remains off the street until there is a legal opening.
-    yield* this.circulate(m,place,lane);
-  }
 
   private *returnTrip(v:TrafficVehicle,place:string,road:number):Task {
     const d=v.direction,vertical=!!v.road.vertical,lane=v.kind==="bus"?2:0;
@@ -220,28 +173,39 @@ export class RoadFleet {
     if(v.passage) v.passage.back=this.clock;
   }
 
-  step(local:TrafficVehicle[],people:Point[],outside:Map<string,Point[]>,now:number,grip:number) {
+  step(local:TrafficVehicle[],people:Point[],outside:Map<string,Point[]>,now:number,grip:number,activity?:Activity) {
     this.clock=now;this.locals=local;
-    this.people=new Map();
-    this.people.set(main,[...people]);
-    for(const [id,ps] of outside) {this.visit(id);this.people.set(id,[...ps]);}
-    // The outer islands follow the same walking timetable. Each keeps
-    // its own player and passenger list for crossing and merge checks.
-    if(this.active.size) {
-      const scheduled=islandWalkers(now/1000);
-      for(const id of this.active) this.pedestrians(id).push(...scheduled);
-    }
-    this.demand.clear();
+    this.activity=activity;
+    this.people.clear();
     this.lanes.clear();
-    this.lanes.set(main,[...local]);
-    for(const m of this.motors) if(m.place && (!m.parking || m.car.maneuver)) this.traffic(m.place).push(m.car);
-    for(const task of this.tasks) if(task.next().done) this.tasks.delete(task);
-    for(const [place,vehicles] of this.lanes)
-      stepTraffic(vehicles,this.pedestrians(place),now,grip);
+    this.demand.clear();
+    if(this.awake(main)) {
+      this.people.set(main,[...people]);
+      this.lanes.set(main,[...local]);
+    }
+    for(const id of activity?.places.keys()??outside.keys()) this.visit(id);
+    // The same pedestrian timetable serves every awake outer island.
+    let scheduled:Point[]|undefined;
+    for(const id of this.populated) if(this.awake(id)) {
+      scheduled??=islandWalkers(now/1000);
+      this.people.set(id,[...outside.get(id)??[],...scheduled]);
+    }
+    for(const m of this.motors) if(m.place && this.awake(m.place) && (!m.parking || m.car.maneuver))
+      this.traffic(m.place).push(m.car);
+    for(const [task,place] of this.tasks) {
+      if(place && !this.awake(place)) continue;
+      if(task.next().done) this.tasks.delete(task);
+    }
+    for(const [place,vehicles] of this.lanes) if(this.awake(place))
+      stepTraffic(vehicles,this.pedestrians(place),now,grip,activity?.places.get(place));
+    if(!this.awake(main)) return;
     for(const v of local) {
       if(v.managed || v.state!=="depot" || v.berth || v.request || v.passage || v.serviceTime>0 ||
         v.road.id==="station-avenue" || v.road.id==="plaza-avenue") continue;
       const to=portalTo(!!v.road.vertical,v.direction);
+      // A vehicle heading to an unobserved island keeps a return timetable.
+      // Never strand the active city's entire fleet at a sleeping portal.
+      if(!this.awake(to)) {enterPassage(v,now);continue;}
       v.passage={to,at:now,back:Infinity};
       this.run(this.returnTrip(v,to,avenues[v.road.centerY%avenues.length]));
     }

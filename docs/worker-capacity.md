@@ -1,5 +1,56 @@
 # Local Worker capacity and Free plan estimates
 
+## D-145 · Sleeping islands and districts, 29 December 2026
+
+This local build relies on D-001, D-002, D-003, D-004, D-020, D-026, D-091, D-096, D-123, D-130 and D-138 through D-145. D-145 supersedes the D-144 parking-only sleep rule and revises active-time estimation. The pilot stays closed with the same connection and budget limits.
+
+### A trip with one player
+
+1. The host observes the player's district and its neighbors. It also follows a dispatched driver, train, garage, building entrance or same-island camera view when applicable. Panning sends a bounded district change, without moving the player or saving a camera trail.
+2. Booking prepares the destination scene. On the way back, Liwasan builds hidden arrival blocks with the current road surface one at a time. The receiving streets wake before the camera crosses the chart boundary. In the tunnel that starts 12 tiles before the midpoint. For a timed ferry or flight the host looks 4.5 simulation seconds ahead.
+3. When the last observer crosses, the original island stops local street physics. Its in-memory residents, vehicles, lane positions and route tasks remain available for the return. A player still on that island keeps their surroundings awake. Multiple observers share one set of active districts.
+4. Working streets include connecting lanes, intersection reservations, response jobs, occupied crossings and garage maneuvers. Regional suppliers and through services can follow travel schedules for off-street portions on sleeping shores. They queue normally before entering an active street. The shared clock, weather and scheduled services keep advancing while another city is occupied. Unobserved traffic can develop differently from a fully stepped city.
+5. After the last disconnect the server saves progress and stops recurring simulation and save timers. Durable deadlines such as account cleanup can still wake the shared object. A cold restart restores completed tiles, persistent progress, the game clock and ground conditions. Exact traffic queues, mid-trip motion and NPC poses remain transient under D-139.
+
+Sleeping one island saves local simulation work. All five islands share one object, so one continuously active island can still keep the object awake all day. The local meter excludes idle gaps between events and counts overlapping handlers once. Actual [hibernation](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/) and billed duration depend on Cloudflare. No hosted usage was measured.
+
+### Local verification
+
+The Worker and browser tests used local processes and test accounts. The suite covered a solo ferry journey in both directions, the same residents on return, suspended traffic, a two-player bus crossing, a taxi return while the other player stays, camera changes, supplier deliveries and a simulated day with nobody connected. The Worker test also checked passkey login, recovery, cold restore and socket reconnection after forced object eviction.
+
+Two authenticated WebSockets boarded the same moving bus. In 54.783 seconds the host advanced 54.9 simulation seconds. Its median callback gap was 95 ms, p95 was 111 ms and the maximum was 711 ms. Both clients received one full street frame and 551 deltas. After disconnect and the save, the next 2.146 seconds had zero ticks, alarms, scheduled alarms, packets, SQL or KV reads or writes. Both transient timers were off. The local estimate stayed at 59,585 active ms. This verifies shutdown in the local runtime, with no claim about provider billing.
+
+The two visible 1280 × 800 Chromium clients ran uncapped on Intel UHD Graphics with Direct3D 11 at 20:30 in continuous rain. There were 564 residents, 628 Liwasan vehicles and 80 regional motors in the final test. Traffic outside the camera stays in the data for the map. The renderer interpolates nearby traffic, occupied cars and dispatches without blending every distant vehicle whenever a player rides. Screen bounds checks avoid temporary points for offscreen poses.
+
+| Final run | Player 1 FPS | Player 2 FPS | p95 frame time in ms, P1 / P2 | Worst frame in ms, P1 / P2 |
+| --- | ---: | ---: | ---: | ---: |
+| Walk, 8.6 s | 44.8 | 45.7 | 40.3 / 33.6 | 114.3 / 82.6 |
+| Zoom, 9.3 s | 51.4 | 49.9 | 37.4 / 39.7 | 77.6 / 96.2 |
+| Moving together on the bus, 11.2 s | 45.3 | 44.5 | 48.5 / 48.3 | 263.4 / 278.1 |
+| Continuous including dispatch, pickup and boarding, 219 s | 47.2 | 46.9 | 37.2 / 36.4 | 545.0 / 754.6 |
+
+The continuous run had 40 and 42 frames of at least 100 ms. Both passengers moved seven tiles during the ride sample. The final Worker sample recorded 128.1 simulated seconds in 169.808 seconds, with a p95 callback gap of 876 ms and a maximum of 3.379 seconds. Warm-up separately reached 3.749 seconds. An earlier 65.6-second run before the final freight and interpolation changes averaged 47.6 / 47.1 FPS with a maximum server gap of 872 ms. The workloads varied in dispatch time and host load. These runs do not establish an improvement in FPS. The 60 FPS target and elimination of stalls remain open.
+
+### Five active islands
+
+Each rainy-night run used 100 in-process simulated members, 20 per island, with 200 steps of 100 simulated ms each. Times include the authoritative simulation, input and publication work, and hashing the output. These were synthetic receivers without browsers or hosted connections. All five sets of active districts were empty after disconnect in both runs.
+
+| Workload | Accepted / blocked | Awake districts at end, Liwasan + each outer island | Median step | p95 step | Worst step | Bytes before compression |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clear paths | 200 / 0 | 13 + 8 each | 72.18 ms | 196.70 ms | 799.12 ms | 419,181,332 |
+| Crowded starts | 110 / 90 | 4 + 9 each | 72.48 ms | 206.37 ms | 1,986.74 ms | 367,136,397 |
+
+The clear run scheduled 3,200 walking tiles. In the crowded test the game rejected blocked paths. Both retained 564 residents and 628 Liwasan vehicles. Regional motor counts were 2,026 and 2,024 respectively. The observed district counts exclude connecting lanes and safety work. Peak sampled Node heap was 110,527,528 and 107,529,240 bytes. Neither run maintained the 100 ms step budget at p95. These short tests cannot establish a 24-hour Workers Free capacity or justify increasing live admission.
+
+```powershell
+npm test
+npm run test:worker
+npm run bench:sockets -- --bus
+npm run bench:worker -- --repeat
+npm run bench:islands -- --walking
+npm run bench:islands -- --moving
+```
+
 ## D-144 · Simultaneous players across five islands, 29 December 2026
 
 This revision extends D-001, D-002, D-004, D-020, D-026, D-091, D-123 and D-138 through D-143. The hosted pilot is still closed. All experiments used local processes. Nothing in the following commands opens the public pilot.

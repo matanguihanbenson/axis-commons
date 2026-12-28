@@ -19,16 +19,21 @@ export type Daily=ReturnType<typeof emptyUsage>;
 
 export class DailyMeter {
   private at:number;
+  private running=true;
   counters:Daily;
   constructor(now:number,saved?:Daily) {
     this.at=now;
     this.counters=saved?.day===Math.floor(now/day)?{...saved}:emptyUsage(now);
   }
+  runningAt(now:number,running:boolean) {
+    this.advance(now);
+    this.running=running;
+  }
   advance(now:number) {
     if(now<=this.at) return;
     const today=Math.floor(now/day);
     if(this.counters.day!==today) this.counters=emptyUsage(now);
-    this.counters.activeMs+=now-Math.max(this.at,today*day);
+    if(this.running) this.counters.activeMs+=now-Math.max(this.at,today*day);
     this.at=now;
   }
   usage():Usage {

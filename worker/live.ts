@@ -32,6 +32,7 @@ export class Live {
   private activityAt=Infinity;
 
   get size(){return this.clients.size;}
+  get ticking(){return this.timer!==undefined || this.activityTimer!==undefined;}
   constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void,
       private budget:Budget,private capacity:number) {
     const live=new Set<string>();
@@ -134,7 +135,7 @@ export class Live {
       const outcome=game.world.handle(p.id,env);
       if(outcome.fresh && outcome.result.ok) {
         const changedSeat=seated!==game.store.getMemberSeat(p.id);
-        if(changedSeat || !["move","walk","stride","stop","wave"].includes(kind)) game.flush();
+        if(changedSeat || !["move","walk","stride","stop","wave","survey"].includes(kind)) game.flush();
         if(initial || changedSeat || kind==="building" ||
           env.intention.kind==="motor" && ["register","park","enter","street"].includes(env.intention.command))
           game.checkpoint(true);
@@ -145,7 +146,7 @@ export class Live {
     p.joined=true;
     ws.serializeAttachment(p);
     ws.send(JSON.stringify(handled.result));
-    if(handled.fresh && handled.result.ok) {
+    if(handled.fresh && handled.result.ok && kind!=="survey") {
       const movement=["move","stride","walk","stop"].includes(kind);
       this.publish(movement?new Set([source,game.world.getPlace(p.id)]):undefined);
       this.schedule();
@@ -172,6 +173,7 @@ export class Live {
       this.timer=setTimeout(wake,100);
     }
     this.scheduleActivity();
+    this.budget.simulation(this.ticking);
   }
 
   // The street tick already wakes the active host. Other places use
@@ -188,7 +190,7 @@ export class Live {
       this.activityTimer=undefined;
       this.activityAt=Infinity;
       if(world.runActivity()) this.publish();
-      else this.scheduleActivity();
+      else {this.scheduleActivity();this.budget.simulation(this.ticking);}
     },Math.max(1,due-Date.now()));
   }
 

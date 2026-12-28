@@ -2,6 +2,7 @@ import {TOWN_SQUARE_HEIGHT} from "../../../src/world/townSquareLayout.js";
 import type {Point} from "../../../src/protocol.js";
 import type { CityFrame,MotorPose } from "../../../src/world/city/frame.js";
 import {blendPassage} from "../../../src/world/city/tunnel.js";
+import {worldX,worldY} from "./projection.js";
 
 // Play confirmed poses on simulation time. The host can deliver several
 // successive ticks together after a late callback. Their wall timestamps
@@ -60,9 +61,11 @@ export class CityStream {
     const halfW=camera?width*.5/camera.scale+1100:Infinity;
     const halfH=camera?height*.7/camera.scale+750:Infinity;
     const near=(x:number,y:number)=>!camera ||
-      Math.abs((x-y+TOWN_SQUARE_HEIGHT)*64-camera.x)<=halfW &&
-      Math.abs((x+y+1)*32-camera.y)<=halfH;
-    const tracking=a.riders.some(r=>!r.npc && !!r.vehicle) || a.drivers?.some(d=>d.id);
+      Math.abs(worldX(x,y,TOWN_SQUARE_HEIGHT)-camera.x)<=halfW &&
+      Math.abs(worldY(x,y)-camera.y)<=halfH;
+    const tracking=new Set<number>();
+    for(const r of a.riders) if(!r.npc && r.pickup?.driver!=null) tracking.add(r.pickup.driver);
+    for(const d of a.drivers??[]) if(d.id) tracking.add(d.index);
     const t=(target-a.clock)/(b.clock-a.clock);
     const mix=(x:number,y:number)=>x+(y-x)*t;
     let actors=this.index.get(b);
@@ -85,7 +88,7 @@ export class CityStream {
       }),
       cars:a.cars.map((car,i)=>{
         const next=b.cars[i];
-        if(car===next || car[2]==="depot" || !tracking && !near(car[0],car[1]) || !next) return car;
+        if(car===next || car[2]==="depot" || !next || !near(car[0],car[1]) && !car[3] && !tracking.has(i)) return car;
         const [x,y,state,job,direction,vertical,heading,target,ramp,speed,door]=car;
         if((next[0]-x)**2+(next[1]-y)**2>64) return car;
         let angle=heading;

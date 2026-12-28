@@ -1,4 +1,8 @@
 import {passengers} from "./city/islandLinks.js";
+import {Activity} from "./city/activity.js";
+import {itinerary,main} from "./city/voyage.js";
+import {worldPosition} from "./city/traffic.js";
+import {trainAt,trains} from "./city/transit.js";
 import {readCheckpoint,type Checkpoint} from "./checkpoint.js";
 import {RoadNetwork} from "./city/roadNetwork.js";
 import {regionalTraffic} from "./city/freight.js";
@@ -108,8 +112,13 @@ export class World {
   private readonly passage=new Passage(this.roads);
   private regionalStarted=false;
 
+  private readonly surveys=new Map<string,{place:string;point:Point}>();
+  private activity=new Activity();
+
+  activeDistricts(place:string) {return this.activity.places.get(place);}
   roadView(id:string) {
-    return this.passage.players.get(id)?.trip?.live;
+    const t=this.passage.players.get(id)?.trip;
+    return t && !t.arrived?itinerary(t,this.streets().clock):undefined;
   }
   private destination(place:string) {
     if(outer(place) && !this.maps.has(place)) this.maps.set(place,islandMap(place));
@@ -133,6 +142,7 @@ export class World {
     const free=this.findAvailableSpawn(map,place,id,at);
     if (!free) return false;
     this.activePaths.delete(id);
+    this.surveys.delete(id);
     this.memberPlace.set(id,place);
     this.store.setPosition(id,free);
     return true;
@@ -234,7 +244,8 @@ export class World {
   }
 
   private isPlaceActive(placeId: string): boolean {
-    for(const id of this.connected) if(this.currentPlaceId(id)===placeId) return true;
+    for(const id of this.connected)
+      if(this.currentPlaceId(id)===placeId && !this.isTravelling(id)) return true;
     return false;
   }
 
@@ -391,16 +402,37 @@ export class World {
     }
     const pedestrians:Point[]=[];
     const outside=new Map<string,Point[]>();
+    const activity=this.activity=new Activity();
     for(const id of this.connected) {
       const place=this.currentPlaceId(id);
+      const trip=this.passage.players.get(id)?.trip;
+      if(trip && !trip.arrived) {
+        activity.passenger(trip,city.clock);
+        continue;
+      }
+      const camera=this.surveys.get(id);
+      if(camera?.place===place) activity.observe(place,camera.point);
+      if(place!==main && !outer(place)) {
+        const door=inside(place)?.b.door??deckAt(place)?.door??stationFor(place);
+        if(door) activity.observe(main,door);
+        continue;
+      }
       if(outer(place) && !outside.has(place)) outside.set(place,[]);
-      const row=place==="town-square"?pedestrians:outside.get(place);
-      if(!row || this.isTravelling(id) || this.cars.seated(id) || city.bookings.get(id)?.vehicle ||
-         city.bookings.get(id)?.platformSlot!==undefined) continue;
+      const row=place===main?pedestrians:outside.get(place)!;
       const {at,next}=this.walkProgress(id,now);
+      const ride=city.bookings.get(id);
+      const car=ride?.job?.car;
+      // A dispatched driver can be several districts away from the caller.
+      if(car) activity.observe(main,worldPosition(car));
+      const train=ride?.vehicle?trains.indexOf(ride.vehicle):-1;
+      if(train>=0) activity.observe(main,trainAt(city.clock/1000,train));
+      else if(at && !ride?.vehicle) activity.observe(place,at);
+      if(this.cars.seated(id) || ride?.vehicle || ride?.platformSlot!==undefined) continue;
       for(const p of [at,next])
         if(p && (row===pedestrians || !bridgeHeight(p))) row.push(p);
     }
+    if(activity.places.has(main)) for(const car of city.fleet)
+      if(car.owner && this.connected.has(car.owner) && car.state!=="depot") activity.observe(main,worldPosition(car));
     let changed=false;
     city.step(ms,pedestrians,(id,point,line)=>{
       const station=line.mode==="train" && STATIONS.find(s=>s.x===point.x && s.y===point.y);
@@ -410,13 +442,15 @@ export class World {
         if(end && nearStop(end,line.hail.target)) this.walk(id,end);
       }
       changed=changed || arrived;
-    },streetBudget,this.roads,outside);
+    },streetBudget,this.roads,outside,activity);
     if(this.passage.advance(city.clock,(id,place,p)=>{
       if(!this.transfer(id,place,p)) return false;
       if(this.passage.players.get(id)?.trip?.mode==="car") this.cars.valet(id,place,p);
       return true;
     })) changed=true;
-    return this.cars.step(city.clock,city.fleet,(id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id)) || changed || previousNight!==climateAt(city.clock,city.date,city.surface).night;
+    const parking=activity.places.has(main) && this.cars.step(city.clock,city.fleet,
+      (id,place,p)=>this.transfer(id,place,p),id=>this.connected.has(id));
+    return parking || changed || previousNight!==climateAt(city.clock,city.date,city.surface).night;
   }
 
   hallFrame(place:string) {
@@ -633,7 +667,18 @@ export class World {
     let result: ServerResult;
 
     const booked=activeMember && this.city?.bookings.get(activeMember);
-    if(activeMember && this.isTravelling(activeMember) && !["join","reconnect"].includes(envelope.intention.kind)) {
+    if(envelope.intention.kind==="survey") {
+      const {place,point}=envelope.intention;
+      if(!activeMember || !this.connected.has(activeMember) || this.currentPlaceId(activeMember)!==place ||
+        (place!==main && !outer(place))) return {memberId,result:fail("That view is unavailable."),fresh:false};
+      const map=this.currentMap(activeMember);
+      if(point && (!isPoint(point) || !Number.isInteger(point.x) || !Number.isInteger(point.y) ||
+        point.x<0 || point.x>=map.width || point.y<0 || point.y>=map.height))
+        return {memberId,result:fail("That view is outside the island."),fresh:false};
+      if(!point) this.surveys.delete(activeMember);
+      else this.surveys.set(activeMember,{place,point:{x:point.x,y:point.y}});
+      result=ok({});
+    } else if(activeMember && this.isTravelling(activeMember) && !["join","reconnect"].includes(envelope.intention.kind)) {
       result=fail("You are travelling. Wait for arrival before moving.");
     } else if(activeMember && this.cars.seated(activeMember) &&
        !["motor","join","reconnect","reportIncident"].includes(envelope.intention.kind)) {
@@ -1391,7 +1436,9 @@ export class World {
     }
     this.stop(memberId, now);
     this.cancelTrip(memberId);
+    this.surveys.delete(memberId);
     this.connected.delete(memberId);
+    if(!this.connected.size) this.activity=new Activity();
   }
 
   orderDrink(memberId: string): ServerResult {
