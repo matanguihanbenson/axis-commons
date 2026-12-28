@@ -5,7 +5,7 @@ import type { Checkpoint } from "./world/checkpoint.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { createTestWorld } from "./world/factory.js";
 import type { ClientEnvelope, Intention } from "./protocol.js";
-import { isDirection, isPoint } from "./world/validation.js";
+import { cityPackets, isEnvelope, presence } from "./realtime.js";
 import { allowMessage } from "./world/rateLimit.js";
 
 const port = Number(process.env.PORT ?? 8080);
@@ -62,104 +62,6 @@ if(recovery) {
 
 const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
 
-const ALLOWED_INTENTIONS = new Set([
-  "join","motor","building","voyage","registerCraft","ticket",
-  "move",
-  "walk",
-  "setAvatar",
-  "planMeeting",
-  "acceptPlan",
-  "declinePlan",
-  "cancelPlan",
-  "stop",
-  "wave",
-  "buy", "enterRail", "loadCard", "ride", "hail", "cancelRide", "reportIncident", "greet",
-  "claimSeat",
-  "claimLot",
-  "chooseBlueprint",
-  "releaseSeat",
-  "orderDrink",
-  "chooseCheers",
-  "tableChat",
-  "orbitInvite",
-  "orbitAccept",
-  "orbitDecline",
-  "orbitRemove",
-  "reconnect"
-]);
-
-function isEnvelope(value: unknown): value is ClientEnvelope {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const envelope = value as Record<string, unknown>;
-  if (typeof envelope.seq !== "number" || !Number.isFinite(envelope.seq)) {
-    return false;
-  }
-  if (typeof envelope.actionId !== "string") {
-    return false;
-  }
-  if (!envelope.intention || typeof envelope.intention !== "object") {
-    return false;
-  }
-  const intention = envelope.intention as Record<string, unknown>;
-  if (typeof intention.kind !== "string" || !ALLOWED_INTENTIONS.has(intention.kind)) {
-    return false;
-  }
-  switch (intention.kind) {
-    case "join":
-    case "reconnect":
-    case "orbitInvite":
-    case "orbitAccept":
-    case "orbitDecline":
-    case "orbitRemove":
-    case "planMeeting":
-    case "acceptPlan":
-    case "declinePlan":
-    case "cancelPlan":
-      return typeof intention.memberId === "string";
-    case "building": return typeof intention.action==="string" &&
-      (intention.building===undefined || typeof intention.building==="string") &&
-      (intention.value===undefined || Number.isInteger(intention.value));
-    case "motor": return typeof intention.command==="string" &&
-      (intention.target===undefined || typeof intention.target==="string") &&
-      (intention.value===undefined || Number.isInteger(intention.value));
-    case "ticket": return typeof intention.to==="string";
-    case "registerCraft": return typeof intention.mode==="string";
-    case "voyage": return typeof intention.mode==="string" && typeof intention.to==="string" && isPoint(intention.target);
-    case "enterRail": return typeof intention.station==="string";
-    case "loadCard": return true;
-    case "hail": return (intention.mode==="taxi" || intention.mode==="bus") && isPoint(intention.target);
-    case "ride": return typeof intention.line==="string";
-    case "reportIncident": return typeof intention.callId==="string";
-    case "greet": return typeof intention.actorId==="string";
-    case "buy":
-      return typeof intention.stallId === "string";
-    case "move":
-      if (!isDirection(intention.direction)) {
-        return false;
-      }
-      return intention.mapRevision === undefined || typeof intention.mapRevision === "string";
-    case "walk":
-      if (!isPoint(intention.destination)) {
-        return false;
-      }
-      return intention.mapRevision === undefined || typeof intention.mapRevision === "string";
-    case "setAvatar":
-      return typeof intention.avatar === "string";
-    case "tableChat":
-      return typeof intention.text === "string";
-    case "claimSeat":
-      return typeof intention.seatId === "string";
-    case "claimLot":
-      return typeof intention.lotId === "string";
-    case "chooseBlueprint":
-      return typeof intention.lotId === "string" && typeof intention.blueprintId === "string";
-    default:
-      return true;
-  }
-}
-
 let townTick:ReturnType<typeof setInterval>|undefined;
 function updateTownClock() {
   if (!world.hasTownPlayers()) {
@@ -173,39 +75,11 @@ function updateTownClock() {
     const now=Date.now();
     const elapsed=step(now);
     if(elapsed && world.stepCity(elapsed)) broadcastPresence();
-    // Snapshot a street once per tick. Per-passenger overlays and remote
-    // visibility filtering must never mutate another passenger's snapshot.
-    let packet:string|undefined,city:ReturnType<typeof world.cityFrame>|undefined;
-    const halls=new Map<string,ReturnType<typeof world.hallFrame>>();
-    const hallAt=(place:string)=>{
-      if(!halls.has(place)) halls.set(place,world.hallFrame(place));
-      return halls.get(place);
-    };
+    const sendFrame=cityPackets(world);
     for (const [socket,{memberId}] of clients) {
       if (!memberId || !world.isConnected(memberId) || socket.readyState!==WebSocket.OPEN ||
           socket.bufferedAmount>=128*1024) continue;
-      const place=world.getPlace(memberId);
-      const journey=world.roadView(memberId);
-      if(journey) {
-        // Only the passenger receives their camera track. A traveler
-        // approaching another shore needs traffic, not its member roster.
-        if(journey.place==="town-square") {
-          const frame={...(city??=world.cityFrame())};
-          if(place!==journey.place) {
-            frame.riders=frame.riders.filter(r=>r.npc);
-            frame.drivers=frame.drivers?.map(d=>({...d,id:""}));
-            frame.waves=[];
-          }
-          socket.send(JSON.stringify({...frame,journey}));
-        } else {
-          const hall=hallAt(journey.place);
-          if(hall) socket.send(JSON.stringify({...hall,journey}));
-        }
-      } else if (place==="town-square") socket.send(packet??=JSON.stringify(city??=world.cityFrame()));
-      else {
-        const hall=hallAt(place);
-        if (hall) socket.send(JSON.stringify(hall));
-      }
+      sendFrame(memberId,socket);
     }
   },100);
 }
@@ -228,11 +102,7 @@ function broadcastPresence(): void {
       );
       continue;
     }
-    const placeId = world.getPlace(state.memberId);
-    const snapshot = world.getSnapshot(placeId, state.memberId);
-    const plans = world.getPlansForMember(state.memberId);
-    const planRequests = world.getPlanRequestsForMember(state.memberId);
-    socket.send(JSON.stringify({ type: "presence", ...snapshot, plans, planRequests }));
+    socket.send(presence(world,state.memberId));
   }
   updateTownClock();
 }

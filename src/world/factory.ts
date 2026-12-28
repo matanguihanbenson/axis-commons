@@ -1,9 +1,14 @@
 import { halls } from "./city/station.js";
 import { createCafeMap, createTownSquareMap } from "./map.js";
-import { createTestMembers, InMemoryStore } from "./store.js";
+import { createTestMembers, InMemoryStore, type MemberRecord } from "./store.js";
 import { World } from "./world.js";
 
-export function createTestWorld(
+export function createTestWorld(now=()=>Date.now(),seatHoldMs=30_000,buildStageMs?:number) {
+  return createWorld(createTestMembers(),now,seatHoldMs,buildStageMs);
+}
+
+export function createWorld(
+  members: MemberRecord[],
   now: () => number = () => Date.now(),
   seatHoldMs = 30_000,
   buildStageMs?: number
@@ -26,7 +31,7 @@ export function createTestWorld(
     heldFor: null,
     heldUntil: null
   }));
-  const store = new InMemoryStore(createTestMembers(), seats);
+  const store = new InMemoryStore(members, seats);
   const world = new World(store, maps, now, seatHoldMs, buildStageMs);
   return { world, store, map: cafeMap };
 }

@@ -55,9 +55,9 @@ if (!canvas) {
   throw new Error("Missing canvas.");
 }
 
-// Local-only test identity picker. Ignored in production builds.
-const params = new URLSearchParams(window.location.search);
-const memberId = import.meta.env.PROD ? "ana" : (params.get("member") ?? "ana");
+const hosted = import.meta.env.PROD;
+const account = hosted ? await (await import("./account.js")).authenticate() : undefined;
+const memberId = hosted ? account!.id : (new URLSearchParams(location.search).get("member") ?? "ana");
 const actionSessionId = crypto.randomUUID();
 
 const statusEl = document.querySelector<HTMLElement>("#status")!;
@@ -81,7 +81,12 @@ if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconne
   throw new Error("Missing UI elements.");
 }
 
-identityEl.textContent = memberId.charAt(0).toUpperCase()+memberId.slice(1);
+identityEl.textContent = account?.handle ?? memberId.charAt(0).toUpperCase()+memberId.slice(1);
+if(hosted) {
+  chatInput.disabled=true;
+  document.querySelector<HTMLButtonElement>("#chatSend")!.disabled=true;
+  document.querySelector<HTMLElement>("#chatPaused")!.hidden=false;
+}
 
 interface MemberView {
   id: string;
@@ -208,6 +213,7 @@ function toast(message: string) {
 }
 
 function wsUrl(): string {
+  if(hosted) return (location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws";
   return import.meta.env.VITE_WS_URL ?? "ws://127.0.0.1:8080";
 }
 
@@ -225,7 +231,8 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
   pendingActions.push({ kind, ...metadata });
   if (kind==="walk" || kind==="move") buy.hidden=true;
   const actionId = newActionId();
-  socket.send(JSON.stringify({ seq, actionId, intention }));
+  const resume=hosted && (kind==="join" || kind==="reconnect");
+  socket.send(JSON.stringify({ seq, actionId, intention:resume?{kind:"resume"}:intention }));
   return true;
 }
 
@@ -913,6 +920,7 @@ function applyResult(result: any): void {
     if (data.position) {
       myPosition = data.position;
     }
+    retries=0;
     statusEl.textContent = "Connected";
     if (desiredSeat) {
       send({ kind: "claimSeat", seatId: desiredSeat });
@@ -980,6 +988,7 @@ document.querySelector("#planPropose")?.addEventListener("click", () => {
   send({ kind: "planMeeting", memberId: target, slot });
 });
 
+let retries=0;
 function connect(): void {
 
   pendingActions.length = 0;
@@ -1025,6 +1034,12 @@ function connect(): void {
     explore.failed();
     phone.fail("Connection lost. Check your trip after reconnecting.");
     statusEl.textContent = "Disconnected";
+    if(hosted && (ev.code===4001 || ev.code===4009)) {
+      hasJoined=false;
+      if(ev.code===4001) location.reload();
+      else toast("Your game is open in another tab. Reload here to take over.");
+      return;
+    }
     toast("Connection lost. Rejoining the town…");
     reconnectEl.hidden = false;
     if (mySeat) {
@@ -1033,9 +1048,14 @@ function connect(): void {
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
     }
-    reconnectTimer = window.setTimeout(() => {
+    const delay=hosted?Math.min(30000,1000*2**Math.min(5,retries++))*(0.8+Math.random()*0.4):1000;
+    reconnectTimer = window.setTimeout(async () => {
+      if(hosted) {
+        const s=await fetch("/api/session",{cache:"no-store"}).then(r=>r.json()).catch(()=>undefined);
+        if(s!==undefined && s?.id!==memberId) return location.reload();
+      }
       connect();
-    }, 1000);
+    }, delay);
   });
   socket.addEventListener("error", () => {
     socket?.close();

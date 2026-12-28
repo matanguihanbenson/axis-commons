@@ -1668,3 +1668,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: The local restart tests cover separate tiles, retained winter conditions, return to an island, blocked positions and missing keys. Live NPC simulation and passenger trips restart with the host. The guide describes the remaining hosted implementation and operational checks. No deployment, database provisioning, DNS changes or spending.
 - Source: src/world/checkpoint.ts, world.ts, city/climate.ts, city/simulation.ts, city/frame.ts, src/server.ts, src/registrationFile.ts, scripts/dev.mjs, web/src/main.ts, web/src/isometric/atmosphere.ts, metropolis.ts and docs/production.md
+
+### D-140
+- Date: 28 December 2026
+- Area: Closed Cloudflare adapter, passkeys and pilot storage
+- Context: The owner confirmed an active domain and Workers Free and requested local preparation without deployment. D-139 recorded the need to replace the test identity and loopback production connection.
+- Decision: Follow D-001, D-002, D-004, D-007, D-008, D-016, D-020, D-026, D-030, D-041, D-050, D-059, D-091, D-094, D-109, D-123 and D-139. Keep the Node demo separate. Use a same-origin Worker and one named SQLite-backed PilotWorld with hibernating sockets. Share validation, filtered packets and world rules. Require a verified passkey and an expiring single-use invitation at enrollment. Store opaque session and recovery digests. Support a second passkey and revoke prior keys and sessions on recovery. Keep chat, public routes, previews and admission closed by default.
+- Alternatives considered: Exposing Node, accepting a URL identity, a second database or keeping an always-running simulation during idle periods.
+- Why: One authoritative host can serialize account and game transactions, rebuild connections on wake and avoid writing animation frames. No paid service or external credentials are needed for local verification.
+- Evidence: scripts/test-worker.mjs, tests/realtime.test.ts, tests/checkpoint.test.ts and docs/production.md.
+- Status: agent's call, pending owner
+- Outcome: Local-only integration. Proposed pilot defaults include a twelve-connection maximum, a seven-day session, two recovery codes and a thirty-second active checkpoint. Live traffic and trips remain transient. Free plan load, safety coverage and release approval remain separate gates. No Cloudflare resources or DNS changes authorized.
+- Source: wrangler.jsonc, worker/, src/realtime.ts, src/world/, scripts/invites.mjs, web/src/account.ts and web/src/main.ts

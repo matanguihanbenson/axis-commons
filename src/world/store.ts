@@ -162,6 +162,10 @@ export class InMemoryStore implements WorldStore {
     }
   }
 
+  addMember(member:MemberRecord) {
+    this.members.set(member.id,member);
+  }
+
   getMember(id: string): MemberRecord | undefined {
     return this.members.get(id);
   }
@@ -309,6 +313,7 @@ export class InMemoryStore implements WorldStore {
 
   setActionResult(actionId: string, result: import("../protocol.js").ServerResult): void {
     this.actionResults.set(actionId, { ...result });
+    if (this.actionResults.size > 1024) this.actionResults.delete(this.actionResults.keys().next().value!);
   }
 
   getLastSeq(memberId: string): number | undefined {

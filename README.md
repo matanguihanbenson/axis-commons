@@ -2,7 +2,7 @@
 
 Working on this repo: read `AGENTS.md` first.
 
-[Local saves and step-by-step Cloudflare deployment guide](docs/production.md) · The current prototype runs locally. The guide covers secure WebSockets and embedded SQLite.
+[Local saves and the Cloudflare pilot guide](docs/production.md) · The Worker build uses passkeys, same-origin WebSockets and embedded SQLite. Run `npm run test:worker` for isolated checks. The pilot is closed by default. The Node and Vite demo keeps its local test identities.
 
 *A little pixel place to be together.*
 

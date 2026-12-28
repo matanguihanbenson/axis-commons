@@ -95,6 +95,12 @@
         <h1>Axis Commons</h1>
         <p id="status">Connecting...</p>
         <p id="identity"></p>
+        <section id="accountTools" hidden>
+          <h2>Account</h2>
+          <button id="addKey" type="button">Add another passkey</button>
+          <button id="signOut" type="button">Sign out</button>
+          <p role="status" id="accountNotice"></p>
+        </section>
         <button id="fullscreenButton" type="button">Full screen</button>
         <button id="events">City news</button>
         <details><summary>How to play</summary>
@@ -139,6 +145,7 @@
 
         <section data-cafe>
           <h2>Table chat</h2>
+          <p id="chatPaused" hidden>Chat is paused while safety review is unavailable.</p>
           <label for="chatInput">Message (Table only)</label>
           <input id="chatInput" type="text" maxlength="280" />
           <button id="chatSend" type="button">Send</button>

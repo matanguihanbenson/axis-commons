@@ -317,6 +317,28 @@ export class World {
     return {at:n?path.waypoints[n-1]:path.start,next:path.waypoints[n]};
   }
 
+  // Store account progress separately from the last safe return point.
+  progress() {
+    return {
+      cards:[...this.cards], bags:[...this.purchases],
+      craft:[...this.passage.players].map(([id,{owned,ticket}])=>({id,owned,ticket})),
+      plans:[...this.meetingPlans], requests:[...this.meetingRequests],
+      shared:[...this.sharedTables], proposed:[...this.proposedThisVisit],
+      cheers:[...this.cheers].map(([table,people])=>({table,people:[...people]}))
+    };
+  }
+
+  restoreProgress(saved:ReturnType<World["progress"]>) {
+    for(const [id,n] of saved.cards) this.cards.set(id,n);
+    for(const [id,bag] of saved.bags) this.purchases.set(id,bag);
+    for(const {id,owned,ticket} of saved.craft) this.passage.players.set(id,{owned,ticket});
+    for(const [key,plan] of saved.plans) this.meetingPlans.set(key,plan);
+    for(const [key,request] of saved.requests) this.meetingRequests.set(key,request);
+    for(const key of saved.shared) this.sharedTables.add(key);
+    for(const key of saved.proposed) this.proposedThisVisit.add(key);
+    for(const {table,people} of saved.cheers) this.cheers.set(table,new Set(people));
+  }
+
   checkpoint():Checkpoint {
     const members:Checkpoint["members"]=[];
     const now=this.now();
@@ -1295,6 +1317,13 @@ export class World {
       this.store.setMemberSeat(memberId, null);
     }
 
+    // Reconnecting at a different chair relinquishes the original hold.
+    for(const old of this.store.listSeats()) {
+      if(old.id===seat.id || old.heldFor!==memberId) continue;
+      old.heldFor=null;
+      old.heldUntil=null;
+      this.store.saveSeat(old);
+    }
     seat.occupant = memberId;
     seat.heldFor = null;
     seat.heldUntil = null;
@@ -1692,6 +1721,9 @@ export class World {
 
   nextAlarmAt(now = this.now()): number | null {
     const deadlines: number[] = [];
+    for (const seat of this.store.listSeats()) {
+      if (seat.heldUntil !== null) deadlines.push(seat.heldUntil);
+    }
     for (const [id, route] of this.activePaths) {
       if (getExit(this.currentMap(id), route.waypoints[route.waypoints.length - 1])) {
         deadlines.push(route.startedAt + totalWalkDurationMs(route.stepDurationsMs));
@@ -1722,6 +1754,12 @@ export class World {
 
   runAlarm(now = this.now()): boolean {
     let changed = this.releaseExpiredLots(now);
+    for (const seat of this.store.listSeats()) {
+      if (seat.heldUntil === null || now < seat.heldUntil) continue;
+      seat.heldFor = seat.heldUntil = null;
+      this.store.saveSeat(seat);
+      changed = true;
+    }
     for (const house of this.store.listHouses()) {
       if (house.state !== "building" || house.stageStartedAt === null) {
         continue;

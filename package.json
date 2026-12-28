@@ -8,7 +8,11 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run check:worker",
+    "check:worker": "tsc -p worker/tsconfig.json",
+    "dev:worker": "npm run build:web && wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "invites:local": "node scripts/invites.mjs --local",
+    "test:worker": "npm run check:worker && npm run build:web && node scripts/test-worker.mjs",
     "dev:server": "npm run build && node dist/src/server.js",
     "dev:web": "vite",
     "build:web": "vite build",
@@ -20,13 +24,19 @@
     "check:browser": "npm run build && node scripts/browser-click-check.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "13.3.0",
+    "@simplewebauthn/server": "13.3.3",
     "pixi.js": "8.24.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "wrangler": "4.177.0"
   }
 }

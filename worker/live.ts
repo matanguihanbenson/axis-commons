@@ -1,0 +1,186 @@
+import {cityPackets,isEnvelope,presence} from "../src/realtime";
+import {allowMessage,type RateLimitState} from "../src/world/rateLimit";
+import {streetClock} from "../src/world/city/streetClock";
+import {Game} from "./game";
+import type {Accounts} from "./accounts";
+import {Refusal} from "./http";
+
+interface Peer extends RateLimitState {
+  id:string;
+  handle:string;
+  hash:string;
+  expires:number;
+  joined:boolean;
+  joinBy:number;
+  seq:number;
+}
+
+export class Live {
+  private game?:Game;
+  private clients=new Map<WebSocket,Peer>();
+  private timer?:ReturnType<typeof setInterval>;
+  private nextCheck=0;
+
+  constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void) {
+    const live=new Set<string>();
+    for(const ws of ctx.getWebSockets()) {
+      const peer=ws.deserializeAttachment() as Peer|null;
+      if(!peer || ws.readyState!==1 || this.accounts.session(peer.hash)?.id!==peer.id) {
+        ws.close(4001,"Sign in again.");
+        continue;
+      }
+      this.clients.set(ws,peer);
+      if(peer.joined) live.add(peer.id);
+    }
+    if(live.size || ctx.storage.kv.get("return-v1")) {
+      this.game=ctx.storage.transactionSync(()=>new Game(ctx.storage,live));
+      this.publish();
+    }
+  }
+
+  open(hash:string) {
+    const s=this.accounts.session(hash);
+    if(!s) throw new Refusal(401);
+    if(this.clients.size>=12) throw new Refusal(503,"The pilot is full. Try again later.");
+    const [browser,ws]=Object.values(new WebSocketPair());
+    const state:Peer={...s,hash,joined:false,joinBy:Date.now()+30000,seq:-1,windowStart:Date.now(),messageCount:0,violations:0};
+    this.ctx.acceptWebSocket(ws);
+    ws.serializeAttachment(state);
+    this.clients.set(ws,state);
+    this.schedule();
+    return new Response(null,{status:101,webSocket:browser});
+  }
+
+  revoke(id:string,hash?:string) {
+    for(const [ws,p] of this.clients)
+      if(p.id===id && (!hash || p.hash===hash)) this.close(ws,4001);
+  }
+
+  close(ws:WebSocket,code=1000) {
+    const p=this.clients.get(ws);
+    if(!p) return;
+    this.clients.delete(ws);
+    if(ws.readyState<2) ws.close(code);
+    if(p.joined && this.game && ![...this.clients.values()].some(other=>other.id===p.id && other.joined)) {
+      const game=this.game;
+      this.ctx.storage.transactionSync(()=>{
+        game.world.disconnect(p.id);
+        game.checkpoint(true);
+        game.flush();
+      });
+      this.publish();
+    }
+    this.schedule();
+  }
+
+  message(ws:WebSocket,raw:string|ArrayBuffer) {
+    const p=this.clients.get(ws);
+    if(!p) return;
+    if(typeof raw!=="string" || raw.length>16384 || new TextEncoder().encode(raw).length>16384)
+      return this.close(ws,1009);
+    const rate=allowMessage(p,Date.now());
+    ws.serializeAttachment(p);
+    const fail=(message="That request is not allowed.")=>ws.send(JSON.stringify({ok:false,message}));
+    if(!rate.allowed) {
+      if(rate.disconnect) return this.close(ws,4008);
+      return fail("Too many requests. Try again in a moment.");
+    }
+    if(this.accounts.session(p.hash)?.id!==p.id) return this.close(ws,4001);
+    let env;
+    try {env=JSON.parse(raw);} catch {return fail();}
+    const initial=!p.joined;
+    if(initial) {
+      if(env?.intention?.kind!=="resume" || Object.keys(env.intention).length!==1) return fail();
+      env.intention={kind:"join",memberId:p.id};
+    }
+    if(!isEnvelope(env) || env.seq<=p.seq) return fail();
+    const {kind}=env.intention;
+    if(!initial && (kind==="join" || kind==="reconnect")) return fail();
+    if(kind==="tableChat") return fail("Chat is paused while safety review is unavailable.");
+    if(initial) {
+      for(const [other,state] of this.clients) {
+        if(other!==ws && state.joined && state.id===p.id) this.close(other,4009);
+      }
+    }
+    const game=this.game??=this.ctx.storage.transactionSync(()=>new Game(this.ctx.storage,new Set()));
+    game.register({id:p.id,displayName:p.handle});
+    p.seq=env.seq;
+    const handled=this.ctx.storage.transactionSync(()=>{
+      // Scope the initial action cache to the authenticated member, too.
+      const seated=game.store.getMemberSeat(p.id);
+      const outcome=game.world.handle(p.id,env);
+      if(outcome.fresh && outcome.result.ok) {
+        const changedSeat=seated!==game.store.getMemberSeat(p.id);
+        if(changedSeat || !["move","walk","stop","wave"].includes(kind)) game.flush();
+        if(initial || changedSeat || kind==="building" ||
+          env.intention.kind==="motor" && ["register","park","enter","street"].includes(env.intention.command))
+          game.checkpoint(true);
+      }
+      return outcome;
+    });
+    if(initial && (!handled.result.ok || !handled.fresh)) return this.close(ws,4008);
+    p.joined=true;
+    ws.serializeAttachment(p);
+    ws.send(JSON.stringify(handled.result));
+    if(handled.fresh && handled.result.ok) {
+      this.publish();
+      this.schedule();
+    }
+  }
+
+  private publish() {
+    const world=this.game!.world;
+    for(const [ws,p] of this.clients) {
+      if(p.joined && p.expires>Date.now() && ws.readyState===1) ws.send(presence(world,p.id));
+    }
+    if(!world.hasTownPlayers()) {
+      if(this.timer!==undefined) clearInterval(this.timer);
+      this.timer=undefined;
+    } else if(this.timer===undefined) {
+      const step=streetClock(Date.now());
+      this.timer=setInterval(()=>this.tick(step(Date.now())),100);
+    }
+  }
+
+  private tick(elapsed:number) {
+    const game=this.game!;
+    if(Date.now()>=this.nextCheck) {
+      this.expire();
+      this.nextCheck=Date.now()+15000;
+    }
+    if(!elapsed || !game.world.hasTownPlayers()) return;
+    if(game.world.stepCity(elapsed)) {
+      this.ctx.storage.transactionSync(()=>game.flush());
+      this.publish();
+    }
+    game.checkpoint();
+    const send=cityPackets(game.world);
+    for(const [ws,p] of this.clients) {
+      if(p.joined && p.expires>Date.now() && ws.readyState===1 && !(ws.bufferedAmount>=128*1024))
+        send(p.id,ws);
+    }
+  }
+
+  private expire() {
+    for(const [ws,p] of this.clients) {
+      if(!p.joined && Date.now()>=p.joinBy) this.close(ws,4008);
+      else if(this.accounts.session(p.hash)?.id!==p.id) this.close(ws,4001);
+    }
+  }
+
+  deadline() {
+    let next=this.game?.world.nextAlarmAt()??Infinity;
+    for(const p of this.clients.values()) next=Math.min(next,p.expires,p.joined?Infinity:p.joinBy);
+    return next;
+  }
+
+  alarm() {
+    this.expire();
+    const game=this.game;
+    if(!game) return;
+    if(game.world.runAlarm()) {
+      this.ctx.storage.transactionSync(()=>{game.flush();game.checkpoint();});
+      this.publish();
+    }
+  }
+}

@@ -1,0 +1,35 @@
+#admission {
+  height:100dvh;
+  display:grid;
+  place-items:safe center;
+  overflow:auto;
+  padding:1rem;
+  background:radial-gradient(ellipse at 50% 12%,#245251,transparent 75%),#0b2029;
+  color:#f6f1dc;
+}
+#admission [hidden] {display:none}
+#admission article {
+  width:min(100%,25rem);
+  min-width:0;
+  padding:clamp(1rem,5vw,2rem);
+  border:2px solid #47746e;
+  border-radius:1rem;
+  background:#132e34;
+  box-shadow:0 6px 0 #07171e;
+}
+#admission svg {display:block;width:100%;margin-bottom:1.5rem}
+#admission small {color:#82dcba;font-size:.7rem;font-weight:750;letter-spacing:.14em}
+#admission h1 {font-size:2rem;letter-spacing:-.04em;margin:.25rem 0}
+#admission p {color:#c8dbd8;line-height:1.5;margin:.5rem 0 1rem}
+#admission label {display:block;font-size:.9rem;font-weight:600}
+#admission :is(button,input,pre) {
+  width:100%;border:0;border-radius:.45rem;min-height:2.9rem;
+  font:inherit;padding:.7rem;background:#09252a;color:inherit;
+}
+#admission input {margin:.4rem 0 .9rem;border:1px solid #628680}
+#admission button {background:#ffce78;color:#182829;font-weight:700;cursor:pointer}
+#admission form div {display:flex;margin-top:.6rem}
+#admission div button {background:transparent;color:#a8e6cf;font-size:.85rem;padding:.4rem}
+#admission pre {white-space:pre-wrap;overflow-wrap:anywhere;font: .85rem/1.5 monospace}
+#admission :is(button,input):focus-visible {outline:3px solid white;outline-offset:2px}
+#admission button:hover {filter:brightness(1.1);text-decoration:underline}

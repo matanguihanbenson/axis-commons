@@ -19,12 +19,11 @@ const continuousStorm=islands && rain;
 const results={label,viewport:[1280,800],graphics:[],samples:[],continuousStorm};
 
 function inject(source) {
-  // Only the isolated benchmark may select test identities in a bundle.
-  // The regular production build keeps its fixed identity.
+  // Only this isolated benchmark may use a demo member in a bundle.
   if(bundled) {
-    const localIdentity='const memberId = import.meta.env.PROD ? "ana" :';
-    if(!source.includes(localIdentity)) throw Error("Could not identify the local test member selection");
-    source=source.replace(localIdentity,"const memberId =");
+    const marker="const hosted = import.meta.env.PROD;";
+    if(!source.includes(marker)) throw Error("Could not identify the local test member selection");
+    source=source.replace(marker,"const hosted = false;");
   }
   const hook="app.ticker.add(() => drawFrame(performance.now()));";
   if(!source.includes(hook)) throw Error("Could not locate game ticker");

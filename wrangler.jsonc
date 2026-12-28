@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "axis-commons",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "vars": { "PILOT_OPEN": "false" },
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "PILOT", "class_name": "PilotWorld" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PilotWorld"] }]
+}

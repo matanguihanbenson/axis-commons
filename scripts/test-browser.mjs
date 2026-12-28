@@ -58,9 +58,10 @@ async function connect(url) {
       ws.send(JSON.stringify({id:key,method,params,sessionId}));
     });
   }
-  async function open(member,origin) {
+  async function open(member,origin,isolated=false) {
+    const context=isolated?await send("Target.createBrowserContext"):{};
     const targetId=
-      (await send("Target.createTarget",{url:"about:blank",newWindow:true})).targetId;
+      (await send("Target.createTarget",{url:"about:blank",newWindow:true,...context})).targetId;
     const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
     const call=(name,params)=>send(name,params,sessionId);
     await call("Runtime.enable");
@@ -72,6 +73,7 @@ async function connect(url) {
       if(r.exceptionDetails) throw Error(member+" "+r.exceptionDetails.exception.description);
       return r.result.value;
     };
+    evaluate.call=call;
     evaluate.profile=async start=>{
       if(start) {
         await call("Profiler.enable");
