@@ -45,7 +45,12 @@ export class PilotWorld extends DurableObject<Env> {
     this.accounts=new Accounts(ctx.storage,config,(id,hash)=>this.live?.revoke(id,hash));
     this.cleanupAt=this.accounts.nextCleanup();
     this.live=new Live(ctx,this.accounts,()=>this.schedule());
-    this.schedule();
+    // A wake can be the pending alarm itself. Preserve an earlier alarm
+    // and avoid writing the same deadline on every socket reactivation.
+    ctx.blockConcurrencyWhile(async()=>{
+      this.next=await ctx.storage.getAlarm()??Infinity;
+      this.schedule();
+    });
   }
 
   private schedule() {

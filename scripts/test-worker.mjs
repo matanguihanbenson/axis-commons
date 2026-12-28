@@ -1,37 +1,10 @@
 import assert from "node:assert/strict";
-import {createHash,randomBytes} from "node:crypto";
-import {readFileSync} from "node:fs";
 import {once} from "node:events";
-import {createServer} from "node:net";
-import {gzipSync} from "node:zlib";
-import {build} from "esbuild";
-import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 import WebSocket from "ws";
 import {connect,startBrowser,until,errors} from "./test-browser.mjs";
+import {pilotFixture,enroll,newDevice,setup} from "./worker-fixture.mjs";
 
-const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
-assert.equal(config.vars.PILOT_OPEN,"false");
-assert.equal(config.workers_dev,false);
-assert.equal(config.preview_urls,false);
-assert.equal(config.routes,undefined);
-const {outputFiles}=await build({entryPoints:[config.main],bundle:true,format:"esm",write:false,external:["cloudflare:*"]});
-const script=outputFiles[0].text;
-console.log("Local Worker bundle, gzip bytes",gzipSync(script).length);
-const codes=Array.from({length:4},()=>randomBytes(32).toString("base64url"));
-const invites=codes.map((code,i)=>({hash:createHash("sha256").update(code).digest("hex"),expires:Date.now()+(i===3?-1:3600000)}));
-const server=createServer().listen(0,"127.0.0.1");
-await once(server,"listening");
-const port=server.address().port;
-await new Promise(resolve=>server.close(resolve));
-const origin="http://localhost:"+port;
-const options=(open)=>convertV4MiniflareOptions({
-  host:"127.0.0.1",port,cf:false,name:config.name,script,modules:true,unsafeInspectDurableObjects:true,
-  compatibilityDate:config.compatibility_date,
-  durableObjects:{PILOT:{className:config.durable_objects.bindings[0].class_name,useSQLite:true}},
-  bindings:open?{LOCAL_ORIGIN:origin,PILOT_OPEN:"true",INVITES:JSON.stringify(invites)}:config.vars,
-  assets:{directory:config.assets.directory,binding:"ASSETS",routerConfig:{has_user_worker:true,invoke_user_worker_ahead_of_assets:true}}
-});
-const mf=new Miniflare(options(false));
+const {mf,origin,codes,options,config}=await pilotFixture();
 const sockets=[];
 const url=origin.replace("http:","ws:")+"/ws";
 const post=(route,body,headers={},cookie="")=>fetch(origin+"/api/"+route,{
@@ -58,40 +31,6 @@ async function player(cookie) {
   }
   return {act,roster:()=>roster,frames:()=>frames,reason:()=>reason,ws};
 }
-async function browserSession(page) {
-  const {cookies}=await page.call("Network.getCookies",{urls:[origin]});
-  const c=cookies.find(c=>c.name==="__Host-commons");
-  assert.ok(c?.secure && c.httpOnly && c.sameSite==="Strict" && c.path==="/" && c.domain==="localhost","host session flags");
-  return c.name+"="+c.value;
-}
-async function newDevice(page) {
-  if(page.device) await page.call("WebAuthn.removeVirtualAuthenticator",page.device);
-  page.device=await page.call("WebAuthn.addVirtualAuthenticator",{options:{
-    protocol:"ctap2",transport:"internal",hasResidentKey:true,hasUserVerification:true,
-    isUserVerified:true,automaticPresenceSimulation:true
-  }});
-}
-async function setup(browser) {
-  const page=await browser.open("ana",origin+"/",true);
-  await page.call("WebAuthn.enable");
-  await newDevice(page);
-  await until(()=>page('document.querySelector("#gateForm")?.hidden===false'),"sign-in form");
-  return page;
-}
-async function enroll(page,name,code,recover=false) {
-  await page(`document.getElementById("${recover?"gateRecover":"gateJoin"}").click();
-    document.getElementById("gateName").value=${JSON.stringify(name)};
-    document.getElementById("gateCode").value=${JSON.stringify(code)};
-    document.getElementById("gateGo").click()`);
-  await until(async()=>{
-    const {ready,message}=await page('({ready:!document.querySelector("#codes").hidden,message:document.querySelector("#gateStatus").textContent})');
-    if(!ready && !message.startsWith("Follow")) throw Error(message);
-    return ready;
-  },"verified registration");
-  const secrets=await page('document.querySelector("#codes pre").textContent.split(/\\s+/)');
-  assert.equal(secrets.length,2);
-  return {cookie:await browserSession(page),secrets};
-}
 let instance,browser;
 try {
   await mf.ready;
@@ -108,18 +47,21 @@ try {
   instance=startBrowser("pilot-"+crypto.randomUUID());
   await until(instance.url,"test browser");
   browser=await connect(instance.url());
-  const a=await setup(browser);
+  const a=await setup(browser,origin);
   const one=await enroll(a,"Luna",codes[0]);
   assert.equal((await post("options",{mode:"join",handle:"Kai",code:codes[0]})).status,403);
   assert.equal((await post("options",{mode:"join",handle:"LUNA",code:codes[2]})).status,409);
-  const b=await setup(browser);
+  const b=await setup(browser,origin);
   const two=await enroll(b,"Dara",codes[1]);
   const first=await player(one.cookie);
   const second=await player(two.cookie);
   // Busy streets intentionally keep a simulation timer. Exercise real sleep
   // before joining, with the verified sockets still attached.
   const object={name:"invited-pilot-v1"};
-  const sleep=()=>mf.unsafeEvictDurableObject(config.name,"PilotWorld",{...object,webSockets:"hibernate"});
+  // The runtime can already have hibernated idle sockets before the test
+  // requests eviction. Both paths must restore the same authenticated peers.
+  const sleep=()=>mf.unsafeEvictDurableObject(config.name,"PilotWorld",{...object,webSockets:"hibernate"})
+    .catch(e=>{if(!e.message.includes("not currently running")) throw e;});
   await sleep();
   const resume={kind:"resume"};
   assert.equal((await first.act({kind:"join",memberId:"ana"})).ok,false);
@@ -139,7 +81,7 @@ try {
   const walk=await first.act({kind:"walk",destination});
   assert.ok(walk.ok && walk.data.path.length);
   await new Promise(r=>setTimeout(r,walk.data.stepDurationsMs.reduce((a,b)=>a+b,0)+100));
-  const c=await setup(browser);
+  const c=await setup(browser,origin);
   const recovered=await enroll(c,"",one.secrets[0],true);
   await until(()=>first.reason()===4001,"revoked socket");
   assert.equal((await fetch(origin+"/api/session",{headers:{cookie:one.cookie}})).status,401);
@@ -150,7 +92,7 @@ try {
   assert.equal((await db.exec("SELECT COUNT(*) n FROM accounts"))[0].n,2);
   assert.equal((await db.exec("SELECT COUNT(*) n FROM passkeys WHERE member=?",id))[0].n,1);
   // Closing the last client can already have put the object to sleep.
-  await sleep().catch(e=>{if(!e.message.includes("not currently running")) throw e;});
+  await sleep();
   const returned=await player(recovered.cookie);
   const result=await returned.act(resume);
   assert.equal(result.data.memberId,id);

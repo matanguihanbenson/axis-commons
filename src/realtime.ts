@@ -1,3 +1,4 @@
+import type {CityWire} from "./world/city/wire.js";
 import type { World } from "./world/world.js";
 import type { ClientEnvelope } from "./protocol.js";
 import { travelModes, type Mode } from "./world/city/archipelago.js";
@@ -113,9 +114,10 @@ export function cityPackets(world:World) {
     if(!halls.has(place)) halls.set(place,world.hallFrame(place));
     return halls.get(place);
   };
-  return (memberId:string, socket:{send(payload:string):void})=>{
+  return (memberId:string, socket:{send(payload:string):void}, wire?:CityWire)=>{
     const place=world.getPlace(memberId);
     const journey=world.roadView(memberId);
+    if(journey || place!=="town-square") wire?.forget(socket);
     if(journey) {
       // Only the passenger receives their camera track. A traveler
       // approaching another shore needs traffic, not its member roster.
@@ -131,8 +133,10 @@ export function cityPackets(world:World) {
         const hall=hallAt(journey.place);
         if(hall) socket.send(JSON.stringify({...hall,journey}));
       }
-    } else if (place==="town-square") socket.send(packet??=JSON.stringify(city??=world.cityFrame()));
-    else {
+    } else if (place==="town-square") {
+      city??=world.cityFrame();
+      socket.send(wire?wire.packet(socket,city):(packet??=JSON.stringify(city)));
+    } else {
       const hall=hallAt(place);
       if (hall) socket.send(JSON.stringify(hall));
     }

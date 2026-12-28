@@ -1719,11 +1719,10 @@ export class World {
     return ok({ released });
   }
 
-  nextAlarmAt(now = this.now()): number | null {
+  // Live animation and walking end when a place empties. Only durable
+  // deadlines need to wake a sleeping host.
+  nextActivityAt(): number | null {
     const deadlines: number[] = [];
-    for (const seat of this.store.listSeats()) {
-      if (seat.heldUntil !== null) deadlines.push(seat.heldUntil);
-    }
     for (const [id, route] of this.activePaths) {
       if (getExit(this.currentMap(id), route.waypoints[route.waypoints.length - 1])) {
         deadlines.push(route.startedAt + totalWalkDurationMs(route.stepDurationsMs));
@@ -1733,6 +1732,19 @@ export class World {
       if (state.pausedAt !== null || !this.isPlaceActive(state.placeId)) continue;
       const job = NPC_JOBS.find(job => job.id === state.jobId)!;
       deadlines.push(state.stepStartedAt + stepDurationMs(job.steps[state.loopIndex], state.position));
+    }
+    return deadlines.length ? Math.min(...deadlines) : null;
+  }
+
+  nextAlarmAt(now = this.now()): number | null {
+    const due=Math.min(this.nextActivityAt()??Infinity,this.nextPersistentAt(now)??Infinity);
+    return Number.isFinite(due)?due:null;
+  }
+
+  nextPersistentAt(now = this.now()): number | null {
+    const deadlines: number[] = [];
+    for (const seat of this.store.listSeats()) {
+      if (seat.heldUntil !== null) deadlines.push(seat.heldUntil);
     }
     for (const house of this.store.listHouses()) {
       if (house.state === "building" && house.stage < BUILD_STAGES.length && house.stageStartedAt !== null) {
@@ -1781,6 +1793,11 @@ export class World {
         changed = true;
       }
     }
+    return this.runActivity(now) || changed;
+  }
+
+  runActivity(now=this.now()):boolean {
+    let changed=false;
     for (const [id, route] of this.activePaths) {
       if (this.inTransit(id, now)) continue;
       if (this.finishExit(id, route.waypoints[route.waypoints.length - 1])?.ok) changed = true;

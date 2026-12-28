@@ -35,3 +35,21 @@ test("a new seat replaces the old hold and the last hold expires while idle",()=
   assert.equal(store.getSeat("t1-s2")?.heldFor,null);
   assert.equal(world.nextAlarmAt(),null);
 });
+
+test("activity deadlines advance NPCs without scheduling durable alarms",()=>{
+  let now=1000;
+  const {world,store}=createWorld([{id:"one",displayName:"Luna"}],()=>now);
+  world.join("one","cafe-corner");
+  world.getSnapshot("cafe-corner","one");
+  assert.equal(world.nextPersistentAt(),null);
+  const due=world.nextActivityAt();
+  assert.ok(due!==null);
+  now=due;
+  assert.ok(world.runActivity());
+  assert.ok(world.nextActivityAt()!>now);
+  store.setPosition("one",{x:0,y:1});
+  assert.ok(world.claimSeat("one","t1-s1").ok);
+  world.disconnect("one");
+  assert.equal(world.nextActivityAt(),null);
+  assert.equal(world.nextPersistentAt(),now+30000);
+});

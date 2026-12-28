@@ -1,6 +1,7 @@
 import {cityPackets,isEnvelope,presence} from "../src/realtime";
 import {allowMessage,type RateLimitState} from "../src/world/rateLimit";
 import {streetClock} from "../src/world/city/streetClock";
+import {CityWire} from "../src/world/city/wire";
 import {Game} from "./game";
 import type {Accounts} from "./accounts";
 import {Refusal} from "./http";
@@ -11,14 +12,19 @@ interface Peer extends RateLimitState {
   hash:string;
   expires:number;
   joined:boolean;
+  stream?:boolean;
+  lastSeen?:number;
   joinBy:number;
   seq:number;
 }
 
 export class Live {
   private game?:Game;
+  private wire=new CityWire();
   private clients=new Map<WebSocket,Peer>();
   private timer?:ReturnType<typeof setInterval>;
+  private activityTimer?:ReturnType<typeof setTimeout>;
+  private activityAt=Infinity;
   private nextCheck=0;
 
   constructor(private ctx:DurableObjectState,private accounts:Accounts,private schedule:()=>void) {
@@ -60,6 +66,7 @@ export class Live {
     const p=this.clients.get(ws);
     if(!p) return;
     this.clients.delete(ws);
+    this.wire.forget(ws);
     if(ws.readyState<2) ws.close(code);
     if(p.joined && this.game && ![...this.clients.values()].some(other=>other.id===p.id && other.joined)) {
       const game=this.game;
@@ -79,6 +86,7 @@ export class Live {
     if(typeof raw!=="string" || raw.length>16384 || new TextEncoder().encode(raw).length>16384)
       return this.close(ws,1009);
     const rate=allowMessage(p,Date.now());
+    p.lastSeen=Date.now();
     ws.serializeAttachment(p);
     const fail=(message="That request is not allowed.")=>ws.send(JSON.stringify({ok:false,message}));
     if(!rate.allowed) {
@@ -86,11 +94,13 @@ export class Live {
       return fail("Too many requests. Try again in a moment.");
     }
     if(this.accounts.session(p.hash)?.id!==p.id) return this.close(ws,4001);
+    if(p.joined && raw==="ping") return ws.send("pong");
     let env;
     try {env=JSON.parse(raw);} catch {return fail();}
     const initial=!p.joined;
     if(initial) {
       if(env?.intention?.kind!=="resume" || Object.keys(env.intention).length!==1) return fail();
+      p.stream=env.stream==="delta-v1";
       env.intention={kind:"join",memberId:p.id};
     }
     if(!isEnvelope(env) || env.seq<=p.seq) return fail();
@@ -137,9 +147,30 @@ export class Live {
       if(this.timer!==undefined) clearInterval(this.timer);
       this.timer=undefined;
     } else if(this.timer===undefined) {
-      const step=streetClock(Date.now());
+      // Keep catch-up work to two physics steps before yielding for input.
+      // A single delayed callback must not force ten more ticks at once.
+      const step=streetClock(Date.now(),250);
       this.timer=setInterval(()=>this.tick(step(Date.now())),100);
     }
+    this.scheduleActivity();
+  }
+
+  // The street tick already wakes the active host. Other places use
+  // one transient timer for the next path or NPC deadline.
+  private scheduleActivity() {
+    const world=this.game!.world;
+    const due=this.timer===undefined?world.nextActivityAt()??Infinity:Infinity;
+    if(due===this.activityAt) return;
+    if(this.activityTimer!==undefined) clearTimeout(this.activityTimer);
+    this.activityAt=due;
+    this.activityTimer=undefined;
+    if(!Number.isFinite(due)) return;
+    this.activityTimer=setTimeout(()=>{
+      this.activityTimer=undefined;
+      this.activityAt=Infinity;
+      if(world.runActivity()) this.publish();
+      else this.scheduleActivity();
+    },Math.max(1,due-Date.now()));
   }
 
   private tick(elapsed:number) {
@@ -149,27 +180,30 @@ export class Live {
       this.nextCheck=Date.now()+15000;
     }
     if(!elapsed || !game.world.hasTownPlayers()) return;
-    if(game.world.stepCity(elapsed)) {
+    const changed=game.world.stepCity(elapsed);
+    const activity=(game.world.nextActivityAt()??Infinity)<=Date.now() && game.world.runActivity();
+    if(changed) {
       this.ctx.storage.transactionSync(()=>game.flush());
-      this.publish();
     }
+    if(changed || activity) this.publish();
     game.checkpoint();
     const send=cityPackets(game.world);
     for(const [ws,p] of this.clients) {
       if(p.joined && p.expires>Date.now() && ws.readyState===1 && !(ws.bufferedAmount>=128*1024))
-        send(p.id,ws);
+        send(p.id,ws,p.stream?this.wire:undefined);
     }
   }
 
   private expire() {
     for(const [ws,p] of this.clients) {
       if(!p.joined && Date.now()>=p.joinBy) this.close(ws,4008);
+      else if(p.stream && p.lastSeen!==undefined && Date.now()-p.lastSeen>120000) this.close(ws,4008);
       else if(this.accounts.session(p.hash)?.id!==p.id) this.close(ws,4001);
     }
   }
 
   deadline() {
-    let next=this.game?.world.nextAlarmAt()??Infinity;
+    let next=this.game?.world.nextPersistentAt()??Infinity;
     for(const p of this.clients.values()) next=Math.min(next,p.expires,p.joined?Infinity:p.joinBy);
     return next;
   }

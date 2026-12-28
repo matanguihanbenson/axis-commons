@@ -31,6 +31,8 @@ import { createCafe } from "./cafe.js";
 import { railway, trainPoint, platformPoint } from "./isometric/railway.js";
 import { concourse } from "./isometric/concourse.js";
 import { stationFor } from "../../src/world/city/station.js";
+import {restoreFrame} from "../../src/world/city/wire.js";
+import type {CityFrame as StreetSnapshot} from "../../src/world/city/frame.js";
 import { CityStream } from "./isometric/stream.js";
 import { nearStop } from "../../src/world/city/transit.js";
 import { interactions } from "./isometric/interactions.js";
@@ -232,7 +234,7 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
   if (kind==="walk" || kind==="move") buy.hidden=true;
   const actionId = newActionId();
   const resume=hosted && (kind==="join" || kind==="reconnect");
-  socket.send(JSON.stringify({ seq, actionId, intention:resume?{kind:"resume"}:intention }));
+  socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v1":undefined, intention:resume?{kind:"resume"}:intention }));
   return true;
 }
 
@@ -997,11 +999,22 @@ function connect(): void {
   clearMovementTimer();
   reconnectEl.hidden = true;
   socket = new WebSocket(wsUrl());
+  const connection=socket;
+  let previous:StreetSnapshot|undefined;
+  let lastReply=Date.now();
+  // Half-open connections must not keep simulating an empty city.
+  const heartbeat=hosted?window.setInterval(()=>{
+    if(connection.readyState!==WebSocket.OPEN) return;
+    if(Date.now()-lastReply>90000) connection.close();
+    else connection.send("ping");
+  },15000):undefined;
   socket.addEventListener("open", () => {
     statusEl.textContent = "Joining...";
     send({ kind: hasJoined ? "reconnect" : "join", memberId });
   });
   socket.addEventListener("message", (event) => {
+    lastReply=Date.now();
+    if(event.data==="pong") return;
 
     let payload: any;
     try {
@@ -1014,7 +1027,12 @@ function connect(): void {
       if (payload.journey || payload.place===currentPlace) cityStream.receive({...payload,type:"city",cars:[],riders:[],calls:[],waves:[]});
       return;
     }
+    if(payload?.type==="city-delta") {
+      payload=restoreFrame(payload,previous);
+      if(!payload) return connection.close();
+    }
     if (payload?.type==="city") {
+      previous=payload;
       if (payload.journey || isTown()) cityStream.receive(payload);
       return;
     }
@@ -1029,6 +1047,7 @@ function connect(): void {
     applyResult(payload);
   });
   socket.addEventListener("close", (ev) => {
+    window.clearInterval(heartbeat);
 
     cityStream.clear();
     explore.failed();

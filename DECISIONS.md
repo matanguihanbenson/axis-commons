@@ -1680,3 +1680,15 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Local-only integration. Proposed pilot defaults include a twelve-connection maximum, a seven-day session, two recovery codes and a thirty-second active checkpoint. Live traffic and trips remain transient. Free plan load, safety coverage and release approval remain separate gates. No Cloudflare resources or DNS changes authorized.
 - Source: wrangler.jsonc, worker/, src/realtime.ts, src/world/, scripts/invites.mjs, web/src/account.ts and web/src/main.ts
+
+### D-141
+- Date: 28 December 2026
+- Area: Local Worker capacity and two-player replication
+- Context: The owner requested a rainy night load test within Workers Free, preserving graphics, residents and vehicles without deployment. D-140 left sustained capacity unverified. Simulated movement could schedule several durable alarms per second.
+- Decision: Extend D-001, D-002, D-004, D-020, D-026, D-091, D-123 and D-138 through D-140. Separate activity from persistent deadlines. Use the active street timer or a transient indoor timer for movement. Share lane and crossing lookups. Bound Worker catch-up per callback. Send exact changes against each participating socket's last shared city frame and a complete frame after a gap. Retain full private views and original rendering. Check for abandoned compact-stream connections.
+- Alternatives considered: Persist each movement deadline, drop traffic, reduce rendering quality, extrapolate a stalled frame rate or assume the whole account quota is available.
+- Why: Free usage depends on active time, incoming traffic and database work. Stream continuity and passenger privacy must survive skipped updates. Local performance and edge limits require separate evidence.
+- Evidence: npm test, npm run test:worker, npm run bench:worker, npm run bench:sockets and the 700-tick comparison in docs/worker-capacity.md.
+- Status: agent's call, pending owner
+- Outcome: The original full payload digest matched. Both receivers reconstructed every compared frame with 58.5% fewer bytes. All 432 activity deadlines in the replay were transient. A two-hour shared instance uses an estimated 7.1% of daily duration. Stable 60 FPS, deployed memory, CPU and quota availability remain unverified. Admission stayed closed. No deployment, DNS change or fee.
+- Source: worker/index.ts, worker/live.ts, src/realtime.ts, src/world/world.ts, src/world/city/traffic.ts, streetClock.ts, wire.ts, web/src/main.ts, tests/realtime.test.ts, tests/wire.test.ts, scripts/city-cost.mjs, worker-fixture.mjs, worker-sockets.mjs, worker-storm.mjs, two-player-fps.mjs, test-worker.mjs, package.json, docs/production.md and docs/worker-capacity.md

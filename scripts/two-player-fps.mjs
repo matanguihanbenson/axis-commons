@@ -9,18 +9,19 @@ import { testWorld } from "./local-fixture.mjs";
 
 import {roundTrip} from "./island-playtest.mjs";
 import {storm} from "./storm.mjs";
+const worker=process.argv.includes("--worker");
 const islands=process.argv.includes("--islands");
 const rideOnly=process.argv.includes("--ride-only");
-const bundled=process.argv.includes("--bundle");
+const bundled=worker || process.argv.includes("--bundle");
 const profiling=process.argv.includes("--profile");
-const rain=process.argv.includes("--rain");
-const label=(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
-const continuousStorm=islands && rain;
+const rain=worker || process.argv.includes("--rain");
+const label=(worker?"worker-":"")+(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
+const continuousStorm=(islands || worker) && rain;
 const results={label,viewport:[1280,800],graphics:[],samples:[],continuousStorm};
 
 function inject(source) {
   // Only this isolated benchmark may use a demo member in a bundle.
-  if(bundled) {
+  if(bundled && !worker) {
     const marker="const hosted = import.meta.env.PROD;";
     if(!source.includes(marker)) throw Error("Could not identify the local test member selection");
     source=source.replace(marker,"const hosted = false;");
@@ -78,7 +79,7 @@ function inject(source) {
       const p=here(),trip=frame.riders.find(v=>v.id===memberId && !v.npc);
       const vehicle=trip?.vehicle && people.vehicle(trip.vehicle,frame);
       const at=performance.now(),j=frame.journey;
-      row={...metrics,at,submit:at-started,x:j?.x??vehicle?.x??p.x,y:j?.y??vehicle?.y??p.y,clock:frame.clock,
+      row={...metrics,at,cap:app.ticker.maxFPS,submit:at-started,x:j?.x??vehicle?.x??p.x,y:j?.y??vehicle?.y??p.y,clock:frame.clock,
         stage:j?.stage,place:currentPlace,u:j?.u,
         members:members.length,visible:!document.hidden,scale:camera?.scale,ride:trip?.vehicle||"",
         pending:!!trip,booking:trip?.line,driver:trip && !trip.vehicle?frame.calls.find(c=>c.kind==="bus" && c.at===39)?.vehicle:undefined,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
@@ -97,7 +98,7 @@ function inject(source) {
 
 function stats(log,phase,member) {
   const gaps=log.slice(1).map((r,i)=>r.at-log[i].at).sort((a,b)=>a-b);
-  if(gaps.length<2 || log.some(r=>r.members<2 || !r.visible || (rain && !/Night.*Rain/.test(r.weather))))
+  if(gaps.length<2 || log.some(r=>r.cap!==0 || r.members<2 || !r.visible || (rain && !/Night.*Rain/.test(r.weather))))
     throw Error("Invalid sample "+phase+" "+JSON.stringify(log.at(-1)));
   const first=log[0],last=log.at(-1),dt=last.at-first.at;
   const distance=log.slice(1).reduce((s,r,i)=>s+Math.hypot(r.x-log[i].x,r.y-log[i].y),0);
@@ -123,25 +124,28 @@ function stats(log,phase,member) {
 }
 
 const imports=continuousStorm?["--import","./scripts/storm-host.mjs"]:[];
-const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0",FPS_ISLANDS:islands?label:""},
+const {server,port}=worker?{}:await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0",FPS_ISLANDS:islands?label:""},
   [...imports,"--import","./scripts/fps-setup.mjs"]);
 let web,browser,chrome,finishing=false;
-server.once("exit",(code,signal)=>{
+server?.once("exit",(code,signal)=>{
   if(!finishing) errors.push("Local game host exited during the run ("+(signal??code)+"). Check its error output.");
 });
 try {
   const config={root:"web",configFile:false,cacheDir:"../node_modules/.vite-fps",logLevel:"error",
 
-    define:{"import.meta.env.VITE_WS_URL":JSON.stringify("ws://127.0.0.1:"+port)},
+    define:worker?{}:{"import.meta.env.VITE_WS_URL":JSON.stringify("ws://127.0.0.1:"+port)},
     server:{host:"127.0.0.1",port:5196,strictPort:false,hmr:false},
-    build:{outDir:resolve("dist/checks/fps-web"),emptyOutDir:false}};
+    build:{outDir:resolve(worker?"dist/checks/worker-web":"dist/checks/fps-web"),emptyOutDir:false}};
   const plugins=[{name:"local-fps",enforce:"pre",transform:(s,id)=>{
     if(continuousStorm && id.endsWith("/src/world/city/climate.ts")) return storm(s);
     if(id.endsWith("/src/main.ts")) return inject(s);
   }}];
   if(bundled) {
-    await build({...config,plugins});
-    web=await preview({...config,preview:config.server});
+    if(!worker || !process.argv.includes("--reuse-build")) await build({...config,plugins});
+    if(worker) {
+      const {stormWorker}=await import("./worker-storm.mjs");
+      web=await stormWorker(config.build.outDir);
+    } else web=await preview({...config,preview:config.server});
   } else {
     web=await createServer({...config,plugins});
     await web.listen();
@@ -151,9 +155,9 @@ try {
   chrome=startBrowser("fps-browser-"+process.pid);
   await until(()=>chrome.url(),"Chromium",90000);
   browser=await connect(chrome.url());
-  const players=["ana","ben"],windows=[];
+  const players=worker?["Luna","Dara"]:["ana","ben"],windows=[];
   for(const id of players) {
-    const page=await browser.open(id,web.resolvedUrls.local[0]);
+    const page=worker?await web.open(browser,windows.length):await browser.open(id,web.resolvedUrls.local[0]);
     windows.push(page);
     await until(()=>page("!!window.probe?.read()"),id+" first city frame",480000);
     console.log("Joined",id,await page("probe.read()"));
@@ -173,12 +177,17 @@ try {
   const loads=await both("({people:probe.city.actors.length,vehicles:probe.city.cars.length,active:probe.city.cars.filter(c=>c[2]!=='depot').length})");
   results.load=loads;
   console.log(results.graphics,loads);
+  if(worker) {
+    results.startup=await web.sample(true);
+    console.log("Warmup",results.startup);
+  }
   if(islands) await roundTrip(windows,until,results,label);
   else {
   const measure=async(phase,run)=>{
     await both("probe.take().length");
     await run();
     (await both("probe.take()")).forEach((log,i)=>stats(log,phase,players[i]));
+    if(worker) {results.meter=await web.sample();console.log("Worker",results.meter);}
     writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
   };
   if(!rideOnly) await wait(4500);
@@ -241,10 +250,14 @@ try {
   },"moving bus",90000);
   await measure("ride",()=>wait(11000));
   }
+  if(worker) {
+    if(!results.meter.ticks || !results.meter.packets || !results.meter.sqlRead || !results.meter.actions)
+      throw Error("Runtime instrumentation is incomplete");
+  }
   if(errors.length) throw Error(errors.join("\n"));
 } finally {
   finishing=true;
-  server.kill();
+  server?.kill();
   await browser?.close();
   if(chrome && chrome.child.exitCode===null) {
     await Promise.race([new Promise(done=>chrome.child.once("exit",done)),wait(3500)]);
