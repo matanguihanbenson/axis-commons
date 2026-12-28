@@ -55,7 +55,7 @@ function reefTexture() {
 
 // Every rib, stripe and reef is fixed to the channel, never to the camera.
 // Build once for a heading; only move the two layers and the swimmers.
-export function glassRoad(back:Container,front:Container,heading:number) {
+export function* glassRoad(back:Container,front:Container,heading:number) {
   const dx=Math.round(Math.cos(heading)),dy=Math.round(Math.sin(heading));
   const pt=(s:number,b:number,z=0):XY=>[64*((dx-dy)*s-(dy+dx)*b),32*((dx+dy)*s+(dx-dy)*b)-z];
   const g=back.addChild(new Graphics());
@@ -72,6 +72,7 @@ export function glassRoad(back:Container,front:Container,heading:number) {
   let seed=837;
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   for(let i=0;i<158;i++) {
+    if(i%25===0) yield;
     const s=7+rnd()*(len-14),b=(i%2?-1:1)*(4+rnd()*30);
     const p=pt(s,b,roadHeight(s)-130);
     const shoal=back.addChild(new Sprite(seafloor()));
@@ -107,6 +108,7 @@ export function glassRoad(back:Container,front:Container,heading:number) {
     stripe(b,b+.07,17,0x9ff3fa);
   }
   for(let s=0;s<len;s++) {
+    if(s%10===0) yield;
     const h=roadHeight(s),j=roadHeight(s+1);
     if(s%4<2) quad(road,s,-1.045,s+1,-.955,h+3,j+3,0xffca66);
     quad(glass,s,-3.5,s+1,1.5,h+154,j+154,0x91eef9,.095);
@@ -153,6 +155,7 @@ export function glassRoad(back:Container,front:Container,heading:number) {
       .fill({color:0x7afffb,alpha:.018+rnd()*.044});
   }
   for(let i=0;i<660;i++) {
+    if(i%55===0) yield;
     const p=pt(4+rnd()*(len-8),rnd()*68-34);
     const w=20+rnd()*140;
     veil.moveTo(...p).lineTo(p[0]+w*.48,p[1]-6).lineTo(p[0]+w,p[1]+1)

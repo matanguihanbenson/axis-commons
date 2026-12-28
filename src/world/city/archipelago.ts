@@ -22,10 +22,10 @@ export const terminals=(id:string)=>outer(id)?{
 };
 
 export const companies=[
-  {name:"11 Seven",color:0x16825c,supplier:"Grove Produce",brand:0x388358},
-  {name:"Wc Donalds",color:0xb93d3e,supplier:"Bun & Co",brand:0xd46b28},
-  {name:"Beanline",color:0x63384d,supplier:"Roastworks",brand:0x834557},
-  {name:"Sunpan",color:0x3167a5,supplier:"Millhouse",brand:0x286d96}
+  {name:"11 Seven",color:0x16825c,supplier:"Grove Produce",brand:0x388358,body:"chiller" as const},
+  {name:"Wc Donalds",color:0xb93d3e,supplier:"Bun & Co",brand:0xd46b28,body:"bakery" as const},
+  {name:"Beanline",color:0x63384d,supplier:"Roastworks",brand:0x834557,body:"barrels" as const},
+  {name:"Sunpan",color:0x3167a5,supplier:"Millhouse",brand:0x286d96,body:"curtains" as const}
 ];
 export type Landmark=Point & {name:string;sprite:string;accent:number};
 export const landmarks:Landmark[]=[];

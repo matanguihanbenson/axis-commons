@@ -53,10 +53,28 @@ export function motorArt(model:number,back:boolean,yaw=0,service?:VehicleKind,do
     side(-length,10,2*length,4,van?"#e63a3d":"#ffd358");
     side(-length,14,2*length,2,"#fff7de");
     front(-10,12,20,high-12,paint);
-    front(-10,16,20,high-20,ink);
-    front(-9,17,18,high-22,"#38536b");
-    front(-8,18,6,high-24,"#81b8c6");
-    front(-6,high-4,12,3,bus?"#f6b843":"#f36843");
+    if(!back) {
+      front(-10,15,20,high-16,ink);
+      front(-9,16,18,high-21,"#38536b");
+      front(-8,17,6,high-23,"#81b8c6");
+      front(-7,high-4,14,3,bus?"#f6b843":"#f36843");
+      front(-8,14,16,1,paint);
+      for(const side of [-1,1]) front(side<0?-12:10,high-12,2,6,ink);
+    } else if(bus) {
+      // A small rear window above the engine hatch, never a second cab.
+      front(-9,21,18,9,ink);
+      front(-8,22,16,7,"#33556a");
+      front(-4,30,8,2,"#ec4539");
+      front(-10,13,20,2,"#ffd358");
+      for(const z of [8,11,16,18]) front(-5,z,10,1,"#28425d");
+      for(const y of [-9,6]) front(y,6,3,7,"#e53f35");
+    } else {
+      for(const y of [-10,0]) {
+        front(y,12,10,18,"#fff7e4");
+        front(y+1,21,8,7,"#33556a");
+        front(y+1,15,8,3,"#e63a3d");
+      }
+    }
     side(-length,high-3,2*length,3,paint);
     if(bus) {
       for(let i=0;i<8;i++) {
@@ -129,7 +147,7 @@ export function motorArt(model:number,back:boolean,yaw=0,service?:VehicleKind,do
   }
   for(const y of [-9,4]) front(y,9,5,3,back?"#ff4834":"#fffbd9");
   front(-4,6,8,3,back?"#fffad4":ink);
-  for(const x of bus?[-31,14]:[6-length,length-6]) {
+  for(const x of bus?[-29,19]:[6-length,length-6]) {
     const [u,v]=point(x,10,5);
     for(const [radius,color] of [[4.6,ink],[2.8,"#aab6bf"],[1.3,"#535572"]] as const) {
       ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(u,v,radius*Math.max(.25,.82*along),radius,.3*across,0,Math.PI*2);ctx.fill();

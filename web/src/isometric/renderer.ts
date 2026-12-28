@@ -322,7 +322,7 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     block.active=visible;
     for(const obj of block.objects) obj.visible=visible;
   }
-  function stream(focus:Point,w:number,h:number) {
+  function stream(focus:Point,w:number,h:number,wet:number,cover:number) {
     const id=[Math.floor(focus.x/32),Math.floor(focus.y/24),Math.ceil(w/32),Math.ceil(h/24)].join("/");
     if(id!==region) {
       region=id;
@@ -360,7 +360,14 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
     // Preserve a bounded ring through zoom reversals. Spend at most one
     // speculative build and one eviction per tick, never delay visible art.
     const next=pending.pop();
-    if(next) display(makeBlock(next.x,next.y,blockKey(next)),false,false);
+    if(next) {
+      const block=makeBlock(next.x,next.y,blockKey(next));
+      display(block,false,false);
+      // Generate the road surface on approach, alongside the pavement.
+      // Avoid tessellating a row of puddles at once as it enters view.
+      if(wet>.005) block.rain=precipitation(block,false);
+      if(cover>.005) block.snow=precipitation(block,true);
+    }
     if(chunks.size>Math.max(96,keep.size+12)) {
       for(const [key,block] of chunks) if(!keep.has(key)) {unload(key,block);break;}
     }
@@ -405,9 +412,9 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         .sort((a,b)=>b.art.zIndex-a.art.zIndex)[0];
     },
     update(focus: Point, halfWidth: number, halfHeight: number, time: number, following:boolean, subject:Point, sky?:ReturnType<typeof climateAt>,frame?:CityFrame) {
-      stream(focus,halfWidth,halfHeight);
-      parking.update(focus,halfWidth,halfHeight,frame);
       const cover=sky?.cover??0,wet=sky?.wet??0;
+      stream(focus,halfWidth,halfHeight,wet,cover);
+      parking.update(focus,halfWidth,halfHeight,frame);
       let water=false;
       for(const block of chunks.values()) {
         const show=block.floor.visible;

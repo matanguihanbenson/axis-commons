@@ -89,3 +89,35 @@ test("a queued supplier gets space to merge before another green refills its exi
   assert.equal(truck.road,avenue);
   assert.ok(following.x<road.centerY && truck.x<following.x);
 });
+
+test("a waiting turn gets a gap without trapping the last opposing vehicle",()=>{
+  const car=driver("turn","bus",place,{road:islandRoad(false,80,2),direction:1,at:72.075});
+  routeDriver(car,[{road:islandRoad(true,80,2),direction:-1}]);
+  const cross=islandRoad(false,80,0);
+  const first=driver("clearing","private",place,{road:cross,direction:-1,at:81});
+  const second=driver("approaching","private",place,{road:cross,direction:-1,at:87});
+  stepTraffic([car],[],10000,.76);
+  const row=[car,first,second];
+  for(let ms=20000;ms<=24000;ms+=100) {
+    stepTraffic(row,[],ms,.76);
+    assert.ok(second.x>=86.99);
+  }
+  assert.ok(first.x<74);
+  assert.ok(car.journey?.reserved);
+  for(let ms=24100;ms<=46000;ms+=100) stepTraffic(row,[],ms,.76);
+  assert.equal(car.road.vertical,true);
+  assert.ok(second.x<80);
+});
+
+test("the queue leaves room for a truck swinging into a loading street",()=>{
+  const road=serviceRoad(0);
+  const queue=driver("local","truck",place,{road,direction:1,at:107});
+  const inbound=driver("regional","truck",place,{road:islandRoad(true,120,0),at:86,direction:1});
+  routeDriver(inbound,[{road,direction:-1}]);
+  for(let ms=10000;ms<=19900;ms+=100) {
+    stepTraffic([inbound,queue],[],ms,.76);
+    assert.ok(queue.x+queue.length/2<=120-road.edge!-queue.length/2+.001);
+  }
+  assert.equal(inbound.road,road);
+  assert.equal(inbound.direction,-1);
+});

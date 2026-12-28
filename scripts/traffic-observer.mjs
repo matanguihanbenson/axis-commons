@@ -8,6 +8,8 @@ const stopped=new Map(),hits=new Set(),bays=new Set();
 const pending=new Map();
 const contacts=new Set();
 report.contacts=[];
+report.reverse=[];
+const previous=new Map();
 // Conservative oriented body rectangles catch crossing and turning
 // conflicts that cannot be detected by a straight lane bumper check.
 function body(v) {
@@ -50,14 +52,20 @@ export function observeTraffic(net,clock,label) {
   if(!net || clock-last<180) return;
   report.started ||= clock;
   report.ticks++; report.clock=clock;
-  const waiting=new Set();
+  const waiting=new Set(),current=new Set();
   for(const place of ["town-square","isle/west"]) {
     const row=net.traffic(place);
     inspectBodies(row,place,clock);
     const lanes=new Map();
     report.peak=Math.max(row.length,report.peak);
     for(const v of row) {
-      if(v.state==="depot" || v.berth?.motion || v.maneuver || v.journey?.curve!=null) continue;
+      if(v.state==="depot" || v.berth?.motion || v.maneuver) continue;
+      current.add(v);
+      const p=worldPosition(v),q=previous.get(v),angle=heading(v);
+      if(q && (p.x-q.x)*Math.cos(angle)+(p.y-q.y)*Math.sin(angle)<-.05 && report.reverse.length<50)
+        report.reverse.push({clock,place,id:v.id,kind:v.kind,p,q,angle});
+      previous.set(v,p);
+      if(v.journey?.curve!=null) continue;
       const key=v.road.id+":"+v.direction;
       if(!lanes.has(key)) lanes.set(key,[]);
       lanes.get(key).push(v);
@@ -92,6 +100,7 @@ export function observeTraffic(net,clock,label) {
       report.bays.push([clock,place,m.car.id,action,p.x,p.y,m.parking?.heading??heading(m.car)]);
     }
   }
+  for(const v of previous.keys()) if(!current.has(v)) previous.delete(v);
   for(const v of stopped.keys()) if(!waiting.has(v)) {
     const record=pending.get(v);
     if(record) record.resumed=clock;

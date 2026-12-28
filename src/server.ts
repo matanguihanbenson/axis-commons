@@ -1,6 +1,7 @@
 import { streetClock } from "./world/city/streetClock.js";
 import type { Tenancy } from "./world/city/properties.js";
-import { registrationFile } from "./registrationFile.js";
+import { localFile, registrationFile } from "./registrationFile.js";
+import type { Checkpoint } from "./world/checkpoint.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { createTestWorld } from "./world/factory.js";
 import type { ClientEnvelope, Intention } from "./protocol.js";
@@ -14,10 +15,18 @@ const { world } = createTestWorld(
   Number(process.env.SEAT_HOLD_MS ?? 30_000),
   Number(process.env.BUILD_STAGE_MS ?? 12 * 60 * 1000)
 );
-if(port===8080) {
+const recovery=port===8080?localFile<Checkpoint>(".local","world"):undefined;
+if(recovery) {
   world.liveCalendar=true;
   world.cars.attach(registrationFile(".local"));
   world.residences.attach(registrationFile<Tenancy>(".local","room-keys"));
+  // Refuse to overwrite an unreadable save, even with a fresh world.
+  try {
+    const saved=recovery.load();
+    if(saved!==undefined) world.restore(saved);
+  } catch(cause) {
+    throw Error("Could not load .local/world.json. The file was preserved. Restore a valid checkpoint before restarting.",{cause});
+  }
 }
 let alarmTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -29,6 +38,27 @@ interface ClientState {
 }
 
 const clients = new Map<WebSocket, ClientState>();
+
+function saveWorld() {
+  try { recovery?.save(world.checkpoint()); }
+  catch(error) {
+    console.error("Could not save progress. Check write access and disk space in .local. The host will retry.",error);
+  }
+}
+if(recovery) {
+  setInterval(()=>{
+    if([...clients.values()].some(c=>c.memberId)) saveWorld();
+  },5000).unref();
+  const shutdown=()=>{saveWorld();process.exit();};
+  for(const signal of ["SIGINT","SIGTERM"] as const) process.once(signal,shutdown);
+  // Windows may terminate the child before signal handlers run.
+  if(process.send) {
+    process.once("disconnect",shutdown);
+    process.once("message",message=>{
+      if(message==="checkpoint-and-exit") shutdown();
+    });
+  }
+}
 
 const wss = new WebSocketServer({ host, port, maxPayload: 16384 });
 
@@ -143,7 +173,14 @@ function updateTownClock() {
     const now=Date.now();
     const elapsed=step(now);
     if(elapsed && world.stepCity(elapsed)) broadcastPresence();
-    let packet:string|undefined;
+    // Snapshot a street once per tick. Per-passenger overlays and remote
+    // visibility filtering must never mutate another passenger's snapshot.
+    let packet:string|undefined,city:ReturnType<typeof world.cityFrame>|undefined;
+    const halls=new Map<string,ReturnType<typeof world.hallFrame>>();
+    const hallAt=(place:string)=>{
+      if(!halls.has(place)) halls.set(place,world.hallFrame(place));
+      return halls.get(place);
+    };
     for (const [socket,{memberId}] of clients) {
       if (!memberId || !world.isConnected(memberId) || socket.readyState!==WebSocket.OPEN ||
           socket.bufferedAmount>=128*1024) continue;
@@ -153,7 +190,7 @@ function updateTownClock() {
         // Only the passenger receives their camera track. A traveler
         // approaching another shore needs traffic, not its member roster.
         if(journey.place==="town-square") {
-          const frame=world.cityFrame();
+          const frame={...(city??=world.cityFrame())};
           if(place!==journey.place) {
             frame.riders=frame.riders.filter(r=>r.npc);
             frame.drivers=frame.drivers?.map(d=>({...d,id:""}));
@@ -161,12 +198,12 @@ function updateTownClock() {
           }
           socket.send(JSON.stringify({...frame,journey}));
         } else {
-          const hall=world.hallFrame(journey.place);
+          const hall=hallAt(journey.place);
           if(hall) socket.send(JSON.stringify({...hall,journey}));
         }
-      } else if (place==="town-square") socket.send(packet??=JSON.stringify(world.cityFrame()));
+      } else if (place==="town-square") socket.send(packet??=JSON.stringify(city??=world.cityFrame()));
       else {
-        const hall=world.hallFrame(place);
+        const hall=hallAt(place);
         if (hall) socket.send(JSON.stringify(hall));
       }
     }
@@ -295,12 +332,14 @@ wss.on("connection", (socket) => {
 
   socket.on("close", () => {
     const state = clients.get(socket);
-    if (state?.memberId) {
+    clients.delete(socket);
+    // During a refresh the new socket can join before the old one closes.
+    if (state?.memberId && ![...clients.values()].some(c=>c.memberId===state.memberId)) {
       world.disconnect(state.memberId);
+      saveWorld();
       broadcastPresence();
       scheduleWorldAlarm();
     }
-    clients.delete(socket);
   });
 });
 

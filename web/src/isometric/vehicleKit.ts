@@ -1,55 +1,30 @@
-import {Texture} from "pixi.js";
+import type {Texture} from "pixi.js";
+import {spriteFrame} from "./spritePages.js";
 import {turnFrame} from "./atlas.js";
+import {roadOrientation} from "../../../src/world/city/vehicleLighting.js";
+import {vehicleInk,vehicleStep,type Vertex} from "./vehicleInk.js";
 
-type Vertex=[number,number,number];
 const cache=new Map<string,Texture>();
 const edge="#192b42",silver="#aec1cf",white="#fff7e7",glass="#245368",lemon="#ffca48";
 const tau=2*Math.PI;
 export function motorPose(textures:Map<string,Texture>,heading:number,model:number,kind?:import("../../../src/world/city/trafficRoutes.js").VehicleKind,door=0) {
-  const x=Math.cos(heading),y=Math.sin(heading),vertical=Math.abs(y)>Math.abs(x);
-  const dir=(vertical?y:x)<0?-1:1;
-  const step=Math.PI/48;
-  const angle=Math.round(Math.atan2(dir*(vertical?x:y),dir*(vertical?y:x))/step)*step;
+  const {vertical,direction:dir,yaw:angle}=roadOrientation(heading);
   const key=turnFrame(textures,model,dir<0,angle,kind,Math.round(door*6)/6);
   return {vertical,texture:textures.get(key)!,lit:textures.get(key+"Lit")};
 }
 
-// Model space is nose, starboard, height. Keep the vertical axis upright
-// and rotate the footprint before projecting it, including the near wheel.
-export function transportArt(kind:string,heading:number,paint=0x2173ad,name="") {
-  const step=Math.round(heading*64/tau+64)%64;
-  const key=[kind,step,paint,name].join(",");
+// Freight has a supplier-specific body in deliveryTruck.ts.
+export function transportArt(kind:string,heading:number,paint=0x2173ad) {
+  const step=vehicleStep(heading);
+  const key=[kind,step,paint].join(",");
   const hit=cache.get(key);
   if(hit) return hit;
-  const bike=kind==="motorbike"||kind==="cycle",rail=kind==="metro",lorry=kind==="truck";
+  const bike=kind==="motorbike"||kind==="cycle";
   const jet=kind==="jet",heli=kind==="helicopter",plane=jet||heli||kind==="flight";
   const W=bike?120:plane?368:216,H=Math.round(W*.8);
   const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
-  const c=canvas.getContext("2d")!,color="#"+paint.toString(16).padStart(6,"0");
-  const cs=Math.cos(step*tau/64),sn=Math.sin(step*tau/64);
-  const k=W/(plane?390:bike?170:237);
-  function xy(x:number,y:number,z:number) {
-    const X=cs*x-sn*y,Y=sn*x+cs*y;
-    return [Math.round(W*.5+k*(X-Y)),Math.round(H*.63+k*((X+Y)*.5-z))] as const;
-  }
-  const port=cs-sn>=0?1:-1;
-  const front=cs+sn>=0?1:-1;
-  function poly(col:string,points:Vertex[],line=edge){
-    c.beginPath();for(const p of points)c.lineTo(...xy(...p));
-    c.closePath();c.fillStyle=col;c.fill();if(line){c.strokeStyle=line;c.lineWidth=1.2;c.stroke();}
-  }
-  function dot(col:string,x:number,y:number,z:number,r:number,h=r){
-    c.beginPath();c.ellipse(...xy(x,y,z),r*k,h*k,0,0,tau);c.fillStyle=col;c.fill();
-  }
-  function line(col:string,w:number,...points:Vertex[]) {
-    c.beginPath();for(const p of points)c.lineTo(...xy(...p));c.strokeStyle=col;c.lineWidth=w*k;c.stroke();
-  }
-  function box(a:number,b:number,y:number,w:number,z:number,h:number,side:string,roof:string,end=side) {
-    const near=y+port*w,far=y-port*w,x=front>0?b:a;
-    poly(side,[[a,near,z],[b,near,z],[b,near,h],[a,near,h]]);
-    poly(end,[[x,near,z],[x,far,z],[x,far,h],[x,near,h]]);
-    poly(roof,[[a,near,h],[b,near,h],[b,far,h],[a,far,h]]);
-  }
+  const color="#"+paint.toString(16).padStart(6,"0");
+  const {port,front,poly,dot,line,box}=vehicleInk(canvas,step,W/(plane?390:bike?170:237));
   if(bike){
     const pedal=kind==="cycle";
     for(const x of [-39,39]){
@@ -128,34 +103,22 @@ export function transportArt(kind:string,heading:number,paint=0x2173ad,name="") 
     }
     dot("#ff5741",0,0,49,3);
   } else {
-    const half=rail?87:73,w=rail?18:17;
+    const half=87,w=18;
+    const windows=kind==="metroGlass";
     box(-half,half,0,w,7,15,edge,silver);
     for(const x of [-half+13,-half+30,half-14]) {
       dot(edge,x,port*w,9,9,11);dot(silver,x,port*w,9,5);dot(edge,x,port*w,9,2);
     }
-    if(rail) {
-      box(-half,half,0,w,15,54,white,"#d9e1e8",color);
-      box(-58,58,0,12,55,59,silver,"#b5c1cb");
-      for(let i=0;i<14;i++) {
-        const a=-82+i*12,y=port*w;
-        poly(glass,[[a,y,35],[a+10,y,35],[a+10,y,49],[a,y,49]]);
-        if(i%4===1) line(edge,1,[a,y,17],[a,y,49]);
-      }
-      line(color,7,[-half,port*w,27],[half,port*w,27]);
-    } else {
-      box(-half,28,0,w,15,64,color,white,white);
-      line(lemon,5,[-half,port*w,22],[28,port*w,22]);
-      for(const x of [-70,23])line(white,2,[x,port*w,17],[x,port*w,63]);
-      const base=xy(-20,port*w,40);
-      c.save();c.setTransform(Math.abs(cs-sn)*k,(cs+sn)*port*k*.5,0,k,...base);
-      c.font="900 14px system-ui";c.fillStyle=white;c.textAlign="center";c.fillText(name,0,1,85);
-      c.restore();
-      box(30,72,0,w-1,14,47,white,color);
-      box(43,69,0,w,31,44,glass,silver);
-      dot(white,53,port*w,24,4);
+    box(-half,half,0,w,15,54,white,"#d9e1e8",color);
+    box(-58,58,0,12,55,59,silver,"#b5c1cb");
+    if(windows) canvas.getContext("2d")!.clearRect(0,0,W,H);
+    for(let i=0;i<14;i++) {
+      const a=-82+i*12,y=port*w;
+      poly(windows?"#ffcf82":glass,[[a,y,35],[a+10,y,35],[a+10,y,49],[a,y,49]]);
+      if(!windows && i%4===1) line(edge,1,[a,y,17],[a,y,49]);
     }
-    for(const side of [-1,1]) dot(front>0?"#fff4b2":"#ff533f",front*half,side*11,20,3);
+    if(!windows) line(color,7,[-half,port*w,27],[half,port*w,27]);
   }
-  const texture=Texture.from(canvas,true);
-  texture.source.scaleMode="nearest";cache.set(key,texture);return texture;
+  const texture=spriteFrame(canvas);
+  cache.set(key,texture);return texture;
 }

@@ -1,7 +1,7 @@
 import {linkTraffic} from "./links.js";
 import {airfield} from "./aerodrome.js";
 import {facade} from "./civic.js";
-import type {ActorPose} from "../../../src/world/city/frame.js";
+import type {ActorPose,MotorPose} from "../../../src/world/city/frame.js";
 import {Container,Graphics,Sprite,Text,Texture} from "pixi.js";
 import type {Point} from "../../../src/protocol.js";
 import {companies,landmarks,extent,avenues,outer,islands,crossings,metroStops,terminals,lane} from "../../../src/world/city/archipelago.js";
@@ -11,11 +11,11 @@ import {projectWorldPoint,streetDepth} from "./projection.js";
 import {avenueVehicle,trainTrack} from "../../../src/world/city/outerLoop.js";
 import {bend,follow} from "../../../src/world/city/voyage.js";
 import {facingRow} from "./wardrobe.js";
-import {turnFrame} from "./atlas.js";
-import {motorPose,transportArt} from "./vehicleKit.js";
+import {transportArt} from "./vehicleKit.js";
 import type {loadDolls} from "./dolls.js";
 import {fixedInk,ellipse} from "./ink.js";
 import {glow} from "./nightFX.js";
+import {roadLamps} from "./roadLamps.js";
 import {vesselTexture} from "./vessels.js";
 
 const project=(p:Point,z=0)=>projectWorldPoint(p,TOWN_SQUARE_HEIGHT,z);
@@ -218,9 +218,12 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
   let portArt:ReturnType<typeof terminalsArt>|undefined;
   let current="",animate:ReturnType<typeof terminalsArt>|undefined;
   const props:{at?:Point;root:Container;light:Container;art?:Sprite}[]=[];
-  const crossingLights:{at:Point;lamp:Graphics;vertical:boolean}[]=[];
-  const signals:{east:Graphics;north:Graphics}[]=[];
+  const crossingLights:{at:Point;root:Container;lamp:Graphics;vertical:boolean}[]=[];
+  const signals:{at:Point;root:Container;east:Graphics;north:Graphics}[]=[];
+  const trees:Sprite[]=[];
+  const snowfield=fixedInk(),slush=fixedInk();
   const fleet=new Map<string,Sprite>();
+  const trainEnds=new Map<number,ReturnType<typeof roadLamps>>();
   const brands=new Map<string,{day:Texture;night:Texture}>();
   function brand(name:string,color:number) {
     const label=name.replace(/ East$/,"");
@@ -251,6 +254,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       if(lane(x) || lane(y) || x>82 && x<156 && (y>82 && y<156 || loadingStreets.some(s=>Math.abs(s-y)<7))) continue;
       if((x*y+x+y)%7===2) {
         const tree=depth.addChild(new Sprite(textures.get((x+y)%3?"tree":"pink")));
+        trees.push(tree);
         tree.zIndex=streetDepth({x,y},4);
         tree.anchor.set(.5,.93);tree.position.copyFrom(project({x,y}));
         tree.scale.set(160/tree.texture.width);
@@ -276,6 +280,10 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
         for(let k=0;k<5;k++) slab(land,x-.88+k*.4,y-1.78,.22,.26,0xffca65);
       }
     }
+    // The same retained snowpack covers all islands. Treated avenues
+    // keep a thinner layer so crossings and lane markings stay legible.
+    ground.addChild(snowfield);
+    slab(snowfield,0,0,extent,extent,0xf6fbff);
     const network=[10,...avenues,230];
     for(const vertical of [true,false]) for(const road of network) {
       yield;
@@ -296,8 +304,10 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       const mast=signal.addChild(fixedInk());
       mast.rect(p.x-4,p.y-127,8,129).rect(p.x-27,p.y-151,54,43).fill(ink);
       const lamp=(offset:number)=>signal.addChild(new Graphics().circle(p.x+offset,p.y-129,9).fill(0xffffff));
-      signals.push({east:lamp(-12),north:lamp(12)});
+      signals.push({root:signal,at:p,east:lamp(-12),north:lamp(12)});
     }
+    ground.addChild(slush);
+    slab(slush,0,0,extent,extent,0xe3f0fc);
     for(const road of network) for(const v of [false,true]) for(const a of crossings) {
       if(a===crossings[0]) yield;
       const side=v && road===120 && loadingStreets.some(s=>Math.abs(s-a-1.65)<1.5)?-1:1;
@@ -306,7 +316,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       signal.zIndex=streetDepth(pos,3);
       signal.addChild(fixedInk()).rect(at.x-3,at.y-68,6,68).rect(at.x-12,at.y-82,24,29).fill(ink);
       const lamp=signal.addChild(new Graphics().circle(at.x,at.y-68,8).fill(0xffffff));
-      crossingLights.push({at,lamp,vertical:v});
+      crossingLights.push({at,root:signal,lamp,vertical:v});
     }
     for(const {x,y} of lampSites()) {
       yield;
@@ -390,7 +400,7 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
   let links:ReturnType<typeof linkTraffic>|undefined;
   const facing=new Map<string,number>();
   type Walker=Point & {id:string;name:string;role:string;dx:number;dy:number};
-  const render=(city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number,town:Container,motors?:import("../../../src/world/city/frame.js").MotorPose[])=>{
+  const render=(city:string,clock:number,focus:Point,w:number,h:number,walkers:Walker[],arrivals:ActorPose[],tint:number,lights:number,town:Container,motors?:MotorPose[],wet=0,cover=0)=>{
     root.visible=outer(city);
     const air=project(terminals(city).air),port=project(terminals(city).port);
     const near=(p:Point,pad=400)=>Math.abs(p.x-focus.x)<w+pad && Math.abs(p.y-focus.y)<h+pad;
@@ -402,9 +412,11 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       portArt??=terminalsArt(harbour,city,dolls);
       portArt(s,city,showAir);
     }
-    links??=linkTraffic(town,depth,textures,dolls);
-    links(city,s,near,tint,lights,motors);
-    if(!root.visible) return;
+    links??=linkTraffic(town,depth,upper,textures,dolls);
+    if(!root.visible) {
+      links(city,s,near,tint,lights,motors,[],[],wet);
+      return;
+    }
     if(!current) {
       // A reconnect can start at the destination without an approach.
       const scene=pending??build(city);
@@ -413,6 +425,9 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
     }
     const theme=islands.find(i=>i.id===city)!;
     ground.tint=tint;
+    snowfield.visible=slush.visible=cover>0;
+    snowfield.alpha=.81*cover;
+    slush.alpha=.21*cover;
     animate?.(s,city,showAir);
     for(const item of props) {
       item.root.visible=near(item.at??item.root,item.art?650:330);
@@ -420,11 +435,14 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       item.light.visible=item.root.visible && lights>0;
       item.light.alpha=lights;
     }
-    for(const {at,lamp,vertical} of crossingLights) {
-      lamp.visible=near(at,90);
-      if(lamp.visible) lamp.tint=walkSignal(s,vertical)?0x44ff98:0xff4a3d;
+    for(const tree of trees) tree.visible=near(tree,300);
+    for(const {at,root,lamp,vertical} of crossingLights) {
+      root.visible=near(at,100);
+      if(root.visible) lamp.tint=walkSignal(s,vertical)?0x44ff98:0xff4a3d;
     }
     for(const signal of signals) {
+      signal.root.visible=near(signal.at,176);
+      if(!signal.root.visible) continue;
       signal.east.tint=green(s,false)?0x4eff95:0xff4233;
       signal.north.tint=green(s,true)?0x4eff95:0xff4233;
     }
@@ -448,25 +466,13 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       view.tint=tint;
       return view;
     }
-    function motor(id:string,p:Point & {heading:number},model:number,kind?:"bus"|"taxi",z=0) {
-      if(!near(project(p,z))) return;
-      const {texture,vertical,lit}=motorPose(textures,p.heading,model,kind);
-      const width=kind==="bus"?350:190;
-      sprite(id,p,()=>texture,width,vertical,z,z>0);
-      if(lit && lights>0) {
-        const window=sprite("lit/"+id,p,()=>lit,width,vertical,z,z>0);
-        if(window) {window.tint=0xffffff;window.alpha=lights;window.zIndex+=.1;}
-      }
-    }
+    const extra:MotorPose[]=[],skyway:MotorPose[]=[];
     if(!motors) for(const road of avenues) for(const vertical of [false,true]) for(const side of [-1,1]) {
       for(let lane=0;lane<4;lane++) for(let k=0;k<6;k++) {
         const p=avenueVehicle(s,vertical,side,road,lane,k);
         const id=[road,vertical,side,lane,k].join();
-        if(lane===3 || lane===1 && k%2===0) {
-          const bike=lane===3;
-          const vehicle=sprite(id,p,()=>transportArt(bike?"cycle":"motorbike",p.heading,[0x1a4773,0xc64239,0x417253][k%3]),bike?110:142);
-          if(vehicle) vehicle.anchor.y=.63;
-        } else motor(id,p,(k*7+lane+road)%37,lane===2?"bus":undefined);
+        const kind=lane===3?"cycle":lane===1 && k%2===0?"motorbike":lane===2?"bus":"private";
+        extra.push([id,p.x,p.y,p.heading,kind,(k*7+lane+road)%37,1]);
       }
     }
     for(const side of [1,-1]) for(let i=0;i<12;i++) {
@@ -474,21 +480,39 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
       const p=follow(skyRoad,side>0?d:1-d);
       if(side<0) p.heading+=Math.PI;
       p.x-=Math.sin(p.heading)*.82;p.y+=Math.cos(p.heading)*.82;
-      motor("express"+side+"/"+i,p,i,undefined,145);
+      skyway.push(["express"+side+"/"+i,p.x,p.y,p.heading,"private",i,1]);
     }
     for(let n=-1;n<=1;n++) {
       const p=shuttle(s,n*3.23);
       const carriage=sprite("metro"+n,p,()=>transportArt("metro",p.heading),280,false,222,true);
-      if(carriage) carriage.anchor.y=.63;
-    }
-    if(!motors) for(const [i,c] of companies.entries()) {
-      const v=deliveryAt(i,s);
-      sprite("delivery"+i,v,()=>transportArt("truck",v.side<0?Math.PI:0,c.brand,c.supplier),282);
-      if(v.parked) {
-        const p={x:v.x+1.55,y:v.y-.62-1.45*Math.sin(v.progress*Math.PI)};
-        sprite("box"+i,p,()=>vesselTexture("crate"),39,false,17);
-        sprite("loader"+i,p,()=>dolls("loader"+i,"cashier",0,Math.floor(s*8)%6),78);
+      if(carriage) {
+        carriage.anchor.y=.63;
+        if(lights) {
+          const windows=sprite("metroGlass"+n,p,()=>transportArt("metroGlass",p.heading),280,false,222,true)!;
+          windows.anchor.y=.63;windows.tint=0xffffff;windows.alpha=lights;
+        }
       }
+      if(n===0) continue;
+      let rig=trainEnds.get(n);
+      if(!rig && carriage) {
+        rig=roadLamps(upper);
+        upper.addChild(rig.lamps);
+        trainEnds.set(n,rig);
+      }
+      if(rig) {
+        rig.update(carriage?lights:0,wet);
+        if(carriage && lights) {
+          rig.orient("metro",p.heading,280);
+          rig.beams.position.copyFrom(carriage.position);
+          rig.lamps.position.copyFrom(carriage.position);
+          if(n<0) rig.beams.visible=false;
+          if(n!==p.dir) rig.lamps.visible=false;
+        }
+      }
+    }
+    if(!motors) for(const i of companies.keys()) {
+      const v=deliveryAt(i,s);
+      extra.push(["delivery"+i,v.x,v.y,v.side<0?Math.PI:0,"truck",i,v.parked?0:1,v.parked?v.progress:undefined]);
     }
     for(let i=0;i<110;i++) {
       const p=islandWalker(i,s);
@@ -497,23 +521,16 @@ export function metropolis(parent:Container,textures:Map<string,Texture>,dolls:A
     }
     for(const a of arrivals) {
       if(a.action==="transfer") {
-        if(a.sprite==="ownedcar") {
-          const pose=motorPose(textures,Math.atan2(a.dy??0,a.facing),a.vehicleModel??0);
-          const car=sprite(a.id,a,()=>pose.texture,226,pose.vertical);
-          if(car && lights>0 && pose.lit) {
-            const glowCar=sprite("light/"+a.id,a,()=>pose.lit!,226,pose.vertical);
-            if(glowCar) {glowCar.tint=0xffffff;glowCar.alpha=lights;}
-          }
-          continue;
-        }
-        const role=a.sprite==="bus"?"bus":a.sprite==="police"?"police":"taxi";
-        const car=sprite(a.id,a,()=>textures.get(turnFrame(textures,0,a.facing<0,0,role))!,role==="bus"?350:186,!!a.dy);
-        if(car) car.alpha=Math.min(1,a.phase,92-a.phase);
+        const owned=a.sprite==="ownedcar";
+        const kind=owned?"private":a.sprite==="bus"?"bus":a.sprite==="police"?"police":"taxi";
+        const angle=owned?Math.atan2(a.dy??0,a.facing):a.dy?a.facing*Math.PI/2:a.facing<0?Math.PI:0;
+        extra.push([a.id,a.x,a.y,angle,kind,a.vehicleModel??0,owned?0:1]);
       } else {
         const person=sprite(a.id,a,()=>dolls(a.id,a.sprite,facingRow(a.facing,a.dy??a.facing),a.action==="walk"?Math.floor(a.phase*8)%6:0),78);
         if(person) person.alpha=a.opacity??1;
       }
     }
+    links(city,s,near,tint,lights,motors,extra,skyway,wet);
     for(const a of walkers) {
       const z=bridgeHeight(a);
       const row=facingRow(a.dx-a.dy,a.dx+a.dy,facing.get(a.id));

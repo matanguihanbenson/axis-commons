@@ -44,7 +44,9 @@ function approach(road:RoadBand,center:number,sign:number) {
   const cached=lines.get(sign*center);
   if (cached!==undefined) return cached;
   const edge=crossEdge(road,center);
-  let buffer=edge;
+  // A returning truck uses the full width of the narrow loading street
+  // until it straightens out. Keep the opposite queue behind its tail.
+  let buffer=road.sidewalk ? edge+profiles.truck.length/2 : edge;
   for (const crossing of road.crossings) {
     const d=(center-crossing)*sign;
     if (d>=edge && d<edge+profiles.bus.length+crossingMargin)
@@ -156,11 +158,13 @@ function curbTurn(owner:TrafficVehicle) {
     owner.direction*turn.direction*(owner.road.vertical?-1:1)>0?turn:undefined;
 }
 function parallelTurns(a:TrafficVehicle,b:TrafficVehicle) {
-  const t=curbTurn(a),u=curbTurn(b);
-  if(!t || !u || !sameStreet(a.road,b.road) || !sameStreet(t.road,u.road)) return false;
+  const t=a.journey?.turns[0],u=b.journey?.turns[0];
+  if(!t || !u || !a.road.edge || a.road.sidewalk || t.road.sidewalk ||
+    !sameStreet(a.road,b.road) || !sameStreet(t.road,u.road)) return false;
   // Opposite corners are independent. On the same corner, the lanes
   // must stay in the same lateral order through the entire bend.
-  if(a.direction!==b.direction) return true;
+  if(a.direction!==b.direction) return !!curbTurn(a) && !!curbTurn(b);
+  if(t.direction!==u.direction) return false;
   const lateral=(r:RoadBand)=>Math.abs(r.lastLaneY-r.centerY);
   const delta=lateral(a.road)-lateral(b.road);
   return Math.abs(delta)>sweepClearance(a,b) && Math.abs(delta-(lateral(t.road)-lateral(u.road)))<.001;
@@ -179,7 +183,8 @@ function separateLanes(owner:TrafficVehicle,other:TrafficVehicle) {
 const waitingSince=new WeakMap<TrafficVehicle,number>();
 // Reserve the turn before reaching the zebra stripes. Opposing drivers
 // already inside the junction keep priority until their rear has cleared.
-function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<TrafficVehicle,number>,now:number) {
+function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<TrafficVehicle,number>,now:number,
+    holds:Map<TrafficVehicle,number>) {
   const route=car.journey,turn=route?.turns[0];
   if (!route || !turn || route.reserved) return Infinity;
   const intersect=turn.road.centerY;
@@ -191,7 +196,9 @@ function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<TrafficV
   if(gap<=1.5 && !waitingSince.has(car)) waitingSince.set(car,now);
   if(redLight(car.road,intersect,now)) return stop;
   for(const [owner,at] of locks) if(at===key && !parallelTurns(car,owner)) return stop;
+  for(const [owner,at] of holds) if(at===key && !parallelTurns(car,owner)) return stop;
   if(gap>1.5) return Infinity;
+  let clearing=false;
   for(const v of fleet) {
     if(v===car || v.state==="depot" || (!sameStreet(v.road,turn.road) && !sameStreet(v.road,car.road))) continue;
     if(v.road===car.road && v.direction===car.direction && (v.x-car.x)*car.direction>0 &&
@@ -199,11 +206,18 @@ function turnSignal(car:TrafficVehicle,fleet:TrafficVehicle[],locks:Map<TrafficV
     if(locks.get(v)===key || separateLanes(car,v)) continue;
     const center=sameStreet(v.road,turn.road)?car.road.centerY:intersect;
     const d=(center-v.x)*v.direction;
-    if(committed(v,center)) return stop;
+    if(committed(v,center)) clearing=true;
     // A truck turning off a short loading street sweeps across the
     // outer lanes before aligning with the receiving lane.
     const merge=v.road===turn.road || car.road.sidewalk && sameStreet(v.road,turn.road);
     if(merge && v.direction===turn.direction && d<=0 && -d<turnInset(car)+(car.length+v.length)/2+1.4) return stop;
+  }
+  // A driver waiting across traffic can miss every green if new vehicles
+  // enter while the last tail clears. Hold the conflicting stop lines on
+  // the next green. An occupied exit still takes precedence over this hold.
+  if(clearing) {
+    if(car.road.edge && now-waitingSince.get(car)!>=8000) holds.set(car,key);
+    return stop;
   }
   waitingSince.delete(car);
   route.reserved=true;
@@ -219,7 +233,7 @@ function lockLimit(car:TrafficVehicle,locks:Map<TrafficVehicle,number>) {
     if(separateLanes(owner,car)) continue;
     const center=sameStreet(car.road,owner.road)?turning.road.centerY:owner.road.centerY;
     const d=(center-car.x)*car.direction-car.length/2;
-    if(d>0 && d<19) limit=Math.min(limit,Math.max(0,d-stopOffset(car,center)));
+    if(d>0 && d<19 && !committed(car,center)) limit=Math.min(limit,Math.max(0,d-stopOffset(car,center)));
   }
   return limit;
 }
@@ -394,7 +408,9 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   const requests=fleet.filter(v=>v.journey?.turns.length && !v.journey.reserved &&
     (v.journey.turns[0].road.centerY-v.x)*v.direction<24);
   if(requests[0]?.road.edge) requests.sort((a,b)=>(waitingSince.get(a)??now)-(waitingSince.get(b)??now));
-  for(const v of requests) turns.set(v,turnSignal(v,fleet,locks,now));
+  const holds=new Map<TrafficVehicle,number>();
+  for(const v of requests) turns.set(v,turnSignal(v,fleet,locks,now,holds));
+  for(const [v,key] of holds) locks.set(v,key);
   // All vehicles in a lane see the same signals. Compute red lights and
   // occupied intersections once per lane, not for each pair of drivers.
   const signals=new Map<RoadBand,number[]>();

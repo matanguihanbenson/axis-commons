@@ -7,17 +7,39 @@ export async function roundTrip(windows,until,results,label) {
   const read=()=>both("probe.read()");
   const save=()=>writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
   const shots=new Set();
-  const measure=async phase=>{
+  const paced=process.argv.includes("--sampled");
+  const capture=paced || process.argv.includes("--screenshots");
+  const tail=[],pending=[[],[]],totals=[[],[]];
+  results.slowFrames=[];
+  results.captured=capture;
+  results.pacedBetweenSamples=paced;
+  const drain=async()=>{
     const logs=await both("probe.take()");
-    for(const [i,log] of logs.entries()) {
+    for(const [i,rows] of logs.entries()) {
+      for(const r of rows) {
+        if(!paced && (!r.visible || r.cap || results.continuousStorm && !/Night.*Rain/.test(r.weather)))
+          throw Error("Invalid continuous sample "+players[i]+" "+JSON.stringify(r));
+        if(tail[i] && r.visible && tail[i].visible) {
+          const gap=r.at-tail[i].at;
+          pending[i].push({gap,stage:r.stage,weather:r.weather});
+          totals[i].push(gap);
+          if(gap>=100) results.slowFrames.push({player:players[i],gap,...r});
+        }
+        tail[i]=r;
+      }
+    }
+  };
+  const measure=async phase=>{
+    await drain();
+    for(const [i,log] of pending.entries()) {
       const samples=new Map();
-      for(let j=1;j<log.length;j++) {
-        const r=log[j],last=log[j-1];
-        if(!r.visible || !last.visible) continue;
+      for(const r of log) {
         const key=[r.stage||"street",/Night.*Rain/.test(r.weather)?"rainy night":"other"].join(" / ");
         if(!samples.has(key)) samples.set(key,[]);
-        samples.get(key).push(r.at-last.at);
+        samples.get(key).push(r.gap);
       }
+      log.length=0;
+      if(paced) tail[i]=undefined;
       for(const [stage,gaps] of samples) {
         const ms=gaps.reduce((s,t)=>s+t,0);
         gaps.sort((a,b)=>a-b);
@@ -33,20 +55,38 @@ export async function roundTrip(windows,until,results,label) {
   await both("probe.take().length");
   await wait(5000);
   await measure("plaza");
-  // Keep measurements uncapped. On memory-constrained machines the two
-  // windows may share the GPU at low cadence between measured intervals.
-  const paced=process.argv.includes("--sampled");
+  // Include ordinary play in the same continuous log as both road legs.
+  // Walk to adjacent tiles so both bookings can use nearby pickups.
+  if(!paced) {
+    const curb=[{x:38,y:43},{x:39,y:43}];
+    const before=await read();
+    await Promise.all(windows.map((p,i)=>p("probe.walk("+JSON.stringify(curb[i])+")")));
+    await until(async()=>(await read()).every((r,i)=>r.x===curb[i].x && r.y===curb[i].y),
+      "both players walking to the park pavement",60000);
+    results.walk=before.map((r,i)=>Math.hypot(r.x-curb[i].x,r.y-curb[i].y));
+    if(results.walk.some(d=>d<1)) throw Error("Missing walk");
+    await measure("walk");
+    const scales=[[],[]];
+    for(const sign of [1,1,1,-1,-1,-1,-1,-1,1,1]) {
+      await both("probe.zoom("+sign+")");
+      await wait(800);
+      (await read()).forEach((r,i)=>scales[i].push(r.scale));
+    }
+    results.zoom=scales.map(s=>[Math.min(...s),Math.max(...s)]);
+    if(results.zoom.some(([a,b])=>!(b/a>1.45))) throw Error("Missing zoom");
+    await measure("zoom");
+  }
   const speeds=async cap=>{if(paced) await both("probe.cap("+cap+")");};
   const samples=new Set();
-  results.pacedBetweenSamples=paced;
   await speeds(5);
   const route=async(mode,to,target)=>{
     samples.clear();
     await both("probe.voyage("+JSON.stringify({kind:"voyage",mode,to,target})+")");
     const began=[false,false],crossed=[false,false],arrived=[false,false];
-    let last="",next=0;
+    let last="",next=0,flush=0;
     try {
       await until(async()=>{
+        if(!paced && Date.now()>=flush) {await drain();flush=Date.now()+10000;}
         const rows=await read();
         const stage=rows.map(r=>r.stage||r.place).join("/");
         if(last!==stage || Date.now()>next) {
@@ -70,7 +110,7 @@ export async function roundTrip(windows,until,results,label) {
           await speeds(5);
         }
         const r=rows[0];
-        if(r.stage && (!r.stage.includes("passage") || r.u>.28 && r.u<.8)) {
+        if(capture && r.stage && (!r.stage.includes("passage") || r.u>.28 && r.u<.8)) {
           const name=mode+"-"+r.stage.replaceAll(" ","-");
           if(!shots.has(name)) {
             shots.add(name);
@@ -90,7 +130,7 @@ export async function roundTrip(windows,until,results,label) {
   // passenger, schedule the truck, or include screenshot time in FPS.
   const player=windows[0];
   const deadline=Date.now()+60000;
-  while(Date.now()<deadline) {
+  while(capture && Date.now()<deadline) {
     const bay=await player("probe.city.motors?.find(m=>m[4]==='truck' && m[7]!=null && m[7]<.7 && (m[1]===105 || m[1]===144))");
     if(bay) {
       console.log("Checking receiving bay",bay);
@@ -103,5 +143,16 @@ export async function roundTrip(windows,until,results,label) {
     await wait(500);
   }
   await route("taxi","town-square",{x:38,y:38});
+  if(!paced) {
+    results.total=totals.map((gaps,i)=>{
+      gaps.sort((a,b)=>a-b);
+      const ms=gaps.reduce((s,t)=>s+t,0);
+      return {member:players[i],seconds:ms/1000,frames:gaps.length,fps:gaps.length*1000/ms,
+        p95ms:gaps[Math.ceil(gaps.length*.95)-1],p99ms:gaps[Math.ceil(gaps.length*.99)-1],
+        worstMs:gaps.at(-1),over100ms:gaps.filter(g=>g>=100).length};
+    });
+    console.log(results.total);
+    save();
+  }
   console.log("Two browser round trip complete",label);
 }

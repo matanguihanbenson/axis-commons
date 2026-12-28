@@ -51,14 +51,18 @@ const light=[
 // The live host supplies one UTC calendar date to every district. Keep
 // the playable daylight cycle independent from the seasonal calendar.
 // Local weather fixtures can still traverse a whole year with only a clock.
-export function climateAt(ms:number,date?:string) {
+export type Surface={water:number;snow:number};
+export function climateAt(ms:number,date?:string,surface?:Surface,elapsed=0) {
   const minute=date?(Number(date.slice(5,7))-1)*1440+(ms/1000+480)%1440:
     (ms%YEAR_MS/1000+2*1440+480)%yearMinutes;
   const index=Math.floor(minute);
   const air=conditions(minute);
   const {month,hour,weather}=air;
   const season=seasons[Math.floor(((month+1)%12)/3)];
-  const {water,snow}=deposit(ground[index].water,ground[index].snow,conditions(index),(minute-index)/60);
+  // Live streets retain accumulation across midnight and calendar changes.
+  // Unseeded fixtures can still sample a forecast directly at any time.
+  const {water,snow}=surface?deposit(surface.water,surface.snow,air,elapsed/HOUR):
+    deposit(ground[index].water,ground[index].snow,conditions(index),(minute-index)/60);
   const wet=clamp(water/2.2),cover=clamp(snow/18);
   // Approximate treated traffic lanes. Snow remains deepest at the edges.
   const grip=(1-.24*wet)*(1-.46*cover);

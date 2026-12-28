@@ -1,4 +1,5 @@
-import {Texture} from "pixi.js";
+import type {Texture} from "pixi.js";
+import {spriteFrame} from "./spritePages.js";
 
 export type Species="ray"|"turtle"|"tang"|"butterfly"|"clown";
 const frames=new Map<string,Texture>();
@@ -13,7 +14,7 @@ export function marineFrame(species:Species,phase:number) {
   if(existing) return existing;
   const canvas=document.createElement("canvas");
   canvas.width=112;canvas.height=76;
-  const c=canvas.getContext("2d")!;
+  const c=canvas.getContext("2d",{willReadFrequently:true})!;
   c.translate(56,38);
   const wave=Math.sin(frame*tau/12),sweep=Math.cos(frame*tau/12);
   function path(color:string,points:number[],stroke="") {
@@ -89,8 +90,7 @@ export function marineFrame(species:Species,phase:number) {
     oval(15,-4,4,4,"#ffe5ae");oval(16,-4,3,3,outline);dot(16,-6,"#ffffff",2);
     dot(20,3,outline,2);dot(22,2,outline,2);
   }
-  const texture=Texture.from(canvas,true);
-  texture.source.scaleMode="nearest";
+  const texture=spriteFrame(canvas);
   frames.set(key,texture);
   return texture;
 }

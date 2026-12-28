@@ -199,7 +199,27 @@ The water surface is translucent over the passage. The tunnel lighting, glass ri
 
 Street props, pedestrians, buildings, vehicles and their lighting use ground contact for draw order. Portals have a raised canopy and separate posts. Bridge pedestrians cross above traffic. Stores have marked receiving bays and a gap through the median where their service street crosses the avenue.
 
-Run `npm run build` then `node scripts/two-player-fps.mjs --islands --bundle --rain --sampled` for the local Liwasan to Westhaven round trip. The fixture starts in rain and lets the forecast advance normally. Two 1280 by 800 game windows run uncapped during measurement intervals. Between intervals the test caps rendering at five frames per second. The host still advances the full city. Frame samples, screenshots and traffic observations are written under `dist/checks`. The traffic observer checks estimated oriented vehicle bodies on active streets, including turns. It excludes parking maneuvers, ramps and vehicles inside a portal. Long waits are reported separately from contacts.
+### Continuous rainy-night test, D-137 and D-138
+
+Run `npm run build` then `node --expose-gc scripts/two-player-fps.mjs --islands --bundle --rain`. The isolated fixture holds the forecast at rainy 20:30 on the server and both 1280 by 800 clients. The simulation, traffic and dispatch clocks advance normally. Each client logs every rendered frame after both players connect. The test rejects hidden clients, frame caps and changes out of the rainy night. Reports stay under `dist/checks`. Use `node scripts/truck-check.mjs` to check truck frames and day and night road lighting. Set `CHROME_PATH` to an installed Chromium executable if needed.
+
+The 24 December run used Chromium Headless Shell on Intel UHD. Each initial snapshot had 323 actor records and 628 city vehicle records including 370 active vehicles. The normal full island fleet and regional traffic remained enabled. Both clients walked, zoomed from about 0.26 to 0.78, rode a bus to Westhaven and took separate taxis back. The readings include ordinary waits, both crossings and stage transitions.
+
+| Full 479-second session | Ana | Ben |
+| --- | ---: | ---: |
+| Mean FPS | 48.2 | 48.5 |
+| Walking FPS | 42.2 | 42.4 |
+| Zooming FPS | 48.3 | 48.5 |
+| Outbound glass passage FPS | 37.8 | 37.8 |
+| 95th percentile frame gap | 33.2 ms | 32.8 ms |
+| Longest gap | 1,782.6 ms | 1,788.4 ms |
+| Gaps of at least 100 ms | 238 | 236 |
+
+Both worst gaps occurred on the approach to a transit. The 60 FPS goal remains open. The traffic file contained 951 observations and 18 unloading events. No estimated body contacts, negative bumper clearances or reverse movements were detected in the observed street traffic. Of 75 waits over 90 simulation seconds, 72 ended before the last recorded observation. This sampled monitor excludes parking maneuvers, ramps and vehicles inside a portal. It writes a report every ten simulated seconds. Results cannot rule out a brief overlap or certify that every queue cleared.
+
+### Earlier sampled test, D-136
+
+The historical `--sampled` test below used nine-second intervals, capped both clients at five FPS between samples and let the forecast advance. The fixture now holds the weather for the complete trip.
 
 The 22 December 2026 Chromium run used Intel UHD Graphics. Both players rode the bus to Westhaven and took separate taxis back to Liwasan. The destination scene is prepared in small batches during the approach. The 9-second crossing sample included the chart change.
 

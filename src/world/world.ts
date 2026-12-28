@@ -1,4 +1,5 @@
 import {passengers} from "./city/islandLinks.js";
+import {readCheckpoint,type Checkpoint} from "./checkpoint.js";
 import {RoadNetwork} from "./city/roadNetwork.js";
 import {regionalTraffic} from "./city/freight.js";
 import {bridgeHeight} from "./city/islandSchedule.js";
@@ -117,12 +118,17 @@ export class World {
   readonly cars=new PlayerCars();
   private readonly cards=new Map<string,number>();
 
-  private transfer(id:string,place:string,at:Point) {
+  private placeMap(place:string) {
     const room=inside(place);
     if(room && !this.maps.has(place)) this.maps.set(place,interiorMap(room));
     const deck=deckAt(place);
     if(deck && !this.maps.has(place)) this.maps.set(place,deckMap(deck));
-    const map=this.maps.get(place)!;
+    return this.destination(place);
+  }
+
+  private transfer(id:string,place:string,at:Point) {
+    const map=this.placeMap(place);
+    if(!map) return false;
     const free=this.findAvailableSpawn(map,place,id,at);
     if (!free) return false;
     this.activePaths.delete(id);
@@ -304,6 +310,42 @@ export class World {
     return this.city;
   }
 
+  private walkProgress(id:string,now:number) {
+    const path=this.activePaths.get(id);
+    if(!path) return {at:this.store.getPosition(id),next:undefined};
+    const n=completedWalkSteps(path.stepDurationsMs,now-path.startedAt);
+    return {at:n?path.waypoints[n-1]:path.start,next:path.waypoints[n]};
+  }
+
+  checkpoint():Checkpoint {
+    const members:Checkpoint["members"]=[];
+    const now=this.now();
+    for(const [id,place] of this.memberPlace) {
+      const {at}=this.walkProgress(id,now);
+      if(at) members.push({id,place,position:{x:at.x,y:at.y}});
+    }
+    return {version:1,clock:this.city?.clock??0,surface:this.city?.surface,members};
+  }
+
+  restore(data:unknown) {
+    const saved=readCheckpoint(data);
+    const city=this.streets();
+    city.clock=saved.clock;
+    city.surface=saved.surface;
+    for(const {id,place,position} of saved.members) {
+      if(!this.store.getMember(id)) continue;
+      const room=inside(place);
+      if(room?.unit) {
+        const key=this.residences.view(place,id)[room.b.kind];
+        if(key?.building!==room.b.id || key.unit!==room.unit) continue;
+      }
+      const map=this.placeMap(place);
+      if(!map) continue;
+      this.memberPlace.set(id,place);
+      this.store.setPosition(id,isWalkable(map,position)?{...position}:map.spawn);
+    }
+  }
+
   private isTravelling(memberId:string) {
     const trip=this.passage.players.get(memberId)?.trip;
     return !!trip&&!trip.arrived;
@@ -331,12 +373,8 @@ export class World {
       const row=place==="town-square"?pedestrians:outside.get(place);
       if(!row || this.isTravelling(id) || this.cars.seated(id) || city.bookings.get(id)?.vehicle ||
          city.bookings.get(id)?.platformSlot!==undefined) continue;
-      const path=this.activePaths.get(id);
-      const position=this.store.getPosition(id);
-      if(!position) continue;
-      const n=path?completedWalkSteps(path.stepDurationsMs,now-path.startedAt):0;
-      const here=path?(n?path.waypoints[n-1]:path.start):position;
-      for(const p of [here,path?.waypoints[n]])
+      const {at,next}=this.walkProgress(id,now);
+      for(const p of [at,next])
         if(p && (row===pedestrians || !bridgeHeight(p))) row.push(p);
     }
     let changed=false;
@@ -361,8 +399,8 @@ export class World {
     const station=stationFor(place);
     const deck=deckAt(place);
     if(outer(place)) {
-      const {clock,date}=this.streets();
-      return {type:"hall",place,clock,date,serverNow:this.now(),motors:this.roads.poses(place),
+      const {clock,date,surface}=this.streets();
+      return {type:"hall",place,clock,date,surface,serverNow:this.now(),motors:this.roads.poses(place),
         actors:[...passengers(place,clock),...this.cars.islandCars(place)]};
     }
     if (!station && !deck && !inside(place)) return;
@@ -823,7 +861,11 @@ export class World {
     if (!member) {
       return fail("Unknown member.");
     }
-    if (this.cars.seated(memberId) || this.passage.players.has(memberId) && this.memberPlace.has(memberId)) return this.reconnect(memberId);
+    if (this.cars.seated(memberId) ||
+        (this.memberPlace.has(memberId) && (!placeId || this.passage.players.has(memberId)))) {
+      if(this.activePaths.has(memberId)) this.stop(memberId);
+      return this.reconnect(memberId);
+    }
     if(placeId && outer(placeId)) return fail("Arrive by a scheduled service.");
     if(placeId && inside(placeId)) return fail("Enter through the building door.");
     const spawnPlaceId = placeId && this.maps.has(placeId) ? placeId : this.defaultPlaceId;

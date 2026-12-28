@@ -1,110 +1,22 @@
 // npm run build && node scripts/two-player-fps.mjs [--rain] [--ride-only] [--bundle] [--before] [--profile] [--islands] [--sampled]
 // Isolated Vite and world processes; no probes or clock controls ship in the game.
-import { spawn } from "node:child_process";
+import {startBrowser,connect,until,errors} from "./test-browser.mjs";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { build, createServer, preview } from "vite";
-import WebSocket from "ws";
 import { testWorld } from "./local-fixture.mjs";
 
 import {roundTrip} from "./island-playtest.mjs";
+import {storm} from "./storm.mjs";
 const islands=process.argv.includes("--islands");
 const rideOnly=process.argv.includes("--ride-only");
 const bundled=process.argv.includes("--bundle");
 const profiling=process.argv.includes("--profile");
 const rain=process.argv.includes("--rain");
 const label=(islands?"islands-":rideOnly?"bus-":"")+(bundled?"bundle-":"")+(profiling?"profile-":"")+(process.argv.includes("--before")?"before":"after")+"-"+(rain?"rain":"day");
-const profile=resolve("dist/checks/fps-browser");
-const chromePath=process.env.CHROME_PATH || "C:/Users/werk/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe";
-const results={label,viewport:[1280,800],graphics:[],samples:[]};
-const errors=[];
-async function until(test,message,timeout=90000) {
-  const end=Date.now()+timeout;
-  while(Date.now()<end) {
-    if(errors.length) throw Error(errors.join("\n"));
-    if(await test()) return;
-    await wait(160);
-  }
-  throw Error("Timed out waiting for "+message);
-}
-
-function startBrowser() {
-  const child=spawn(chromePath,["--headless=new","--enable-gpu","--enable-unsafe-swiftshader","--no-first-run","--disable-extensions",
-    "--disable-background-timer-throttling","--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding",
-    "--remote-debugging-port=0","--user-data-dir="+profile,"--window-size=1280,800","about:blank"],
-    {stdio:["ignore","ignore","pipe"],windowsHide:true});
-  let url="";
-  child.stderr.on("data",b=>{url ||= b.toString().match(/DevTools listening on (ws:\/\/\S+)/)?.[1]??"";});
-  child.on("error",err=>errors.push(err.message));
-  return {child,url:()=>url};
-}
-
-async function connect(url) {
-  const ws=new WebSocket(url);
-  await new Promise((yes,no)=>ws.once("open",yes).once("error",no));
-  const waiting=new Map();
-  ws.on("message",data=>{
-    const msg=JSON.parse(data);
-    if(msg.method==="Runtime.consoleAPICalled" && msg.params.type==="error") console.error(msg.params.args[0]?.description??msg.params.args[0]?.value);
-    if(msg.method==="Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails.exception?.description??"Script error");
-    const op=waiting.get(msg.id);
-    if(op) {
-      waiting.delete(msg.id);
-      clearTimeout(op.timer);
-      if(msg.error) op.no(Error(msg.error.message));else op.yes(msg.result);
-    }
-  });
-  ws.once("close",()=>{
-    for(const op of waiting.values()) {clearTimeout(op.timer);op.no(Error("Test browser closed"));}
-    waiting.clear();
-  });
-  let id=0;
-  function send(method,params={},sessionId) {
-    return new Promise((yes,no)=>{
-      const key=++id;
-      const timer=setTimeout(()=>no(Error("No response from "+method)),120000);
-      waiting.set(key,{yes,no,timer});
-      ws.send(JSON.stringify({id:key,method,params,sessionId}));
-    });
-  }
-  async function open(member,origin) {
-    const targetId=
-      (await send("Target.createTarget",{url:"about:blank",newWindow:true})).targetId;
-    const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
-    const call=(name,params)=>send(name,params,sessionId);
-    await call("Runtime.enable");
-    await call("Network.enable");
-    await call("Network.setCacheDisabled",{cacheDisabled:true});
-    await call("Emulation.setDeviceMetricsOverride",{width:1280,height:800,mobile:false,deviceScaleFactor:1});
-    await call("Page.navigate",{url:origin+"?member="+member});
-    const evaluate=async expression=>{
-      const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
-      if(r.exceptionDetails) throw Error(member+" "+r.exceptionDetails.exception.description);
-      return r.result.value;
-    };
-    evaluate.profile=async start=>{
-      if(start) {
-        await call("Profiler.enable");
-        return call("Profiler.start");
-      }
-      const {profile}=await call("Profiler.stop");
-      await call("Profiler.disable");
-      const counts=new Map();
-      for(const {callFrame:f,hitCount} of profile.nodes) {
-        const name=(f.functionName||"(anonymous)")+" "+f.url.split("/").at(-1).split("?")[0]+":"+(f.lineNumber+1);
-        counts.set(name,(counts.get(name)??0)+hitCount);
-      }
-      return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20);
-    };
-    evaluate.capture=async path=>writeFileSync(path,Buffer.from((await call("Page.captureScreenshot",{format:"png"})).data,"base64"));
-    return evaluate;
-  }
-  return {open,close:async()=>{
-    if(ws.readyState===WebSocket.OPEN) await send("Browser.close").catch(()=>{});
-    ws.close();
-  }};
-}
+const continuousStorm=islands && rain;
+const results={label,viewport:[1280,800],graphics:[],samples:[],continuousStorm};
 
 function inject(source) {
   // Only the isolated benchmark may select test identities in a bundle.
@@ -171,7 +83,8 @@ function inject(source) {
         stage:j?.stage,place:currentPlace,u:j?.u,
         members:members.length,visible:!document.hidden,scale:camera?.scale,ride:trip?.vehicle||"",
         pending:!!trip,booking:trip?.line,driver:trip && !trip.vehicle?frame.calls.find(c=>c.kind==="bus" && c.at===39)?.vehicle:undefined,refusal:refusalsEl.textContent,weather:document.getElementById("almanac").textContent};
-      if(${islands}) log.push({at,clock:row.clock,stage:row.stage,visible:row.visible,weather:row.weather});
+      if(${islands}) log.push({at,clock:row.clock,stage:row.stage,visible:row.visible,weather:row.weather,
+        submit:row.submit,cap:app.ticker.maxFPS,vehicles:frame.cars.length+(frame.motors?.length??0)});
       else if(log.length<5000) log.push(row);
     },undefined,-100);
   `).replace("const crossing=passage.render(", "if(window.probe) window.probe.city=sample; const crossing=passage.render(")
@@ -210,7 +123,9 @@ function stats(log,phase,member) {
   results.samples.push(row);
 }
 
-const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0",FPS_ISLANDS:islands?label:""},["--import","./scripts/fps-setup.mjs"]);
+const imports=continuousStorm?["--import","./scripts/storm-host.mjs"]:[];
+const {server,port}=await testWorld({FPS_SKY:rain?"rain":"day",FPS_ABOARD:rideOnly?"1":"0",FPS_ISLANDS:islands?label:""},
+  [...imports,"--import","./scripts/fps-setup.mjs"]);
 let web,browser,chrome,finishing=false;
 server.once("exit",(code,signal)=>{
   if(!finishing) errors.push("Local game host exited during the run ("+(signal??code)+"). Check its error output.");
@@ -221,7 +136,10 @@ try {
     define:{"import.meta.env.VITE_WS_URL":JSON.stringify("ws://127.0.0.1:"+port)},
     server:{host:"127.0.0.1",port:5196,strictPort:false,hmr:false},
     build:{outDir:resolve("dist/checks/fps-web"),emptyOutDir:false}};
-  const plugins=[{name:"local-fps",enforce:"pre",transform:(s,id)=>id.endsWith("/src/main.ts")?inject(s):undefined}];
+  const plugins=[{name:"local-fps",enforce:"pre",transform:(s,id)=>{
+    if(continuousStorm && id.endsWith("/src/world/city/climate.ts")) return storm(s);
+    if(id.endsWith("/src/main.ts")) return inject(s);
+  }}];
   if(bundled) {
     await build({...config,plugins});
     web=await preview({...config,preview:config.server});
@@ -229,14 +147,16 @@ try {
     web=await createServer({...config,plugins});
     await web.listen();
   }
-  chrome=startBrowser();
+  // Release the finished Vite build before allocating the two GPU contexts.
+  global.gc?.();
+  chrome=startBrowser("fps-browser-"+process.pid);
   await until(()=>chrome.url(),"Chromium",90000);
   browser=await connect(chrome.url());
   const players=["ana","ben"],windows=[];
   for(const id of players) {
     const page=await browser.open(id,web.resolvedUrls.local[0]);
     windows.push(page);
-    await until(()=>page("!!window.probe?.read()"),id+" first city frame",240000);
+    await until(()=>page("!!window.probe?.read()"),id+" first city frame",480000);
     console.log("Joined",id,await page("probe.read()"));
     // Keep the first GPU context idle during the second cold start.
     if(windows.length===1) await page("probe.pause()");

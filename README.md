@@ -2,6 +2,8 @@
 
 Working on this repo: read `AGENTS.md` first.
 
+[Local saves and step-by-step Cloudflare deployment guide](docs/production.md) · The current prototype runs locally. The guide covers secure WebSockets and embedded SQLite.
+
 *A little pixel place to be together.*
 
 **Product and technical proposal · v0.2 · 19 December 2026 · Draft for owner review**

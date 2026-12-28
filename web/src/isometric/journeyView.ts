@@ -1,5 +1,6 @@
 import {Container,Sprite,Texture} from "pixi.js";
 import {glassRoad} from "./glassRoad.js";
+import {roadLamps} from "./roadLamps.js";
 import {channelLength} from "../../../src/world/city/tunnel.js";
 import {islands,type Trip} from "../../../src/world/city/archipelago.js";
 import {itinerary,type View} from "../../../src/world/city/voyage.js";
@@ -34,9 +35,30 @@ export function journeyView() {
 
 export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:Awaited<ReturnType<typeof loadDolls>>) {
   const root=parent.addChild(new Container()),back=root.addChild(new Container());
-  let update:ReturnType<typeof glassRoad>|undefined,axis=-1;
+  let pending:ReturnType<typeof glassRoad>|undefined,axis=NaN;
+  let update:((distance:number,time:number,reduced:boolean)=>void)|undefined;
+  // Start the meshes when the heading is known at boarding. A reconnect
+  // inside the tunnel can still complete the remaining work immediately.
+  function prepare(heading:number,visible:boolean) {
+    const direction=Math.round(heading/(Math.PI/2));
+    if(axis!==direction) {
+      for(const node of [...back.removeChildren(),...roof.removeChildren()]) node.destroy({children:true});
+      axis=direction;
+      update=undefined;
+      pending=glassRoad(back,roof,direction*Math.PI/2);
+    }
+    const deadline=performance.now()+1;
+    while(pending) {
+      const next=pending.next();
+      if(next.done) {update=next.value;pending=undefined;break;}
+      if(!visible && performance.now()>=deadline) break;
+    }
+  }
   const shadow=root.addChild(ellipse(110,44,0x12233a,.33));
-  const body=root.addChild(new Sprite()),lit=root.addChild(new Sprite()),roof=root.addChild(new Container());
+  const rig=roadLamps(root);
+  const body=root.addChild(new Sprite()),lit=root.addChild(new Sprite());
+  root.addChild(rig.lamps);
+  const roof=root.addChild(new Container());
   const vehicle=parent.addChild(new Container()),vehicleShadow=vehicle.addChild(ellipse(110,44,0x12233a,.3));
   const vehicleBody=vehicle.addChild(new Sprite()),vehicleLit=vehicle.addChild(new Sprite());
   return (v:View|undefined,clock:number,id:string,role:string,tint:number,lights:number,street:Container,reduced:boolean)=>{
@@ -44,6 +66,7 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     const tube=distance!=null && distance>=-42 && distance<=channelLength+42;
     root.visible=!!v && (!v.onRoad || tube);
     vehicle.visible=!!v?.vehicle && !v.onRoad;
+    if(v && (tube || v.onRoad && (v.stage==="Boarding" || v.stage==="To the transit"))) prepare(v.heading,tube);
     if(!v || !root.visible) return;
     const layer=tube || v.walk?street:parent;
     if(root.parent!==layer) layer.addChild(root);
@@ -52,14 +75,8 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
     const {walk,mode,heading,stage}=v;
     const secs=clock/1000;
     back.visible=roof.visible=tube;
-    if(tube) {
-      if(!update || axis!==heading) {
-        for(const node of [...back.removeChildren(),...roof.removeChildren()]) node.destroy({children:true});
-        axis=heading;
-        update=glassRoad(back,roof,axis);
-      }
-      update(distance,secs,reduced);
-    }
+    if(tube) update!(distance,secs,reduced);
+    rig.update(0);
     if(v.onRoad) {
       shadow.visible=body.visible=lit.visible=false;
       return;
@@ -76,6 +93,8 @@ export function journeyArt(parent:Container,textures:Map<string,Texture>,dolls:A
       const door=stage==="Boarding" || stage==="Alighting"?Math.round(6*Math.sin(v.u*Math.PI))/6:0;
       const p=motorPose(textures,heading,v.model??0,mode==="car"?undefined:mode,mode==="car"?0:door);
       flip=p.vertical;body.texture=p.texture;anchor=.7;width=vehiclePixelWidth(mode==="car"?"private":mode);
+      rig.orient(mode==="car"?"private":mode,heading,width);
+      rig.update(lights);
       if(lights && p.lit) {lit.visible=true;lit.texture=p.lit;lit.alpha=lights;}
     } else if(mode==="ferry" || mode==="yacht") {
       body.texture=vesselTexture(mode,Math.cos(heading)<Math.sin(heading)?-1:1);

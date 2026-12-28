@@ -19,6 +19,18 @@ export const travelTime=36000;
 export const turn=(vertical:boolean,center:number,lane:number,direction:Sign):Turn=>
   ({road:islandRoad(vertical,center,lane),direction});
 
+function trafficDemand(row:TrafficVehicle[]) {
+  const loads=new Map<string,number>();
+  const load=(leg:Turn)=>loads.get(leg.road.id+":"+leg.direction)??0;
+  const add=(leg:Turn,weight:number)=>loads.set(leg.road.id+":"+leg.direction,load(leg)+weight);
+  for(const other of row) {
+    if(other.state==="depot") continue;
+    add(other,other.state==="yield"?2:1);
+    for(const leg of other.journey?.turns??[]) add(leg,1);
+  }
+  return {load,add};
+}
+
 // Lanes belong to a place. A driver can only be in one lane or one
 // underground queue, even when both shores are being watched.
 export class RoadFleet {
@@ -102,6 +114,10 @@ export class RoadFleet {
       }
   }
 
+  // Share demand within a tick so dispatch on a newly visited island
+  // does not scan the full fleet separately for every new driver.
+  private readonly demand=new Map<string,ReturnType<typeof trafficDemand>>();
+
   protected *circulate(m:Motor,place:string,lane:number):Task {
     const v=m.car;
     if(!m.place) {
@@ -111,25 +127,13 @@ export class RoadFleet {
     m.available=true;
     while(m.available) {
       const vertical=!!v.road.vertical,dir=v.direction;
-      const index=avenues.indexOf(v.road.centerY);
-      // Include planned arrivals when choosing an idle driver's loop.
-      // Otherwise successive departures all see the same empty connector
-      // and build a circular queue across adjacent blocks.
-      const loads=new Map<string,number>();
-      const count=(leg:Turn,weight:number)=>{
-        const key=leg.road.id+":"+leg.direction;
-        loads.set(key,(loads.get(key)??0)+weight);
-      };
-      for(const other of this.traffic(place)) {
-        if(other===v || other.state==="depot") continue;
-        count(other,other.state==="yield"?2:1);
-        for(const leg of other.journey?.turns??[]) count(leg,1);
-      }
-      const load=(leg:Turn)=>loads.get(leg.road.id+":"+leg.direction)??0;
+      let demand=this.demand.get(place);
+      if(!demand) this.demand.set(place,demand=trafficDemand(this.traffic(place)));
+      const {load,add}=demand;
       const options=avenues.filter(c=>(c-v.x)*dir>=18);
       options.push(end(dir));
       let best=Infinity,route:Turn[]=[];
-      const cycle=v.cycle++;
+      const cycle=v.cycle++,index=avenues.indexOf(v.road.centerY);
       for(let i=1;i<avenues.length;i++) {
         const next=avenues[(index+i)%avenues.length];
         const across=next>v.road.centerY?1:-1;
@@ -138,10 +142,12 @@ export class RoadFleet {
           const via=options[(cycle+k+lane)%options.length];
           const link=turn(!vertical,via,lane,across);
           const far=dir*across*(vertical?-1:1)<0;
-          const cost=load(back)+load(link)+(far?1.5:0)+k*.13;
+          // Crossing six lanes takes longer than turning around the curb.
+          const cost=load(back)+load(link)+(far?7:0)+(via===end(dir)?3:0)+k*.13;
           if(cost<best) {best=cost;route=[link,back];}
         }
       }
+      for(const leg of route) add(leg,1);
       routeDriver(v,route);
       while(m.available && v.journey?.turns.length) yield;
     }
@@ -167,6 +173,7 @@ export class RoadFleet {
     this.people.set(main,[...people]);
     for(const [id,ps] of outside) {this.visit(id);this.people.set(id,[...ps]);}
     for(const id of this.active) this.pedestrians(id).push(...islandWalkers(now/1000));
+    this.demand.clear();
     this.lanes.clear();
     this.lanes.set(main,[...local]);
     for(const m of this.motors) if(m.place && (!m.parking || m.car.maneuver)) this.traffic(m.place).push(m.car);

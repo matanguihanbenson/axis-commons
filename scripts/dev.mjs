@@ -15,14 +15,27 @@ const source = watch("src", { recursive: true }, (_, name) => {
   timer = setTimeout(rebuild, 300);
 });
 
+async function finishWorld() {
+  const previous=world;
+  world=undefined;
+  if(!previous || previous.exitCode!==null || previous.signalCode!==null) return;
+  const finished=once(previous,"exit");
+  const timeout=setTimeout(()=>previous.kill(),5000);
+  try {
+    if(previous.connected) previous.send("checkpoint-and-exit",err=>{if(err) previous.kill();});
+    await finished;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function stop(code = 0) {
   if (closing) return;
   closing = true;
   source.close();
   clearTimeout(timer);
   compiler?.kill();
-  world?.kill();
-  await web.close();
+  await Promise.all([finishWorld(),web.close()]);
   process.exitCode = code;
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop());
@@ -32,13 +45,7 @@ async function rebuild() {
   pending = false;
   compiler = spawn(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], {stdio:"inherit"});
   const [code] = await once(compiler, "exit");
-  if (code === 0 && !closing && !pending && world) {
-    const previous = world;
-    world = undefined;
-    const finished = once(previous, "exit");
-    previous.kill();
-    await finished;
-  }
+  if (code === 0 && !closing && !pending) await finishWorld();
   compiler = undefined;
   if (closing) return;
   if (pending) return rebuild();
@@ -46,7 +53,9 @@ async function rebuild() {
     console.error("Build failed. Fix the errors and save a server file to retry. Any running world is unchanged.");
     return;
   }
-  world = spawn(process.execPath, ["dist/src/server.js"], {stdio:"inherit", env:{...process.env,PORT:"8080"}});
+  world = spawn(process.execPath, ["dist/src/server.js"], {
+    stdio:["inherit","inherit","inherit","ipc"], env:{...process.env,PORT:"8080"}
+  });
   const child = world;
   child.on("exit", () => {
     if (child === world && !closing) {

@@ -20,7 +20,7 @@ async function reservePort() {
 }
 
 async function waitForServer(port) {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     const listening = await new Promise((resolve) => {
       const probe = net.createConnection({ host: "127.0.0.1", port });

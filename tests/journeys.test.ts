@@ -8,8 +8,9 @@ import {RoadNetwork} from "../src/world/city/roadNetwork.js";
 import {islandRoad} from "../src/world/city/islandRoads.js";
 import {channel,itinerary,main} from "../src/world/city/voyage.js";
 import {avenueVehicle,offsets,loopTrain} from "../src/world/city/outerLoop.js";
-import {vehicleHeadlights} from "../src/world/city/vehicleLighting.js";
-import {vehiclePixelWidth} from "../src/world/city/vehicleScale.js";
+import {roadOrientation,vehicleHeadlights} from "../src/world/city/vehicleLighting.js";
+import {truckProjection,vehiclePixelWidth} from "../src/world/city/vehicleScale.js";
+import {profiles} from "../src/world/city/trafficRoutes.js";
 import {TOWN_SQUARE_BUILDING_FOOTPRINTS} from "../src/world/townSquareLayout.js";
 
 test("road passengers travel to their own coast, submerge, emerge and reach the requested curb",()=>{
@@ -140,6 +141,15 @@ test("only the owner's carried car can join a tunnel trip and it keeps its model
   assert.equal(itinerary(trip,trip.start+trip.duration-1).place,to);
 });
 
+test("supplier trucks fill their lane without painting past their reserved bumpers",()=>{
+  const scale=vehiclePixelWidth("truck")/truckProjection.span;
+  const length=truckProjection.bumperLength*scale;
+  const reservation=profiles.truck.length*64;
+  assert.ok(length>=reservation*.88 && length<reservation);
+  // The mirrors are the widest part. The narrowest lanes are in the loading street.
+  assert.ok(44*scale<2*.61*64);
+});
+
 test("island taxis and buses share city scale, obey signals and continue after drop-off",()=>{
   const home=createTownSquareMap(),map=(id:string)=>id===main?home:islandMap(id);
   assert.equal(vehiclePixelWidth("taxi"),80*2.2*32/23);
@@ -174,4 +184,15 @@ test("headlamps stay off in daylight rain and come on after nightfall",()=>{
   assert.equal(vehicleHeadlights(false,.2),0);
   assert.equal(vehicleHeadlights(true,.84),.84);
   assert.equal(vehicleHeadlights(true,0),.58);
+});
+
+test("the projected nose points along travel on both streets and through every bend",()=>{
+  for(let i=-192;i<=192;i++) {
+    const heading=i*Math.PI/96;
+    const {vertical,direction,yaw}=roadOrientation(heading);
+    const x=Math.cos(yaw),y=Math.sin(yaw);
+    const dx=direction*(vertical?y:x),dy=direction*(vertical?x:y);
+    assert.ok(dx*Math.cos(heading)+dy*Math.sin(heading)>.999);
+    if(Math.abs(dx+dy)>.01) assert.equal(direction<0,dx+dy<0);
+  }
 });

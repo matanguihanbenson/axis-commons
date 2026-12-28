@@ -443,7 +443,7 @@ function drawFrame(now:number) {
   worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
   const elapsedFrame=Math.max(0,now-lastFrame);
   lastFrame = now;
-  const climate=sky(isle?sample?.clock:frame?.clock,width,height,sample?.date);
+  const climate=sky(isle?sample?.clock:frame?.clock,width,height,sample?.date,sample?.surface);
   lamps.visible=townView && !!climate?.night;
   lamps.position.copyFrom(worldLayer.position);
   lamps.scale.copyFrom(worldLayer.scale);
@@ -459,7 +459,7 @@ function drawFrame(now:number) {
   depthLayer.visible=!isle;
   islandScene(scenePlace,sample?.clock??0,center,width/(2*scale),height/(2*scale),
     !isle?[]:visible.flatMap((m,i)=>passage.waiting.has(m.id)?[]:[{...players[i],id:m.id,name:m.id===memberId?"You":m.displayName,
-      role:avatarRole(m),...walkStep(m,stamp)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer,sample?.motors);
+      role:avatarRole(m),...walkStep(m,stamp)}]),sample?.actors??[],climate?.tint??0xffffff,climate?.lights??0,depthLayer,sample?.motors,climate?.wet,climate?.cover);
   travelling(crossing,sample?.clock??0,memberId,avatarRole(me),climate?.tint??0xffffff,climate?.lights??0,isle?islandScene.depth:depthLayer,reducedMotion);
   if(isle) {
     destinationMarker.visible=false;

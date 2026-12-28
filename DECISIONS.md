@@ -1632,3 +1632,39 @@ A decision is superseded, never deleted. Add a new entry that references the old
 - Status: agent's call, pending owner
 - Outcome: Both players completed the bus trip to Westhaven and returned in separate taxis. Across 1,344 street samples there were no estimated vehicle contacts. The two windows averaged 59.6 FPS during the rainy crossing. The plaza and the return still had frames over 400 ms. The later loading-street and idle routing changes were checked with a separate 930-second host replay. Idle drivers account for queued traffic and other planned turns. All 16 regional suppliers delivered and nine long waits were still open. Long queues remain. No deployment.
 - Source: src/world/city/tunnel.ts, traffic.ts, roadNetwork.ts, ridePlanner.ts, freight.ts, archipelago.ts, web/src/isometric/stream.ts, glassRoad.ts, marine.ts, projection.ts, metropolis.ts, scripts/island-playtest.mjs and traffic-observer.mjs
+
+### D-137
+- Date: 24 December 2026
+- Area: Delivery vehicle artwork, orientation and road lighting
+- Context: One small body made suppliers difficult to distinguish. A bus had two similar ends. Delivery vehicles and island traffic bypassed local street lighting.
+- Decision: Extend D-074, D-075, D-110, D-115, D-119, D-131 and D-134. Share projected headings and road lights across local vehicles, regional drivers and passengers. Give buses a windshield, mirrors and separate rear engine vents. Draw a chiller, a rounded bakery body, a barrel truck and a curtain truck with different company signs. Fit the larger painted bodies to existing lane footprints.
+- Alternatives considered: Flip every bus, scale up one painted box or attach fixed screen-facing lights.
+- Why: Vehicle motion and the projected front need to agree on bends. A distinct rear helps reveal direction at small scales. Emission follows the shared clock.
+- Evidence: tests/journeys.test.ts and node scripts/truck-check.mjs in Chromium. The check uses Pixi sprites for four headings on Liwasan and Westhaven by day and at night.
+- Status: agent's call, pending owner
+- Outcome: All 256 truck orientations passed the clipping and content checks. The day and night test passed on both maps. Review of the preview sheets confirmed four cargo designs.
+- Source: src/world/city/archipelago.ts, vehicleLighting.ts, vehicleScale.ts, web/src/isometric/deliveryTruck.ts, vehicleInk.ts, vehicleKit.ts, motorArt.ts, roadLamps.ts, actors.ts, links.ts, journeyView.ts and metropolis.ts
+
+### D-138
+- Date: 24 December 2026
+- Area: Junction queues, rendering and continuous performance verification
+- Context: D-136 measured short intervals and the forecast changed during the return. Queued turns could miss repeated greens. Drivers left too little room for trucks.
+- Decision: Extend D-124, D-128, D-129, D-132 and D-134 through D-136. Hold new conflicting traffic on green for a waiting turn once its exit is available. Let committed drivers clear and compatible turns proceed. Reserve truck swing space on loading streets. Reuse lane demand within a tick and share city snapshots while keeping passenger overlays private. Prepare glass and wet paving on approach, pool road sprites, hide offscreen props and share GPU pages for procedural frames.
+- Alternatives considered: Allow forced movement through an occupied intersection, reduce population or resolution, or exclude transfers from frame measurements.
+- Why: Queue priority requires downstream space. Reusing data and textures avoids repeated work. Short samples missed stalls on the full trip.
+- Evidence: tests/avenueQueue.test.ts, a separate 930-second host replay and node --expose-gc scripts/two-player-fps.mjs --islands --bundle --rain with two visible 1280 by 800 Chromium clients on Intel UHD. The isolated forecast stays rainy at 20:30 while the simulation runs normally.
+- Status: agent's call, pending owner
+- Outcome: Both players walked, zoomed, reached Westhaven by bus and returned to Liwasan in separate taxis. Uncapped means were 48.2 and 48.5 FPS over 479 seconds. Worst gaps reached 1.79 seconds. Of 75 waits over 90 simulated seconds, three were still open. There were 18 unloading events and no estimated street contacts or reverse movements in 951 samples. Stable 60 FPS and queue clearance remain open.
+- Source: src/server.ts, src/world/city/traffic.ts, roadFleet.ts, web/src/isometric/renderer.ts, spritePages.ts, glassRoad.ts, marine.ts, metropolis.ts, scripts/two-player-fps.mjs, island-playtest.mjs, storm.mjs, storm-host.mjs, test-browser.mjs, traffic-observer.mjs and docs/city-visual-spec.md
+
+### D-139
+- Date: 28 December 2026
+- Area: World and member recovery, local hosting and production guidance
+- Context: A browser reload could send a new join for a known member. Restarting the local host reset the clock. Reconstructing the ground from a single forecast lost accumulated precipitation.
+- Decision: Extend D-004, D-094, D-102, D-109 and D-123. Save the last reached place and tile per local identity plus the city clock, snowpack and road water on port 8080. Retain accumulation across forecasts. Preserve the shared UTC calendar. Save every five seconds while connected, at final disconnect and on orderly shutdown. Recheck access, map and occupancy on return. Follow D-001, D-002, D-007 and D-016 for the proposed same-origin Worker, WebSocket and SQLite-backed Durable Object.
+- Alternatives considered: Browser coordinates, the requested destination, a stored movement history or publishing the local test server.
+- Why: The host verifies each player's progress and owns the shared ground state. A local file suits this two-player test. Hosted enrollment, quotas and recovery require separate validation.
+- Evidence: tests/checkpoint.test.ts, the local host and the recovery and release procedures in docs/production.md.
+- Status: agent's call, pending owner
+- Outcome: The local restart tests cover separate tiles, retained winter conditions, return to an island, blocked positions and missing keys. Live NPC simulation and passenger trips restart with the host. The guide describes the remaining hosted implementation and operational checks. No deployment, database provisioning, DNS changes or spending.
+- Source: src/world/checkpoint.ts, world.ts, city/climate.ts, city/simulation.ts, city/frame.ts, src/server.ts, src/registrationFile.ts, scripts/dev.mjs, web/src/main.ts, web/src/isometric/atmosphere.ts, metropolis.ts and docs/production.md

@@ -52,6 +52,7 @@ export interface CityFrame {
   journey?:import("./voyage.js").View;
   type:"city";
   date?:string;
+  surface?:import("./climate.js").Surface;
   clock:number;
   serverNow:number;
   drivers?:Array<{index:number;id:string;model:number}>;

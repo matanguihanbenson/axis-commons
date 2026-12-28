@@ -24,6 +24,18 @@ export function spritePages() {
   };
 }
 
+// Keep small procedurally drawn orientations in the same GPU pages as
+// other sprites. Holding a backing canvas for every turn or tail beat
+// forces the browser to retain hundreds of separate drawing surfaces.
+const pages=new Map<number,ReturnType<typeof spritePages>>();
+export function spriteFrame(canvas:HTMLCanvasElement) {
+  const {width,height}=canvas;
+  const key=width*65536+height;
+  let append=pages.get(key);
+  if(!append) pages.set(key,append=spritePages());
+  return append(canvas.getContext("2d")!.getImageData(0,0,width,height))[0];
+}
+
 // The portrait and reception desk are 2D canvases. Read just the selected
 // pose from CPU memory, without asking WebGL to read back a rendered frame.
 export function poseCanvas(t:Texture) {

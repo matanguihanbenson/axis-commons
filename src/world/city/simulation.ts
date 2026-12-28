@@ -57,6 +57,7 @@ export class City {
   private serial=0;
   clock=0;
   date?:string;
+  surface?:import("./climate.js").Surface;
 
   constructor(private random:()=>number=Math.random,count=308,leases=new Residences(),cars=new PlayerCars()) {
     this.residents=population(random,count);
@@ -198,7 +199,8 @@ export class City {
     for(let i=0;i<count;i++) {
       const tick=Math.floor((i+1)*streetTime/count)-Math.floor(i*streetTime/count),dt=tick/1000;
       this.clock+=tick;
-      const sky=climateAt(this.clock,this.date);
+      const sky=climateAt(this.clock,this.date,this.surface,tick);
+      if(this.date) this.surface={water:sky.water,snow:sky.snow};
       const street=roads?.traffic("town-square");
       parkStep(street?.length?street:this.fleet,dt,this.clock);
       if (this.clock%1200<tick) for (const c of this.residents) pursue(c,this.residents);
@@ -242,7 +244,7 @@ export class City {
       }
     }
     const seconds=this.clock/1000;
-    return {type:"city",clock:this.clock,date:this.date,serverNow,windows:this.homes.lights(),
+    return {type:"city",clock:this.clock,date:this.date,surface:this.surface,serverNow,windows:this.homes.lights(),
       drivers:this.fleet.flatMap((v,index)=>v.owner?[{index,id:v.state!=="depot" && visible(v.owner)?v.owner:"",model:v.model!}]:[]),
       cars:this.fleet.map(v=>{
         const pose=rampPose(v),p=v.owner && v.state==="depot"?{x:0,y:0}:pose??worldPosition(v);
