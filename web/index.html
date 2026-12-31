@@ -9,6 +9,13 @@
     <div id="app">
       <canvas id="world" tabindex="0" aria-label="Axis Commons town. Focus this world to move with the arrow keys or WASD. Hold a direction to keep walking. Press Space to stop. Click or tap a walkable tile to walk there." aria-describedby="movementHelp"></canvas>
       <div id="loading" role="status">Opening Liwasan Park…</div>
+      <div id="profileStrip">
+        <button id="purse" aria-haspopup="dialog" title="Wallet and achievements">
+          <span id="playerName"></span><span id="rank"></span><span class="level"><i></i></span>
+          <span id="coins"></span>
+        </button>
+      </div>
+      <button id="tipJob" hidden></button>
       <div id="locationBadge" class="location-badge" aria-live="polite">
         <span id="locationName" class="location-name">Liwasan Park</span>
         <span class="location-caption" id="almanac">Axis Commons</span>
@@ -26,11 +33,20 @@
       <button id="mini" aria-label="Open city map" aria-haspopup="dialog" title="City map (M)">
         <canvas width="300" height="300" id="miniMap"></canvas><span>City map</span>
       </button>
+      <div id="dock">
+      <nav id="lifeTools" aria-label="Your life"></nav>
       <nav id="mapTools" aria-label="City controls">
         <div><button id="wider" aria-label="Zoom out">−</button><button id="closer" aria-label="Zoom in">+</button></div>
         <button id="myCar"><svg viewBox="0 0 32 25" aria-hidden="true"><path fill="#172736" d="M7 2h18v3h2v4h3v3h2v9h-3v4h-6v-4H9v4H3v-4H0v-9h2V9h3V5h2z"/><path fill="#ff985b" d="M9 4h14v2h2v5h4v2h1v6H2v-6h1v-2h4V6h2z"/><path fill="#5897b3" d="M10 6h12v2h1v3H9V8h1z"/><path fill="#baf3ee" d="M10 6h7v2h-7z"/><path fill="#fff8ba" d="M4 13h6v4H4zm18 0h6v4h-6z"/><path fill="#26364c" d="M12 15h8v3h-8z"/></svg>My car</button>
         <button id="openPhone" aria-haspopup="dialog" title="Phone (P)"><svg viewBox="0 0 24 32" aria-hidden="true"><path fill="#182637" d="M4 0h16v2h2v28h-2v2H4v-2H2V2h2z"/><path fill="#fff1be" d="M4 2h16v28H4z"/><path fill="#20314c" d="M6 5h12v20H6zM10 27h4v2h-4z"/><path fill="#5dcec0" d="M7 6h10v18H7z"/><path fill="#cbffda" d="M7 6h10v3h-4v4h-3v4H7z"/><path fill="#ef7754" d="M9 19h6v3H9z"/></svg>Phone</button>
       </nav>
+      </div>
+      <dialog id="journal" aria-labelledby="journalTitle">
+        <header><h2 id="journalTitle">My day</h2><span id="cash"></span><button aria-label="Close" id="fold">×</button></header>
+        <nav aria-label="Player activities"></nav>
+        <div id="feedback" role="status"></div>
+        <article id="page"></article>
+      </dialog>
       <dialog id="phone" aria-labelledby="appTitle">
         <div class="rim"><span id="phoneTime"></span><i></i><span aria-hidden="true">▂▄▆ ◩</span></div>
         <header><h2 id="appTitle">City rides</h2><button id="closePhone" aria-label="Close">×</button></header>

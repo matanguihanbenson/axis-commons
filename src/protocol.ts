@@ -20,6 +20,9 @@ export interface ClientEnvelope {
 }
 
 export type Intention =
+  | import("./world/living.js").ShopIntent
+  | import("./world/living.js").DecorIntent
+  | import("./world/kape.js").ShiftIntent
   | import("./world/city/archipelago.js").TravelIntent
   | import("./world/city/properties.js").BuildingIntent
   | import("./world/city/decks.js").MotorIntent

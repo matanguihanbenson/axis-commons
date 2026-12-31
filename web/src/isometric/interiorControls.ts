@@ -116,6 +116,7 @@ export function buildings(canvas:HTMLCanvasElement,here:()=>Point,walk:(to:Point
       button("toHall","Hallway",exit);
       button("lamps",view.dim?"Lights on":"Lights off",lights);
       button("wardrobe","Wardrobe",change);
+      if(!hotel) button("decorate","Decorate",()=>document.getElementById("lifeBag")!.click());
     } else {
       title(b.name+" · "+keyLabel);
       if(!floor) button("reception",hotel?"Reception":"Leasing desk",reception);
@@ -130,11 +131,11 @@ export function buildings(canvas:HTMLCanvasElement,here:()=>Point,walk:(to:Point
   });
   return {
     root,elevator,
-    sync(next:string,data:ResidenceView={},clock=0) {
+    sync(next:string,data:ResidenceView={},clock=0,layout:(string|null)[]=[]) {
       const state=JSON.stringify([next,data]);
       const room=inside(next);
       const dark=room && climateAt(clock).night;
-      const style=[next,data.dim,dark,data.hotel?.unit,data.apartment?.unit].join("/");
+      const style=[next,data.dim,dark,data.hotel?.unit,data.apartment?.unit,room?.unit?layout.join(","):""].join("/");
       if(state!==last) {
         if(place!==next || at && mine()!==data[at.b.kind]?.unit) mode="main";
         last=state;place=next;at=location(place);view=data;
@@ -144,7 +145,7 @@ export function buildings(canvas:HTMLCanvasElement,here:()=>Point,walk:(to:Point
       if(room && painted!==style) {
         painted=style;
         art?.destroy({texture:true,textureSource:true});
-        art=root.addChild(suiteArt(room,mine(),!!view.dim,!!dark,dolls));
+        art=root.addChild(suiteArt(room,mine(),!!view.dim,!!dark,dolls,layout));
       }
     },
     visit(v:Visit) {

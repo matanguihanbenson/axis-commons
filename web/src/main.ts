@@ -18,6 +18,8 @@ import { motoring } from "./isometric/motoring.js";
 import { atmosphere } from "./isometric/atmosphere.js";
 import "./style.css";
 import "./hud.css";
+import "./day.css";
+import {dayBook} from "./lifeUI.js";
 import * as PIXI from "pixi.js";
 import "pixi.js/prepare";
 import type { Direction, Point } from "../../src/protocol.js";
@@ -29,7 +31,7 @@ import { completedWalkSteps, totalWalkDurationMs } from "../../src/world/movemen
 import { COAST_START, inZoo, inFair, DISTRICTS, districtIndex, MARKET, STATIONS, VISIT_TICKETS, TOWN_SQUARE_CAFE_DOOR, TOWN_SQUARE_SPAWN } from "../../src/world/townSquareLayout.js";
 import { isWalkable, manhattan } from "../../src/world/map.js";
 import { actors, foot, jobPose, type NpcView } from "./isometric/actors.js";
-import { createCafe } from "./cafe.js";
+import { createCafe, seatLabel } from "./cafe.js";
 import { railway, trainPoint, platformPoint } from "./isometric/railway.js";
 import { concourse } from "./isometric/concourse.js";
 import { stationFor } from "../../src/world/city/station.js";
@@ -216,6 +218,8 @@ const notice = document.querySelector<HTMLElement>("#notice")!;
 const isTown = () => currentPlace === townSquareMap.id;
 const self = () => members.find(m => m.id === memberId) ?? localPreviewMember;
 const here = () => positionAlongWalk(self(), Date.now(), false) ?? myPosition;
+const journal=dayBook(memberId,send,()=>walkTo(TOWN_SQUARE_CAFE_DOOR),
+  b=>propertyUI.visit({sprite:"apartment",tile:b.center}),here,toast,()=>canvas.focus({preventScroll:true}));
 let noticeTimer: number;
 
 function toast(message: string) {
@@ -441,6 +445,7 @@ function drawFrame(now:number) {
   const deckPoint=waiting && platformPoint(waiting,frame!.clock);
   const aboard=mine?.vehicle && pointFor(mine.vehicle);
   const {width,height}=app.screen;
+  const workWidth=currentPlace===cafeMap.id && width>=1000 && journal.beside()?460:0;
   const riding=crossing && projectWorldPoint(crossing,projectionHeight,crossing.distance==null?crossing.z:crossing.z*.72);
   const free=!riding && surveying.focus(camera,outside?{
     x:currentMap.width,y:currentMap.height,
@@ -449,13 +454,14 @@ function drawFrame(now:number) {
   camera = followCamera(camera,(inside(currentPlace) || deckAt(currentPlace))?{x:360,y:264,anchor:.41,scale:Math.min(1.56,width/750,height/780)}:{
     ...(riding || free || aboard || deckPoint || (outside ? foot(watching ?? position,true) : {x:240,y:175})),
     anchor:riding?.54:stationFor(currentPlace) ? .435 : aboard || deckPoint ? .52 : watching ? .43 : outside ? .64 : .5,
-    scale:outside ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940))/(1+Math.max(0,(crossing?.z??0)-240)/680) : Math.min(1.7,width/525,height/(stationFor(currentPlace)?710:546))
+    scale:outside ? explore.zoom*Math.max(.39,Math.min(.65,width/3200,height/1940))/(1+Math.max(0,(crossing?.z??0)-240)/680)
+      : Math.min(1.7,(width-workWidth)/(workWidth?548:525),height/(stationFor(currentPlace)?710:workWidth?570:546))
   },now-lastFrame,reducedMotion);
   if(riding) {camera.x=riding.x;camera.y=riding.y;}
   if(free) {camera.x=free.x;camera.y=free.y;}
   const {scale}=camera;
   worldLayer.scale.set(scale);
-  worldLayer.position.set(width/2-camera.x*scale, height*camera.anchor-camera.y*scale);
+  worldLayer.position.set((width-workWidth)/2-camera.x*scale, height*camera.anchor-camera.y*scale);
   const elapsedFrame=Math.max(0,now-lastFrame);
   lastFrame = now;
   const climate=sky(isle?sample?.clock:frame?.clock,width,height,sample?.date,sample?.surface);
@@ -503,6 +509,12 @@ function drawFrame(now:number) {
   people.traffic(frame,center,width/scale,height/scale,climate);
   soundscape(frame,center,people.fleet,climate?.weather==="Rain",undefined,crossing);
   if (!townView) for(const pose of sample?.actors??[]) people.draw(pose,false);
+  if(currentPlace===cafeMap.id) {
+    const guest=journal.customer(reducedMotion);
+    if(guest) people.draw(guest,false);
+    const leaving=journal.customer(reducedMotion,true);
+    if(leaving) people.draw(leaving,false);
+  }
   for(const npc of npcs) {
     if(townView) {
       const p=foot(npc.position,true);
@@ -535,8 +547,9 @@ function drawFrame(now:number) {
     const {done,next,dx,dy}=walkStep(m,stamp);
     const sprite=avatarRole(m);
     if(m.id===memberId) portrait(sprite);
-    people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":m.id===memberId && explore.resting?"rest":"idle",
-      phase:now/1000, facing:townView?dx-dy:dx,dy:townView?dx+dy:dy },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId);
+    const work=currentPlace===cafeMap.id && !next?journal.workPose(m.id):undefined;
+    people.draw({ ...p, id:"member/"+m.id, sprite, action:next?"walk":work || (m.id===memberId && explore.resting?"rest":"idle"),
+      phase:now/1000, facing:work?0:townView?dx-dy:dx,dy:work?1:townView?dx+dy:dy },townView,m.id===memberId ? "You" : m.displayName,m.id===memberId);
     if (m.id === memberId) {
       destinationMarker.visible = !!next;
       const route = m.pathStartedAt + "/" + done + "/" + m.position?.x + "/" + m.position?.y;
@@ -566,7 +579,7 @@ function updatePresent(): void {
   presentEl.innerHTML = "";
   for (const member of members) {
     const item = document.createElement("li");
-    const seat = member.seatId ? ` seated at ${member.seatId}` : "";
+    const seat = member.seatId ? ` seated at ${seatLabel(member.seatId)}` : "";
     const drink = member.drink?.status === "delivered" ? ", drink delivered" : "";
     const stamp = member.awards && member.awards.length > 0 ? ", First Round stamp" : "";
     item.textContent = `${member.displayName}${seat}${drink}${stamp}`;
@@ -588,7 +601,7 @@ function updateSeats(): void {
   for (const seat of cafeMap.seats.values()) {
     const option = document.createElement("option");
     option.value = seat.id;
-    option.textContent = `${seat.id} (${seat.tableId})`;
+    option.textContent = "Seat "+seatLabel(seat.id);
     seatSelect.appendChild(option);
   }
 }
@@ -822,7 +835,7 @@ function handlePresence(payload: any): void {
   const to=trip?.to;
   returnShore=to===townSquareMap.id && !trip.arrived ? trip.approach??trip.target:undefined;
   if(to) islandScene.prepare(to,scene=>{void app.renderer.prepare?.upload(scene);});
-  propertyUI.sync(currentPlace,payload.residence,payload.railClock);
+  propertyUI.sync(currentPlace,payload.residence,payload.railClock,payload.life?.layout);
   hall.sync(currentPlace,payload.railBalance??0,payload.railClock??0);
   members = Array.isArray(payload.members) ? payload.members : [];
   const me = members.find((item) => item.id === memberId);
@@ -834,6 +847,13 @@ function handlePresence(payload: any): void {
     hasJoined = true;
   }
   mySeat = me?.seatId ?? null;
+  if(journal.sync(payload)==="arrive") {
+    const partner=members.find(m=>m.id!==memberId && payload.counter.staff.includes(m.id));
+    const other=partner?.path?.at(-1)??partner?.position;
+    const leftFree=other?.y===6?other.x!==4:payload.counter.staff[0]===memberId;
+    const station={x:leftFree?4:6,y:6};
+    walkTo(station);
+  }
   orbitPairs = Array.isArray(payload.orbitPairs) ? payload.orbitPairs : orbitPairs;
   lots = Array.isArray(payload.lots) ? payload.lots : [];
   npcs = Array.isArray(payload.npcs) ? payload.npcs : [];
@@ -921,7 +941,8 @@ function applyResult(result: any): void {
     if (resultKind==="ride" || resultKind==="walk" || resultKind==="hail") explore.failed();
     if(resultKind==="hail" || resultKind==="cancelRide") phone.fail(String(result.message));
     if(resultKind==="motor" || resultKind==="walk") driving.cancel();
-    setRefusal(String(result.message ?? "Request refused."));
+    if(["shift","purchase","furnish"].includes(resultKind)) journal.info(result.message??"Check the ticket and retry.");
+    else setRefusal(String(result.message ?? "Request refused."));
     if (pendingAction.movementDirection || pendingAction.movementBarrier) {
       movementPending = false;
       if (pendingAction.movementDirection) {
@@ -1160,6 +1181,9 @@ function clearKeyboardIntent(): void {
 window.addEventListener("keydown", (event) => {
   if(passage?.waiting.has(memberId)) return;
   if (event.altKey || event.metaKey || event.ctrlKey || (event.target !== canvas && event.target !== document.body)) return;
+  if(!event.repeat && event.key.toLowerCase()==="j") {
+    event.preventDefault();journal.open("Jobs");return;
+  }
   if(outer(currentPlace) && !event.repeat && ["m","p","e"].includes(event.key.toLowerCase())) {
     event.preventDefault();
     const at=here(),{air,port}=terminals(currentPlace);
@@ -1478,6 +1502,7 @@ async function start() {
       const exit=yards.find(y=>y.to && manhattan(point,y.point)<4);
       if(exit) return passage.open("bus",exit.to);
     }
+    if(currentPlace===cafeMap.id && p.y>=337 && p.y<401 && p.x>24 && p.x<456) return journal.open("Jobs");
     if (propertyUI.click(p)) return;
     if ((isTown() && !explore.booked || deckAt(currentPlace)) && driving.click(p)) return;
     const chair = !isTown() && cafeScene.seats.find(s => s.position.x === Math.floor(p.x/TILE) && s.position.y === Math.floor(p.y/TILE));

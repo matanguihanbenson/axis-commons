@@ -10,6 +10,22 @@
 
 The server saves confirmed appearance changes and game progress automatically. It checkpoints completed movement about every 30 seconds during active play and on disconnect. A crash can lose the most recent steps. A trip in progress resumes from a safe return point.
 
+## Your first Kape shift
+
+1. Join Liwasan with two different accounts or use the [demo profiles](#explore-together). Each player chooses **Jobs → Walk to Kape → Clock in**. You can also press **J** while focused on the world or click the café counter. Stand up first if seated.
+2. Wait for a regular to approach, check their name, then choose **Take order**. The same ticket appears for both workers. One can choose the pastry while the other starts the espresso. Both workers can use either station. If you play solo the cashier takes care of the pastry.
+3. Choose **Stop shot** after at least one second. Aim for 1.8 to 3.9 seconds for a golden shot. Add the highlighted ingredients in order and serve the named customer. You can correct a wrong choice without losing your work.
+4. Each worker who helped and is still on shift gets **120 coins and 20 XP**. Earn 25 extra coins each for teamwork, 30 for a golden shot and 20 for finishing within a minute of arrival. You can take longer and still get paid. Choose **Clock out** when done. An unfinished order clears when the last worker leaves or the host restarts.
+5. Open your balance or **Wallet** to check recent activity, promotion progress and five achievements. Promotions at 60, 160 and 360 XP unlock more recipes. The café has eight regulars. Their orders reflect personal preferences, breakfast time and the weather.
+
+### Decorate your apartment
+
+Start with 2,500 fictional coins. **Shop** opens the Habi Home catalog. Select a piece and confirm its price to buy it once. **Bag** lists your items and where they are placed. Coins stay on your profile and have no cash value. Market tickets and the visit-only market bag are separate.
+
+Exit the café. On the street choose **Bag → Find a nearby apartment**. In the lobby use **Leasing desk → Get key** for a free apartment. Take the **Elevator** to your marked floor, **Unlock** your unit and choose **Decorate**. Select a piece, then a compatible spot. When you replace something, it stays in your bag. **Pack away** removes a placed item. The layout belongs to you and follows you if you change apartments.
+
+The host saves completed orders, purchases and placements immediately. Account mode uses local SQLite. The demo keeps these items and earnings in `.local/life.json`. The two modes have separate profiles. To run the isolated two-player browser check with test accounts, use `npm run test:life`.
+
 ## Explore together
 
 Start `npm run dev` from the project root. Open [Ana](http://127.0.0.1:5173/?member=ana) and [Ben](http://127.0.0.1:5173/?member=ben) in separate windows. Keep using port 5173. Client edits reload there. A successful server rebuild restarts the in-memory game on 8080. The local test world uses fictional profiles. Open the upper-right city map with **M** and your phone with **P**. Refreshing starts a new visit. The host restores saved cars and room keys after a restart.

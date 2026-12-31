@@ -142,7 +142,7 @@ export class Live {
       if(outcome.fresh && outcome.result.ok) {
         const changedSeat=seated!==game.store.getMemberSeat(p.id);
         if(kind==="setAvatar") game.saveLook(p.id);
-        if(changedSeat || !["move","walk","stride","stop","wave","survey","setAvatar"].includes(kind)) game.flush();
+        if(changedSeat || !["move","walk","stride","stop","wave","survey","setAvatar","shift","purchase","furnish"].includes(kind)) game.flush();
         if(initial || changedSeat || kind==="building" ||
           env.intention.kind==="motor" && ["register","park","enter","street"].includes(env.intention.command))
           game.checkpoint(true);
@@ -154,8 +154,12 @@ export class Live {
     ws.serializeAttachment(p);
     ws.send(JSON.stringify(handled.result));
     if(handled.fresh && handled.result.ok && kind!=="survey") {
-      const movement=["move","stride","walk","stop"].includes(kind);
-      this.publish(movement?new Set([source,game.world.getPlace(p.id)]):undefined);
+      if(kind==="purchase" || kind==="furnish") {
+        ws.send(presence(game.world,p.id,game.world.snapshotBatch(),p.roster?this.rosters:undefined,ws));
+      } else {
+        const scoped=["move","stride","walk","stop","shift"].includes(kind);
+        this.publish(scoped?new Set([source,game.world.getPlace(p.id)]):undefined);
+      }
       this.schedule();
     }
   }

@@ -23,6 +23,7 @@
     "build:web": "vite build",
     "dev": "node scripts/dev.mjs",
     "play": "npm run build:web && node scripts/local-accounts.mjs",
+    "test:life": "npm run build:web && node scripts/test-life.mjs",
     "playtest:local": "node scripts/playtest-local.mjs",
     "start": "node dist/src/server.js",
     "test": "npm run build && node --test dist/tests/**/*.test.js",

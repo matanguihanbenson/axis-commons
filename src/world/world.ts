@@ -12,6 +12,8 @@ import {islandMap,outer,Passage,type Passport} from "./city/archipelago.js";
 import {phoneLine} from "./city/ridePlanner.js";
 import { climateAt } from "./city/climate.js";
 import { Residences } from "./city/residences.js";
+import {Living,type Life} from "./living.js";
+import {Kape,type Counter} from "./kape.js";
 import { inside, interiorMap, sharedEntrance, type ResidenceView } from "./city/properties.js";
 import { PlayerCars } from "./city/playerCars.js";
 import { deckAt, deckMap, type GarageView } from "./city/decks.js";
@@ -126,6 +128,8 @@ export class World {
     return this.maps.get(place);
   }
   readonly residences=new Residences();
+  readonly life=new Living();
+  readonly kape=new Kape(this.life,()=>climateAt(this.city?.clock??0,this.city?.date,this.city?.surface));
   readonly cars=new PlayerCars();
   private readonly cards=new Map<string,number>();
 
@@ -687,6 +691,24 @@ export class World {
     } else if (booked && ["walk","stride","move","stop","buy","claimLot","claimSeat"].includes(envelope.intention.kind)) {
       result=fail(booked.vehicle ? "You are riding. Wait until the next stop." : "Cancel your pickup before walking away.");
     } else switch (envelope.intention.kind) {
+      case "shift":
+      case "purchase":
+      case "furnish": {
+        const id=activeMember,intent=envelope.intention;
+        if(!id || !this.connected.has(id)) {result=fail("Join the game first.");break;}
+        const place=this.currentPlaceId(id);
+        if(intent.kind==="shift") {
+          if(place!=="cafe-corner") result=fail("Enter Kape to start a shift.");
+          else if(this.store.getMemberSeat(id)) result=fail("Stand up to work at the counter.");
+          else result=this.kape.act(id,intent,this.now());
+        } else {
+          const room=inside(place),key=this.residences.view(place,id).apartment;
+          const home=!!room?.unit && room.b.kind==="apartment" && room.b.id===key?.building && key.unit===room.unit;
+          const error=this.life.shop(id,intent,home);
+          result=error?fail(error):ok({});
+        }
+        break;
+      }
       case "registerCraft":
       case "ticket":
       case "voyage": {
@@ -1043,6 +1065,7 @@ export class World {
       this.releaseSeat(memberId);
     }
     if (exit) {
+      this.kape.leave(memberId);
       this.memberPlace.set(memberId, exit.to);
       this.store.setPosition(memberId, arrival!);
       this.lastMoveAt.set(memberId, now);
@@ -1088,6 +1111,7 @@ export class World {
     const position = this.findAvailableSpawn(map, exit.to, memberId, exit.toTile);
     this.activePaths.delete(memberId);
     if (!position) return fail("No arrival space. Stay here and try again later.");
+    this.kape.leave(memberId);
     this.memberPlace.set(memberId, exit.to);
     this.store.setPosition(memberId, position);
     return ok({ place: exit.to, position, revision: map.revision, path: [], stepDurationsMs: [] });
@@ -1337,6 +1361,7 @@ export class World {
   }
 
   claimSeat(memberId: string, seatId: string, now = this.now()): ServerResult {
+    if(this.kape.onDuty(memberId)) return fail("End your shift before taking a seat.");
     if (this.inTransit(memberId, now)) return fail("Walk up to the chair before sitting.");
     if (this.currentPlaceId(memberId) !== "cafe-corner") {
       return fail("That is not available here.");
@@ -1423,6 +1448,7 @@ export class World {
   }
 
   disconnect(memberId: string, now = this.now()): void {
+    this.kape.leave(memberId);
     const seatId = this.store.getMemberSeat(memberId);
     if (seatId !== undefined) {
       const seat = this.store.getSeat(seatId);
@@ -1976,6 +2002,8 @@ export class World {
         {...m,drink:this.store.getDrink(id),awards:this.store.listAwards(id)}:m),
       orbitPairs:this.store.getOrbitPairs().filter(pair=>pair.includes(id)),
       residence:this.residences.view(place,id),
+      life:this.life.read(id),
+      counter:place==="cafe-corner"?this.kape.view():undefined,
       parking:place==="town-square" || deckAt(place)?this.cars.view(place,id):undefined,
       railBalance:stationFor(place)?this.cards.get(id)??0:undefined,
       bag:[...(this.purchases.get(id)??[])]
@@ -2003,6 +2031,8 @@ export class World {
     lots: Array<Record<string, unknown>>;
     npcs: Array<Record<string, unknown>>;
     residence?:ResidenceView;
+    life?:Life;
+    counter?:Counter;
     parking?:GarageView;
     railBalance?: number;
     passport?:Passport;

@@ -19,6 +19,13 @@ const recovery=port===8080?localFile<Checkpoint>(".local","world"):undefined;
 if(recovery) {
   world.liveCalendar=true;
   world.cars.attach(registrationFile(".local"));
+  const file=registrationFile<import("./world/living.js").Life>(".local","life");
+  let accounts=new Map(file.load());
+  world.life.attach([...accounts],changes=>{
+    const next=new Map([...accounts,...changes]);
+    file.save([...next]);
+    accounts=next;
+  });
   world.residences.attach(registrationFile<Tenancy>(".local","room-keys"));
   // Refuse to overwrite an unreadable save, even with a fresh world.
   try {

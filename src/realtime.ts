@@ -1,4 +1,5 @@
 import type {CityWire} from "./world/city/wire.js";
+import {actions} from "./world/kape.js";
 import type { World } from "./world/world.js";
 import type { ClientEnvelope } from "./protocol.js";
 import { travelModes, type Mode } from "./world/city/archipelago.js";
@@ -6,7 +7,7 @@ import { isDirection, isPoint } from "./world/validation.js";
 
 const ALLOWED_INTENTIONS = new Set([
   "join","motor","building","voyage","registerCraft","ticket",
-  "move", "stride", "survey",
+  "move", "stride", "survey", "purchase", "furnish", "shift",
   "walk",
   "setAvatar",
   "planMeeting",
@@ -49,6 +50,15 @@ export function isEnvelope(value: unknown): value is ClientEnvelope {
     return false;
   }
   switch (intention.kind) {
+    case "purchase": case "furnish":
+      return typeof intention.item==="string" && intention.item.length<=32 && Number.isSafeInteger(intention.version)
+        && (intention.kind==="purchase" || Number.isInteger(intention.slot));
+    case "shift":
+      return actions.some(a=>a===intention.action) &&
+        (intention.action==="join" || intention.action==="leave" ||
+          typeof intention.ticket==="string" && intention.ticket.length<=48) &&
+        (intention.choice===undefined || typeof intention.choice==="string" && intention.choice.length<=32) &&
+        (intention.step===undefined || Number.isSafeInteger(intention.step));
     case "survey": return typeof intention.place==="string" &&
       (intention.point===null || isPoint(intention.point));
     case "join":

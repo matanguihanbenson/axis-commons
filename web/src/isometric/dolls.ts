@@ -169,10 +169,10 @@ function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) 
 
 // The editor shares the live six-frame artist but never allocates GPU
 // textures for discarded combinations.
-export function previewStrip(look:string,row:number) {
+export function previewStrip(look:string,row:number,id="") {
   const canvas=document.createElement("canvas");
   canvas.width=size*6;canvas.height=size;
-  strip(canvas.getContext("2d")!,outfitFor("",look),row,"");
+  strip(canvas.getContext("2d")!,outfitFor(id,look),row,"");
   return canvas;
 }
 

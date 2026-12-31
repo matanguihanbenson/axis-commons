@@ -1,10 +1,11 @@
 import { poseCanvas } from "./spritePages.js";
+import {decorate} from "../pixelGoods.js";
 import type { loadDolls } from "./dolls.js";
 import {Sprite,Texture} from "pixi.js";
 import {fixtures,threshold,units,type Interior} from "../../../src/world/city/properties.js";
 
 // Paint at half resolution so the door, furniture and floor share a pixel grid.
-export function suiteArt(state:Interior,key:number|undefined,dim:boolean,night:boolean,dolls:Awaited<ReturnType<typeof loadDolls>>) {
+export function suiteArt(state:Interior,key:number|undefined,dim:boolean,night:boolean,dolls:Awaited<ReturnType<typeof loadDolls>>,layout:(string|null)[]=[]) {
   const {b,floor,unit}=state;
   const inn=b.kind==="hotel",hall=floor>0 && !unit;
   const canvas=document.createElement("canvas");
@@ -112,7 +113,9 @@ export function suiteArt(state:Interior,key:number|undefined,dim:boolean,night:b
     panel(5,90,33,13,ink,gold);text("LIFT",21,100,8);
     for(const y of [112,148]) box(23,y,3,4,"#66ffc1");
   }
+  if(unit && !inn) decorate(c,layout,true);
   for(const item of fixtures(state)) {
+    if(unit && !inn && item.kind==="sofa" && layout[5]) continue;
     const x=item.x*24,y=item.y*24,w=item.w*24,h=item.h*24;
     box(x+3,y+h-7,w-3,9,"#461d3750");
     switch(item.kind) {
@@ -173,6 +176,7 @@ export function suiteArt(state:Interior,key:number|undefined,dim:boolean,night:b
         for(const u of [4,25]) {panel(x+u+5,y-6,9,10,honey);panel(x+u,y,19,20,u===4?cloth:wood);box(x+u+4,y+1,3,18,gold);}
     }
   }
+  if(unit && !inn) decorate(c,layout,false);
   if(dim || night) {
     box(0,0,360,264,dim?"#101339a8":"#30173321");
     if(!dim) for(const p of fixtures(state)) if(p.kind==="lamp") glow(p.x*24+12,p.y*24,43);

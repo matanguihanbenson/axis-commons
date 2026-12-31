@@ -37,6 +37,17 @@ export class Game {
     this.world=world;
     this.store=store;
     world.liveCalendar=true;
+    // A small, private row per active earner. No global save for each
+    // ingredient. Payouts use the same transaction as the incoming action.
+    const books:import("../src/world/living").Accounts=[];
+    for(const [key,body] of this.values) if(key.startsWith("life/")) {
+      books.push([key.slice(5),JSON.parse(body)]);
+      this.values.delete(key);
+    }
+    world.life.attach(books,changes=>db.transactionSync(()=>{
+      for(const [id,book] of changes)
+        this.sql.exec("INSERT INTO progress VALUES(?,?) ON CONFLICT(name) DO UPDATE SET body=excluded.body","life/"+id,JSON.stringify(book));
+    }));
     world.cars.attach(this.file<Registration>("cars"));
     world.residences.attach(this.file<Tenancy>("rooms"));
     const saved=this.read<Saved>("social");

@@ -18,17 +18,31 @@ const invite=randomBytes(32).toString("base64url");
 const hash=createHash("sha256").update(invite).digest("hex");
 let host=new Miniflare(options([{hash,expires:Date.now()+600000}]));
 let chrome,browser,ws;
-async function resume(cookie) {
+async function resume(cookie,buy=false) {
   ws=new WebSocket(origin.replace("http:","ws:")+"/ws",{origin,headers:{Cookie:cookie}});
   await once(ws,"open");
+  let result,life;
+  ws.on("message",data=>{
+    const m=JSON.parse(data);
+    if(typeof m.ok==="boolean") {
+      assert.ok(m.ok);
+      result??=m.data;
+    }
+    if(m.type==="presence") life=m.life;
+  });
   ws.send(JSON.stringify({seq:1,actionId:crypto.randomUUID(),intention:{kind:"resume"}}));
-  const [data]=await once(ws,"message");
-  const result=JSON.parse(data);
-  assert.ok(result.ok);
+  await until(()=>result && life,"account sync");
+  if(buy) {
+    assert.equal(life.coins,2500);
+    ws.send(JSON.stringify({seq:2,actionId:crypto.randomUUID(),intention:{kind:"purchase",item:"fern",version:0}}));
+    await until(()=>life.version===1,"saved purchase");
+  }
+  assert.equal(life.coins,2320);
+  assert.deepEqual(life.items,["fern"]);
   const closed=once(ws,"close");
   ws.close();
   await closed;
-  return result.data;
+  return result;
 }
 try {
   await host.ready;
@@ -37,7 +51,7 @@ try {
   browser=await connect(chrome.url());
   const a=await setup(browser,origin);
   const {cookie}=await enroll(a,"Sam",invite,false,{name:"Sam Cruz",look:"look1:132526344"});
-  const before=await resume(cookie);
+  const before=await resume(cookie,true);
   assert.equal(before.avatar,"look1:132526344");
   await host.dispose();
   host=new Miniflare(options([]));
@@ -49,7 +63,7 @@ try {
   assert.equal(before.memberId,after.memberId);
   assert.equal(before.avatar,after.avatar);
   assert.deepEqual(before.position,after.position);
-  console.log("Account, profile, session and return position survived a local server restart.");
+  console.log("Account, wallet, bag, profile, session and return position survived a local server restart.");
 } finally {
   ws?.terminate();
   if(browser) await browser.close();

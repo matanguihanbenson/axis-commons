@@ -1,0 +1,183 @@
+/* Warm enamel frames, shared artwork, and an unobstructed center of play. */
+#app {
+  --navy:#192337; --shell:#24354a; --rim:#41526a; --sand:#fff0c3; --brass:#efb769;
+  --case:0 0 0 3px #152134,0 5px 0 2px #111928,0 8px 15px #12203652;
+  --lift:0 2px #ffffff26 inset,0 -3px #10172e42 inset;
+  --pad:max(18px,env(safe-area-inset-bottom));
+}
+#app .pixel, #portrait, #journal canvas {image-rendering:pixelated}
+#app :is(#purse,#lifeTools button,#tipJob,#journal button) {cursor:pointer;font-family:inherit}
+#app :is(button,select):focus-visible {outline:3px solid #75fff0;outline-offset:3px}
+#profileStrip,.location-badge,#mini,#dock,#tipJob,#viewTools button {
+  position:absolute; z-index:7; background:var(--navy); color:var(--sand); border:2px solid var(--brass);
+  border-radius:14px;box-shadow:var(--case)
+}
+#profileStrip {left:19px;top:20px;width:241px;height:74px;background:linear-gradient(#324960,#1e2f46);box-shadow:var(--case),var(--lift)}
+#app #menuButton {top:27px;left:26px;z-index:8;border-radius:10px;width:58px;height:59px;padding:0;
+  border:2px solid #162337;background:linear-gradient(160deg,#8de6cd,#34878c);box-shadow:var(--lift)}
+#menuButton span {position:absolute;bottom:-3px;right:-4px;font-size:10px;background:#192438;padding:2px 6px;border-radius:6px;color:#ffe7a3}
+#app #portrait {width:48px;height:48px;margin:0 auto 6px}
+#purse {position:absolute;left:69px;right:8px;top:7px;bottom:7px;color:var(--sand);background:none;border:0;
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px;text-align:left;padding:0}
+#playerName {grid-column:1/-1;font-weight:900;font-size:16px;max-width:149px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rank {font-weight:750;font-size:10px;color:#9ce8da}
+.level {height:8px;border:1px solid #152237;background:#101b2c;border-radius:3px;overflow:hidden;grid-column:1/-1;grid-row:3}
+.level i {display:block;background:#69dabb;border-top:2px solid #a5ffe3;height:100%}
+#coins,#cash {display:flex;align-items:center;color:#ffce65;font-size:13px;font-weight:850;gap:2px;font-variant-numeric:tabular-nums}
+:is(#coins,#cash,.goods span) img {width:20px;height:20px}
+#tipJob {top:109px;left:19px;display:flex;align-items:center;gap:7px;font-weight:800;font-size:12px;
+  padding:4px 11px 5px 7px;border-radius:9px;background:linear-gradient(#257672,#1e535b);color:#fff5d2;border-color:#93e1c5}
+#tipJob img {width:26px}
+#app .location-badge {left:50%;transform:translateX(-50%);text-align:center;top:18px;align-content:center;gap:1px;
+  height:auto;padding:8px 21px 9px;background:linear-gradient(#334760,#1d2b40);border-radius:10px;max-width:40vw}
+#app .location-name {font:900 17px/1.24 system-ui;letter-spacing:.015em}
+#app .location-caption {color:#b0e4dc;font-size:11px;letter-spacing:.02em}
+#app #mini {right:19px;top:20px;width:142px;background:#1b293b;padding:5px;border-radius:15px}
+#mini canvas {border:2px solid #101b2c;border-radius:9px}
+#mini span {color:#ffdc96;letter-spacing:.15em;font-size:10px}
+#app #viewTools {right:19px;top:193px;display:flex;flex-direction:row;gap:7px}
+#viewTools button {position:relative;font-size:11px;padding:7px 8px;min-height:32px;border-width:1px;border-radius:7px;box-shadow:0 0 0 2px #152134,0 4px #101a29}
+#app #dock {z-index:8;bottom:var(--pad);left:50%;transform:translateX(-50%);display:flex;gap:5px;padding:6px;
+  background:linear-gradient(#485969,#203046);box-shadow:var(--case),var(--lift);border-radius:17px}
+#app #mapTools,#lifeTools {position:static;display:flex;align-items:center;gap:5px}
+#app #dock nav>button {border:2px solid #142338;border-radius:10px;position:relative;display:grid;align-content:center;
+  justify-items:center;place-items:center;gap:2px;padding:0;width:69px;height:65px;color:#fff1cb;font:800 12px system-ui;
+  box-shadow:var(--lift);background:linear-gradient(#45627a,#283e5b)}
+#app #dock nav>button:hover,#app #tipJob:hover {filter:brightness(1.24);transform:translateY(-2px)}
+#app #dock nav>button:active {transform:translateY(2px)}
+#app #dock #lifeJobs {background:linear-gradient(#a15943,#773b38)}
+#app #dock #openPhone {background:linear-gradient(#328477,#20555e)}
+#dock nav .pixel,#app #dock nav svg {width:36px;height:36px;filter:drop-shadow(0 2px 0 #132133)}
+#app #dock #mapTools.onIsland>button {display:none}
+#app #mapTools div {position:fixed;right:-105px;bottom:2px;margin:0;display:flex;gap:7px}
+#app #mapTools div button {font-size:21px;min-width:37px;width:37px;height:37px;min-height:37px;border-radius:10px}
+#app #exitCafe {bottom:28px;right:20px;color:var(--sand);background:var(--shell);border:2px solid var(--brass);
+  border-radius:9px;padding:10px 15px;font:800 14px system-ui;box-shadow:var(--case);cursor:pointer}
+#app #rideStatus,#app #buy,#app #visit {bottom:calc(var(--pad) + 97px)}
+#app:has(:is(#motoring,#concourse,#residence):not([hidden])) #dock,
+#app:has(:is(#motoring,#concourse,#residence,#rideStatus):not([hidden])) #tipJob {display:none}
+#app #panel {background:linear-gradient(#263e54,#172336);color:var(--sand)}
+#app #panel :is(h1,h2) {font-family:system-ui;font-weight:850}
+#panel section {padding:12px;border:1px solid #6a8295;border-radius:10px;background:#13233770;margin-bottom:10px}
+#app #panel :is(select,button,input) {border-radius:7px;border:1px solid #618292}
+#app #journal {padding:0;width:min(580px,94vw);color:#243146;background:#fff3d2;border:3px solid #ffca74;
+  border-radius:18px;box-shadow:0 0 0 4px #152134,0 9px 0 3px #121a2c,0 22px 80px #09132391;
+  max-height:90dvh;max-width:94vw;overflow:hidden;font:600 14px/1.45 system-ui}
+#journal[open] {display:flex;flex-direction:column}
+#journal::backdrop {background:#0e183b66}
+#journal header,#journal nav {display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--navy);color:var(--sand)}
+#journal nav {padding:0 14px 12px;gap:6px}
+#journal h2 {font-weight:900;font-size:23px;margin:0;line-height:1.18;letter-spacing:-.02em}
+#journal h3 {margin:12px 0 7px;font-weight:850;font-size:16px}
+#journal p {margin:7px 0 11px}
+#journal small {font-size:10.5px;font-weight:900;letter-spacing:.12em;color:#8e5339}
+#journal header h2 {flex:1}
+#app #journal button {font:800 13px/1.2 system-ui;border:2px solid #512f39;color:#46263a;background:#ffcd78;min-height:37px;
+  padding:7px 12px;border-radius:9px;box-shadow:inset 0 2px #ffffff61,0 2px #542f3c;touch-action:manipulation}
+#app #journal button:focus-visible {outline-color:#0e9487}
+#app #journal button:disabled {opacity:.56;cursor:default}
+#app #journal button:hover:enabled {filter:brightness(1.07);transform:translateY(-1px)}
+#app #journal nav button,#app #fold {background:#30435e;color:#fff1ce;border-color:#101d32;box-shadow:0 2px #121d2a;flex:1}
+#app #journal #fold {padding:0;min-width:35px;flex:none;font-size:22px}
+#app #journal nav button[aria-pressed=true],#app #journal button.go {background:#207569;border-color:#143646;color:#fff5d6;box-shadow:0 2px #133543,inset 0 2px #6dcab088}
+#app #journal button.go {width:100%;min-height:45px;font-size:15px;margin:5px 0}
+#page {overflow:auto;padding:18px;overscroll-behavior:contain}
+#feedback:not(:empty) {padding:9px 16px;background:#ffda89;color:#633b2e;font-weight:800}
+.poster,.ticket {display:flex;align-items:center;gap:16px;padding:16px;background:#ffe1a2;border:2px solid #ad633c;border-radius:13px;
+  box-shadow:0 3px #d99454;margin-bottom:15px}
+.poster img,.patron {width:75px;height:75px;flex:none}
+.poster img {filter:drop-shadow(0 3px #ac693f55)}
+#journal .poster h2,.ticket h2 {color:#673128}
+#journal :is(.ticket,.poster) p {margin:4px 0}
+#journal :is(.ticket,.poster) small {display:block;margin-bottom:5px}
+.patron {width:64px;height:64px;background:#5baf9c;border:2px solid #25525d;border-radius:12px;overflow:hidden}
+.patron canvas {width:100%}
+.crew,.receipt,.handoff {display:flex;gap:8px;align-items:center;justify-content:space-between}
+.crew {margin:0 0 11px;color:#147167}
+#journal .crew button {font-size:11px;min-height:30px}
+.receipt {padding:10px 2px;border-bottom:2px dashed #d5aa79}
+.ticket strong {margin-left:auto;white-space:nowrap;color:#763e32;font-size:13px;align-self:flex-start}
+.stations,.stamps {display:grid;grid-template-columns:1fr 1.16fr;gap:10px}
+.stations section,.selectItem,.stamps p {padding:13px;background:#fffcdf;border:2px solid #e7c38a;border-radius:12px}
+#journal .stamps p {margin:0;font-size:12px}
+.stamps .earned {color:#145f54;border-color:#39987c;background:#cbefd1}
+.options {display:flex;gap:7px;flex-wrap:wrap}
+#app #journal :is(.options,.handoff) button {padding:7px 9px}
+.steps {margin:12px 0;display:flex;flex-wrap:wrap;gap:5px;padding:0;list-style:none}
+.steps li {padding:4px 7px;background:#ecddbf;color:#635353;border-radius:6px;font-size:12px}
+#journal .done {color:#146257;background:#b8e5c6;border-radius:6px;padding:6px;display:inline-block}
+#journal .steps .done {padding:4px 7px;text-decoration:line-through}
+.steps li.next {background:#2a435e;color:#fffded}
+.shot {position:relative;height:16px;border:2px solid #26374a;border-radius:6px;background:linear-gradient(to right,#f2a548 30%,#36b799 30%,#36b799 65%,#ef7758 65%)}
+.shot i {position:absolute;background:#23334a;width:4px;top:-5px;height:22px;outline:1px solid white}
+.tray {height:90px;display:flex;align-items:end;gap:15px;margin-top:14px;background:#f6e4bd;border-radius:8px;padding:12px;color:#854a32;font-size:12px}
+.glass {position:relative;display:flex;flex-direction:column-reverse;width:47px;height:62px;background:#fffdf3;border:3px solid #49313b;border-top:none;border-radius:0 0 8px 8px}
+.glass:after {content:"";position:absolute;width:11px;height:24px;right:-15px;top:10px;border:4px solid #49313b;border-radius:0 8px 8px 0;border-left:0}
+.glass i {height:22%;background:#6d372b}
+.glass .layer0 {background:#ab6840}
+.glass .layer1 {background:#fff1b8}
+.glass .layer2 {background:white}
+.glass .layer3 {background:#df8e2f}
+.glass .layer4 {background:#83dced}
+.handoff {margin-top:12px}
+#journal .footnote {margin:12px 0 0;text-align:center;color:#775247;font-size:12px}
+.goods {display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:10px 0}
+#app #journal .goods button {display:flex;flex-direction:column;align-items:center;background:#fffcdf;gap:6px;padding:9px 3px;border-color:#d6a474;box-shadow:0 2px #c49363}
+#app #journal .goods button[aria-pressed=true] {background:#d1f2dc;border-color:#267464;box-shadow:0 2px #23514d}
+.goods button>img {width:56px;height:56px}
+.goods span {display:flex;align-items:center;gap:3px;color:#854631;font-size:12px}
+@media(min-width:1000px){
+  #app #journal.beside {margin:auto 20px auto auto;width:424px;max-height:94dvh}
+  #journal.beside::backdrop {background:transparent}
+  #journal.beside #page {padding:14px}
+  #journal.beside .stations {grid-template-columns:1fr 1.35fr}
+  #journal.beside .stations section {padding:9px}
+  #journal.beside .ticket {padding:11px;gap:10px}
+  #journal.beside h2 {font-size:20px}
+  #app:has(#journal.beside[open]) :is(#dock,#exitCafe,#locationBadge,#viewTools,#profileStrip,#menuButton,#tipJob) {visibility:hidden}
+}
+@media(max-width:800px){
+  #app .location-badge {top:109px;left:17px;transform:none;text-align:left;padding:6px 10px;max-width:53vw}
+  #app .location-name {font-size:14px}
+  #app .location-caption {font-size:10px}
+  #app #tipJob {top:178px}
+  #app #mini {width:100px;top:14px;right:13px}
+  #app #viewTools {top:143px;right:12px;flex-direction:column;align-items:end}
+  #app #mapTools div {right:0;bottom:85px}
+}
+@media(max-width:620px){
+  #app #profileStrip {top:13px;left:12px;width:min(214px,calc(100vw - 129px));height:64px}
+  #app #menuButton {top:19px;left:18px;width:50px;height:51px}
+  #app #portrait {width:40px;height:40px}
+  #app #purse {left:61px;top:4px;bottom:5px;right:5px}
+  #app #rank {font-size:9px}
+  #playerName {font-size:14px;max-width:119px}
+  #app #coins {font-size:11px}
+  #app .location-badge {top:88px;left:12px;max-width:60vw}
+  #app #tipJob {top:160px;left:12px;font-size:11px;padding:3px 7px}
+  #app #dock {gap:3px;padding:4px;bottom:max(12px,env(safe-area-inset-bottom))}
+  #app #dock nav {gap:3px}
+  #app #dock nav>button {width:min(17.5vw,59px);height:56px;font-size:11px}
+  #app #dock nav>button :is(img,svg) {width:30px;height:30px}
+  #app #exitCafe {right:12px;bottom:92px;padding:8px}
+  #app .joystick {bottom:95px}
+  #app #visit,#app #rideStatus {bottom:92px}
+  #app:has(#visit:not([hidden])) #dock {visibility:hidden}
+  #journal header,#page {padding:11px}
+  #journal nav {padding:0 9px 10px;gap:4px}
+  #journal h2 {font-size:18px}
+  #app #journal button {padding:6px 7px;font-size:12px}
+  #journal .poster,#journal .ticket {padding:10px;gap:8px}
+  #journal .poster img,#journal .patron {width:46px;height:46px}
+  .ticket {flex-wrap:wrap}
+  #journal .ticket strong {font-size:11px}
+  #journal .stations {grid-template-columns:1fr 1.2fr;gap:5px}
+  .stations section {padding:8px}
+  #journal .tray {gap:12px;flex-wrap:wrap;height:auto;padding:8px}
+  .goods {grid-template-columns:repeat(2,1fr)}
+}
+@media(max-height:510px){
+  #app #tipJob,#app .location-badge {display:none}
+  #app #dock nav>button {height:49px;width:53px;font-size:10px}
+  #app #dock nav>button :is(img,svg) {height:27px;width:27px}
+}

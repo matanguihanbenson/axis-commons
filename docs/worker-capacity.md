@@ -1,5 +1,31 @@
 # Local Worker capacity and Free plan estimates
 
+## D-147 · Kape shifts and apartment saves, 31 December 2026
+
+The café shares one live order between up to two workers. The server checks the actor, ticket, step, timing and recipe. It recalculates demand only on first clock-in and each successful handoff. Walking animations, shot timers and drink layers run in the browser. The job adds no simulation interval, scheduled alarm or external service. An unfinished ticket is transient. A cold restart can clear the shift.
+
+Only a completed order, purchase or furniture change writes personal progress. Both paychecks commit in one transaction. Each account has one row with an inventory bounded by the catalog, six placement slots and at most eight recent transactions. Achievement state derives from counters. The Worker sends private shop and apartment replies to the owner. Unchanged wallets are omitted from subsequent roster patches.
+
+### Local evidence
+
+- `npm run typecheck` and `npm test` passed, with 225 tests. The suite covers contribution requirements, concurrent work, a dropped coworker, replay, rollback, promotions, private snapshots, stale purchases, ownership and invalid placements.
+- `npm run test:life` runs two real browser clients against a disposable Worker and SQLite database. The pair clocked in and completed the same order using separate accounts and parallel pastry and espresso actions. Both received 195 coins and 20 XP. The preparation sample recorded zero SQL writes. Serving wrote four SQLite rows for two new indexed progress records. Normal session checks, housekeeping and metering still count.
+- The buyer entered Garden Flats, got a key, used the lift, placed an aquarium and reopened the game. The saved layout, balance, XP and achievements returned. The other balance was unchanged. `node scripts/test-local-accounts.mjs` separately verified a purchased fern and 2,320 coins across a full local server restart.
+
+### Daily estimates for two players
+
+Run `npm run budget:free -- 2 2 2 2 1 --kape` or `npm run budget:free -- 2 24 24 2 1 --kape`. These scenarios assume both players online together, one incoming action per second each including all café and furniture actions, full idle reserves, up to 120 completed shared tickets per active hour and 10 furniture changes per player-hour. Each changed personal record reserves two written rows even on later updates. Increase the input rate or writes for heavier play.
+
+| Daily use | 2 hours | 24 hours | Account allowance |
+| --- | ---: | ---: | ---: |
+| Worker HTTP requests | 8 | 8 | 100,000 |
+| Durable Object requests | 761 | 8,813 | 100,000 |
+| SQLite rows read | 45,406 | 533,806 | 5,000,000 |
+| SQLite rows written | 2,409 | 17,889 | 100,000 |
+| Duration in GB-s | 921.6 | 11,059.2 | 13,000 |
+
+The two-hour case fits the planning reserves. Continuous 24-hour activity reaches 85.1% of the daily duration allowance. The local meter pauses new joins at 70% pressure and the estimator flags 85% as **close**. Other applications share these account limits. Local samples cannot establish hosted CPU time, billing or uninterrupted availability. The pilot stays closed by default. See [Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+
 ## D-146 · Rainy-night timing and persistent characters, 31 December 2026
 
 The [account launcher](help-local.md#play-with-a-saved-account) is separate from the fictional Node demo. It uses passkeys, same-origin sockets and local SQLite. The release configuration stays closed. Nothing in the load harness opens admission or raises the 12-connection pilot ceiling.

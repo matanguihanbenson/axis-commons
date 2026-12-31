@@ -1,10 +1,14 @@
 import { Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
 import { cafeScene } from "./scene.js";
 
+export const seatLabel=(id:string)=>id.replace(/^t1-s/,"A").replace(/^t2-s/,"B");
+
 export function createCafe(textures: Map<string,Texture>) {
   const room = new Container();
   const tile = cafeScene.tileSize;
   const floor = room.addChild(new Graphics());
+  floor.rect(-2600,-2500,5600,5500).fill(0x192236);
+  floor.roundRect(-29,-61,538,490,23).fill(0x101624);
   floor.roundRect(-26,-68,532,482,21).fill(0x55332c).stroke({color:0xc99552,width:5});
   floor.roundRect(-15,-58,510,456,12).fill(0x28645b).stroke({color:0xffce86,width:2});
   for (let x=0;x<10;x++) {
@@ -33,9 +37,9 @@ export function createCafe(textures: Map<string,Texture>) {
     const x = seat.position.x*tile+24, y = seat.position.y*tile+24;
     item("chair",x,y-4,41,49);
     const label = room.addChild(new Text({
-      text:seat.id,style:{fontSize:10,fontFamily:"system-ui",fontWeight:"bold",fill:0xfffae0},resolution:2
+      text:seatLabel(seat.id),style:{fontSize:10,fontFamily:"system-ui",fontWeight:"bold",fill:0xfffae0},resolution:2
     }));
-    floor.roundRect(x-16,y+17,32,13,5).fill(0x274b40);
+    floor.roundRect(x-11,y+17,22,13,5).fill(0x274b40).stroke({color:0xfec47c,width:1});
     label.anchor.set(.5);
     label.position.set(x,y+23);
   }

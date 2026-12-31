@@ -2,6 +2,8 @@
 
 Working on this repo: read `AGENTS.md` first.
 
+**Try a shift at Kape** · Choose **Jobs → Walk to Kape → Clock in**. One friend can bag pastries while the other makes coffee. Spend your earnings at Habi Home and decorate your apartment. See the [two-player guide](docs/help-local.md#your-first-kape-shift).
+
 **Play with your own character locally** · Stop the demo on port 5173, then run `npm run play` in a private terminal. Open [localhost](http://localhost:5173) and choose **Sign up with an invite**. Each player needs a different one-time code from that terminal and a separate browser profile. Read [how local accounts and saves work](docs/help-local.md#play-with-a-saved-account).
 
 [Local saves and the Cloudflare pilot guide](docs/production.md) · The Worker build uses passkeys, same-origin WebSockets and embedded SQLite. Run `npm run test:worker` for isolated checks. The pilot is closed by default. The Node and Vite demo keeps its local test identities.
