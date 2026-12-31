@@ -1,3 +1,4 @@
+import {readLook} from "../../../src/world/character.js";
 // The same identity travels with a citizen on foot, aboard a vehicle and at work.
 export interface Outfit {
   body: "male" | "female";
@@ -7,6 +8,9 @@ export interface Outfit {
   trousers: string;
   accent: string;
   accessory: string;
+  style?:number;
+  expression?:number;
+  shoes?:string;
 }
 
 const uniforms: Record<string, [string,string,string,string]> = {
@@ -39,15 +43,24 @@ export function outfitFor(id: string, role: string): Outfit {
   value = Math.imul(value ^ (value>>>16), 0x45d9f3b) >>> 0;
   const hair = ["#372236","#823e2d","#432330","#c37236","#312845","#604239"];
   const tops = ["#d94461","#48afab","#955ad0","#f5a031","#4089df","#8cbc43","#f5e8c9"];
+  const trousers=["#433958","#38658e","#815442","#3f695f"];
+  const accessories=["scarf","none","cap","bag","brim"];
+  const choices=readLook(role);
+  if(choices) {
+    const [body,skin,style,dye,expression,shirt,bottom,shoe,item]=choices;
+    return {body:body?"male":"female",skin,style,expression,hair:dye===5?"#b6b4b5":hair[dye],
+      shirt:tops[shirt],trousers:trousers[bottom],accent:["#ffd46a","#fff2cf","#ffc873","#55426e","#ffe8ba","#ffdda4","#da5842"][shirt],
+      shoes:["#784044","#27375e","#ca3846","#238f85","#fff6d9"][shoe],accessory:accessories[item]};
+  }
   const style = uniforms[role];
   return {
     body: role==="red" || role==="mint" ? "female" : role==="blue" || role==="plum" ? "male" : value%2 ? "female":"male",
     hair: role==="elder" ? "#b6b4b5" : hair[(value>>>3)%hair.length],
     skin: (value>>>5)%4,
     shirt: style?.[0] ?? tops[(value>>>8)%tops.length],
-    trousers: style?.[1] ?? ["#433958","#38658e","#815442","#3f695f"][(value>>>12)%4],
+    trousers: style?.[1] ?? trousers[(value>>>12)%4],
     accent: style?.[2] ?? tops[(value>>>16)%tops.length],
-    accessory: style?.[3] ?? ["scarf","none","cap","bag","brim"][(value>>>20)%5]
+    accessory: style?.[3] ?? accessories[(value>>>20)%5]
   };
 }
 

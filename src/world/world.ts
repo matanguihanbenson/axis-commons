@@ -1,5 +1,6 @@
 import {passengers} from "./city/islandLinks.js";
 import {Activity} from "./city/activity.js";
+import {allowedLook} from "./character.js";
 import {itinerary,main} from "./city/voyage.js";
 import {worldPosition} from "./city/traffic.js";
 import {trainAt,trains} from "./city/transit.js";
@@ -1213,8 +1214,7 @@ export class World {
     if (!member) {
       return fail("Join first.");
     }
-    const allowed = ["avatar0", "avatar1", "avatar2", "avatar3", "male-base"];
-    if (!allowed.includes(avatar)) {
+    if (!allowedLook(avatar)) {
       return fail("That avatar is not available.");
     }
     this.store.setAvatar(memberId, avatar);

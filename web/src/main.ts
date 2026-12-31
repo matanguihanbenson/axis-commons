@@ -36,6 +36,8 @@ import { stationFor } from "../../src/world/city/station.js";
 import {restoreFrame} from "../../src/world/city/wire.js";
 import type {CityFrame as StreetSnapshot} from "../../src/world/city/frame.js";
 import { CityStream } from "./isometric/stream.js";
+import {restoreRoster,type Presence} from "../../src/presenceWire.js";
+import {presets} from "../../src/world/character.js";
 import { nearStop } from "../../src/world/city/transit.js";
 import { interactions } from "./isometric/interactions.js";
 import { availableStall, stallAt } from "./isometric/visits.js";
@@ -88,6 +90,10 @@ if (!statusEl || !identityEl || !presentEl || !chatEl || !refusalsEl || !reconne
 
 identityEl.textContent = account?.handle ?? memberId.charAt(0).toUpperCase()+memberId.slice(1);
 if(hosted) {
+  document.getElementById("editCharacter")!.onclick=async()=>{
+    const {editLook}=await import("./account.js");
+    editLook(self().avatar,avatar=>send({kind:"setAvatar",avatar}));
+  };
   chatInput.disabled=true;
   document.querySelector<HTMLButtonElement>("#chatSend")!.disabled=true;
   document.querySelector<HTMLElement>("#chatPaused")!.hidden=false;
@@ -239,7 +245,7 @@ function send(intention: Record<string, unknown>, metadata: Omit<PendingAction, 
   if (kind==="walk" || kind==="move") buy.hidden=true;
   const actionId = newActionId();
   const resume=hosted && (kind==="join" || kind==="reconnect");
-  socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v2":undefined, intention:resume?{kind:"resume"}:intention }));
+  socket.send(JSON.stringify({ seq, actionId, stream:resume?"delta-v2":undefined, roster:resume?1:undefined, intention:resume?{kind:"resume"}:intention }));
   lastSend=Date.now();
   return true;
 }
@@ -399,8 +405,7 @@ function drawRoute(me:MemberView, completed:number) {
 let lastRoute = "";
 let surveyCell="",nextSurvey=0;
 let returnShore:Point|undefined;
-const looks: Record<string,string> = {avatar0:"red",avatar1:"blue",avatar2:"mint",avatar3:"plum","male-base":"blue"};
-const avatarRole=(m:MemberView)=>looks[m.avatar??""]??(m.id==="ben"?"blue":"red");
+const avatarRole=(m:MemberView)=>m.avatar?(presets.get(m.avatar)??m.avatar):(m.id==="ben"?"blue":"red");
 function walkStep(m:MemberView,stamp:number) {
   const done=completedWalkSteps(m.stepDurationsMs??[],stamp-(m.pathStartedAt??0));
   const next=m.path?.[done],from=done?m.path?.[done-1]:m.pathStart;
@@ -839,7 +844,10 @@ function handlePresence(payload: any): void {
   buy.disabled = bag.length >= VISIT_TICKETS;
   plans = Array.isArray(payload.plans) ? payload.plans : plans;
   planRequests = Array.isArray(payload.planRequests) ? payload.planRequests : planRequests;
-  const changed = JSON.stringify([members, lots.map(l=>[l.owner,l.house?.stage]),orbitPairs,plans,planRequests,currentPlace]);
+  // Paths and sub-tile motion feed the canvas. They do not change the
+  // menu, and rebuilding selects while a player uses them loses focus.
+  const roster=members.map(m=>[m.id,m.displayName,m.seatId,m.drink?.status,m.awards]);
+  const changed = JSON.stringify([roster, lots.map(l=>[l.owner,l.house?.stage,l.house?.styleId,l.house?.state]),orbitPairs,plans,planRequests,currentPlace]);
   if (changed !== lastUI) {
     lastUI = changed;
     updatePresent();
@@ -907,6 +915,8 @@ function applyResult(result: any): void {
     return;
   }
   const resultKind = pendingAction.kind;
+  if(hosted && resultKind==="setAvatar") document.getElementById("accountNotice")!.textContent=
+    result.ok?"Character saved.":"Your character was not saved. Reconnect and try again.";
   if (result.ok === false) {
     if (resultKind==="ride" || resultKind==="walk" || resultKind==="hail") explore.failed();
     if(resultKind==="hail" || resultKind==="cancelRide") phone.fail(String(result.message));
@@ -1033,6 +1043,7 @@ function connect(): void {
   socket = new WebSocket(wsUrl());
   const connection=socket;
   let previous:StreetSnapshot|undefined;
+  let roster:Presence|undefined;
   let lastReply=Date.now();
   // Half-open connections must not keep simulating an empty city.
   const heartbeat=hosted?window.setInterval(()=>{
@@ -1074,7 +1085,12 @@ function connect(): void {
       if (payload.journey || (payload.place??"town-square")===currentPlace) cityStream.receive(payload);
       return;
     }
+    if(payload?.type==="roster") {
+      payload=restoreRoster(payload,roster);
+      if(!payload) return connection.close();
+    }
     if (payload && payload.type === "presence") {
+      roster=payload;
       handlePresence(payload);
       return;
     }
@@ -1388,7 +1404,7 @@ async function start() {
   // Fetch the character painter while Pixi initializes its rendering backend.
   const characters=import("./isometric/dolls.js").then(art=>art.loadDolls());
   await app.init({
-    canvas, width:innerWidth, height:innerHeight, background:0x237e99,
+    canvas, width:innerWidth, height:innerHeight, background:0x237e99, powerPreference:"high-performance",
     antialias:false, resolution:Math.min(devicePixelRatio || 1, 1.75), autoDensity:true
   });
   app.ticker.maxFPS = reducedMotion ? 30 : 0;

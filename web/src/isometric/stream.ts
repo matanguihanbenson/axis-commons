@@ -12,6 +12,7 @@ export class CityStream {
   private motorIndex=new WeakMap<CityFrame,Map<string,MotorPose>>();
   private origin=Infinity;
   private delay=135;
+  private receivedAt?:number;
   private cursor?:number;
   private lastSample=0;
   private index=new WeakMap<CityFrame,Map<string,CityFrame["actors"][number]>>();
@@ -21,6 +22,7 @@ export class CityStream {
     this.origin=Infinity;
     this.cursor=undefined;
     this.delay=135;
+    this.receivedAt=undefined;
   }
 
   receive(frame:CityFrame,now=Date.now()) {
@@ -31,7 +33,11 @@ export class CityStream {
     const offset=now-frame.clock;
     if(offset-this.origin>1500) this.origin=offset;
     this.origin=Math.min(this.origin,offset);
-    this.delay=Math.max(135,this.delay-4,Math.min(340,135+offset-this.origin));
+    // A late 200 ms batch can land exactly on the simulation clock.
+    // Offset alone misses the dry spell between these deliveries.
+    const late=this.receivedAt===undefined?0:Math.max(0,now-this.receivedAt-100);
+    this.receivedAt=now;
+    this.delay=Math.max(135,this.delay-4,Math.min(340,135+Math.max(late,offset-this.origin)));
     this.frames.push(frame);
     if (this.frames.length>8) this.frames.shift();
   }
@@ -49,7 +55,11 @@ export class CityStream {
       const correction=Math.min(dt*.18,Math.max(-dt*.22,desired-normal));
       target=normal+correction;
       const margin=latest.clock-this.cursor;
-      if(margin<80 && dt<margin) target=Math.min(target,this.cursor+dt*(.45+margin/160));
+      if(margin<80 && dt<100 && margin>1 && now-this.receivedAt!>100) {
+        // Spend the remaining confirmed motion gradually when a packet
+        // is overdue. Never guess which way a driver will turn or brake.
+        target=Math.min(target,this.cursor+margin*(-Math.expm1(-dt/64)));
+      }
     }
     this.lastSample=now;
     this.cursor=target=Math.max(this.frames[0].clock,Math.min(target,latest.clock));

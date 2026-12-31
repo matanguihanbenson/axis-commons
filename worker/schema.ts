@@ -4,8 +4,8 @@ export function migrate(storage:PilotStorage) {
   storage.transactionSync(()=>{
     sql.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)");
     const version=sql.exec<{v:number|null}>("SELECT MAX(version) v FROM schema_version").one().v;
-    if(version===2) return;
-    if(version!==null && version!==1) throw Error("Unsupported pilot database version. Restore a compatible Worker.");
+    if(version===3) return;
+    if(version!==null && version!==1 && version!==2) throw Error("Unsupported pilot database version. Restore a compatible Worker.");
     if(version===null) sql.exec(`
       CREATE TABLE accounts (
         id TEXT PRIMARY KEY, handle TEXT UNIQUE NOT NULL COLLATE NOCASE,
@@ -38,11 +38,16 @@ export function migrate(storage:PilotStorage) {
     `);
     // A ban invalidates every session in the same transaction, including
     // sessions created before this migration. Unbanning never restores one.
-    sql.exec(`CREATE TRIGGER revoke_banned AFTER UPDATE OF banned ON accounts
-      WHEN NEW.banned<>0 BEGIN
-        DELETE FROM sessions WHERE member=NEW.id;
-      END`);
-    sql.exec("DELETE FROM sessions WHERE member IN (SELECT id FROM accounts WHERE banned<>0)");
-    sql.exec("INSERT INTO schema_version VALUES (2)");
+    if(version!==2) {
+      sql.exec(`CREATE TRIGGER revoke_banned AFTER UPDATE OF banned ON accounts
+        WHEN NEW.banned<>0 BEGIN
+          DELETE FROM sessions WHERE member=NEW.id;
+        END`);
+      sql.exec("DELETE FROM sessions WHERE member IN (SELECT id FROM accounts WHERE banned<>0)");
+      sql.exec("INSERT INTO schema_version VALUES (2)");
+    }
+    sql.exec("ALTER TABLE accounts ADD COLUMN nickname TEXT");
+    sql.exec("ALTER TABLE accounts ADD COLUMN avatar TEXT");
+    sql.exec("INSERT INTO schema_version VALUES (3)");
   });
 }

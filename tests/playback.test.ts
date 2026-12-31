@@ -23,6 +23,25 @@ test("a rider tracks the dispatched bus and occupied cars without blending unrel
   assert.equal(stream.sample(440)!.cars[3][0],.2);
 });
 
+test("repeated double steps keep the street moving between confirmed frames",()=>{
+  const stream=new CityStream();
+  let previous=0;
+  for(let now=0;now<=4200;now+=16) {
+    const tick=Math.floor(now/200)*200;
+    if(now%200<16) stream.receive(packet(tick),now);
+    const frame=stream.sample(now)!;
+    assert.ok(frame.clock>=previous && frame.clock<=tick);
+    if(now>=800) {
+      assert.ok(frame.clock>previous,"stationary at "+now);
+      assert.ok(frame.clock-previous<19);
+    }
+    previous=frame.clock;
+  }
+  // A long interruption must still finish on the last confirmed pose.
+  for(let now=4208;now<5000;now+=16) previous=stream.sample(now)!.clock;
+  assert.equal(previous,4000);
+});
+
 test("batched city ticks interpolate by distance in simulation time and never extrapolate",()=>{
   const stream=new CityStream();
   stream.receive(packet(0),100);

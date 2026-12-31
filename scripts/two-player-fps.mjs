@@ -299,6 +299,8 @@ try {
     });
     console.log("Continuous",results.continuous);
     writeFileSync("dist/checks/fps-"+label+".json",JSON.stringify(results,null,2));
+    // Capture only after timing ends. PNG encoding can stall both GPU contexts.
+    if(process.argv.includes("--capture")) await windows[0].capture("dist/checks/fps-"+label+".png");
     if(!results.meter.ticks || !results.meter.packets || !results.meter.sqlRead || !results.meter.actions)
       throw Error("Runtime instrumentation is incomplete");
   }

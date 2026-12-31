@@ -131,7 +131,9 @@ function mosaic() {
 export function createTown(ground: Container, depth: Container, textures: Map<string, Texture>,lighting:Graphics) {
   type Site=Visit & {width:number;building?:boolean;address?:string};
   type Target=Site & {art:Sprite;windows?:ReturnType<typeof apartmentWindows>;glow?:ReturnType<typeof siteLights>;lit?:Sprite;frost?:Sprite};
-  type Block={active:boolean;depots:Container[];floor:Container;ink:Container;objects:Container[];sites:Target[];snow?:Graphics;rain?:Graphics;x0:number;y0:number;water:boolean};
+  type Block={active:boolean;depots:Container[];floor:Container;ink:Container;
+    paintBounds?:{minX:number;minY:number;maxX:number;maxY:number};
+    objects:Container[];sites:Target[];snow?:Graphics;rain?:Graphics;x0:number;y0:number;water:boolean};
   // Pools sit below every sortable object. A passing car cannot change
   // their order, even when it overtakes another car.
   const pools=depth.addChild(new Container());
@@ -294,6 +296,10 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         fountains.set(art,{root,streams});
       }
     }
+    // Painted lines, shadows and the plaza mosaic never move. Their extent
+    // differs from both the tall roofs in this block and its paving.
+    const {minX,minY,maxX,maxY}=ink.getLocalBounds();
+    block.paintBounds={minX,minY,maxX,maxY};
     return block;
   }
   function unload(key:string,block:Block) {
@@ -316,9 +322,9 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
   let region="";
   let pending:ReturnType<typeof blocksInView>=[];
   let keep=new Set<string>();
-  function display(block:Block,visible:boolean,paving:boolean) {
+  function display(block:Block,visible:boolean,paving:boolean,showInk=visible) {
     block.floor.visible=paving;
-    block.ink.visible=visible;
+    block.ink.visible=showInk;
     if(block.active===visible) return;
     block.active=visible;
     for(const obj of block.objects) obj.visible=visible;
@@ -337,7 +343,11 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         let block=chunks.get(key);
         if(!block && !visible) {pending.push(cell);continue;}
         block??=makeBlock(x,y,key);
-        display(block,visible,paving);
+        const box=block.paintBounds;
+        // Include two camera buckets for simultaneous zoom and pan.
+        const showInk=visible && (!box || (box.maxX>=focus.x-w-68 && box.minX<=focus.x+w+68 &&
+          box.maxY>=focus.y-h-52 && box.minY<=focus.y+h+52));
+        display(block,visible,paving,showInk);
         if(visible) shown.push(...block.sites);
       }
       // Build the nearest edge first, even when reversing a zoom.
@@ -463,10 +473,12 @@ export function createTown(ground: Container, depth: Container, textures: Map<st
         art.tint=sky?.tint??0xffffff;
         if(textures.has(sprite+"1")) {
           const frame=Math.floor(time/260+tile.y)%6;
-          art.texture=textures.get(sprite+(frame||""))!;
+          const texture=textures.get(sprite+(frame||""))!;
+          if(art.texture!==texture) art.texture=texture;
         }
-        if(["tree","pink","palm"].includes(sprite)) {
-          art.texture=textures.get(sprite==="tree" && season==="Spring" && tile.x%3===0?"pink":sprite==="pink" && season!=="Spring"?"tree":sprite)!;
+        if(sprite==="tree" || sprite==="pink" || sprite==="palm") {
+          const texture=textures.get(sprite==="tree" && season==="Spring" && tile.x%3===0?"pink":sprite==="pink" && season!=="Spring"?"tree":sprite)!;
+          if(art.texture!==texture) art.texture=texture;
           if(season==="Autumn" || season==="Winter") {
             const base=season==="Winter"?0xc7e1ff:tile.y%2?0xff8743:0xffce58;
             art.tint=darken(base,sky?.tint??0xffffff);

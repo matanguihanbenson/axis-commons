@@ -167,9 +167,11 @@ export function cityPackets(world:World) {
   };
 }
 
-export function presence(world:World,memberId:string,batch?:ReturnType<World["snapshotBatch"]>) {
+export function presence(world:World,memberId:string,batch?:ReturnType<World["snapshotBatch"]>,
+  wire?:import("./presenceWire.js").PresenceWire,socket?:object) {
   const snapshot=batch?batch(memberId):world.getSnapshot(world.getPlace(memberId),memberId);
   const plans = world.getPlansForMember(memberId);
   const planRequests = world.getPlanRequestsForMember(memberId);
+  if(wire && socket) return wire.packet(socket,memberId,{...snapshot,plans,planRequests});
   return JSON.stringify({ type: "presence", ...snapshot, plans, planRequests });
 }

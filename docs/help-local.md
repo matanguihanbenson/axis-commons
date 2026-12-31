@@ -1,5 +1,15 @@
 # Local proof controls
 
+## Play with a saved account
+
+1. Stop the Node and Vite demo with Ctrl+C in its terminal if it is running. From the project root, run `npm run play` in a private terminal. The bundled game, Worker, WebSocket and SQLite storage run on this PC. The launcher prints two private single-use invites. Unused invites expire after 24 hours or when the launcher exits.
+2. Open [http://localhost:5173](http://localhost:5173) on this PC. Keep using this hostname for your passkey. For a second player, use a separate browser profile with its own cookies and the other invite. A second tab using the same account replaces its first game connection.
+3. Choose **Sign up with an invite**. Choose your look, a unique username and an optional public character name. Without a character name, other players see the username. Use fictional names. Paste one invite and approve the passkey prompt. Store both recovery codes privately before entering town.
+4. Open **Menu** and find **Account**. Use **Edit character** to change your look, **Add another passkey** to register a spare, or **Sign out** on a shared computer. To return, select **Sign in with a passkey**. If you lose all keys, choose **Recover account** and enter one recovery code. Save the replacement codes. Previous keys, sessions and codes expire.
+5. Keep `.local/accounts` private and intact. Restart with `npm run play` and sign in to the same account. Existing players do not need a new invitation. These local accounts and saves stay on this PC. They are separate from the fictional demo profiles and from any future online pilot.
+
+The server saves confirmed appearance changes and game progress automatically. It checkpoints completed movement about every 30 seconds during active play and on disconnect. A crash can lose the most recent steps. A trip in progress resumes from a safe return point.
+
 ## Explore together
 
 Start `npm run dev` from the project root. Open [Ana](http://127.0.0.1:5173/?member=ana) and [Ben](http://127.0.0.1:5173/?member=ben) in separate windows. Keep using port 5173. Client edits reload there. A successful server rebuild restarts the in-memory game on 8080. The local test world uses fictional profiles. Open the upper-right city map with **M** and your phone with **P**. Refreshing starts a new visit. The host restores saved cars and room keys after a restart.

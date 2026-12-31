@@ -8,6 +8,7 @@ import {createTownSquareMap,isWalkable,getExit} from "../dist/src/world/map.js";
 import {strideTiles} from "../dist/src/world/movement.js";
 import {islands,islandMap,outer,terminals} from "../dist/src/world/city/archipelago.js";
 import {CityWire} from "../dist/src/world/city/wire.js";
+import {PresenceWire} from "../dist/src/presenceWire.js";
 import {climateAt} from "../dist/src/world/city/climate.js";
 
 let clock=Date.UTC(2026,5,17),seed=47111;
@@ -47,6 +48,7 @@ const legacy=process.argv.includes("--legacy"),peak=moving || process.argv.inclu
 const directions=["down-right","down-left","up-right","up-left"];
 let accepted=0,blocked=0,tiles=0;
 const wire=new CityWire(!legacy),hash=createHash("sha256");
+const rosters=legacy || process.argv.includes("--full-roster")?undefined:new PresenceWire();
 let bytes=0,frames=0,alarms=0,heap=0;
 const timings=[];
 let awake;
@@ -75,7 +77,7 @@ for(let i=0;i<members.length;i+=peak) {
         accepted++;
         tiles+=result.data.path.length;
         const batch=legacy?undefined:world.snapshotBatch();
-        for(const c of cohort) if(legacy || world.getPlace(c.id)===place) c.send(presence(world,c.id,batch));
+        for(const c of cohort) if(legacy || world.getPlace(c.id)===place) c.send(presence(world,c.id,batch,rosters,c));
       } else {
         assert.match(result.message,/blocked/);
         blocked++;
@@ -90,7 +92,7 @@ for(let i=0;i<members.length;i+=peak) {
     if((world.nextActivityAt()??Infinity)<=clock && world.runActivity(clock,places) && legacy) publish=true;
     const send=cityPackets(world),batch=legacy?undefined:world.snapshotBatch();
     for(const c of cohort) {
-      if(publish || places.has(world.getPlace(c.id))) c.send(presence(world,c.id,batch));
+      if(publish || places.has(world.getPlace(c.id))) c.send(presence(world,c.id,batch,rosters,c));
       send(c.id,c,wire);
     }
     timings.push(performance.now()-start);

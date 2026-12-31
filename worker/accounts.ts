@@ -5,6 +5,7 @@ import {
 } from "@simplewebauthn/server";
 import {Refusal,json,readBody,type Config} from "./http";
 import type {PilotStorage} from "./budget";
+import {firstLook,readLook,validHandle,validName} from "../src/world/character";
 
 const lifetime=7*24*3600000;
 const cookie=(token:string)=>"__Host-commons="+token+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+(token?lifetime/1000:0);
@@ -14,8 +15,9 @@ const digest=async (value:string)=>Array.from(new Uint8Array(
   await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))
 ),n=>n.toString(16).padStart(2,"0")).join("");
 
-type Session={id:string;handle:string;expires:number};
-type Flow={mode:"join"|"add"|"recover"|"login";id:string;handle:string;proof:string;challenge:string};
+type Session={id:string;handle:string;expires:number;displayName:string;avatar:string|null};
+type Flow={mode:"join"|"add"|"recover"|"login";id:string;handle:string;proof:string;challenge:string;
+  nickname?:string;avatar?:string};
 type Key={member:string;counter:number;public_key:ArrayBuffer};
 const invalid=()=>new Refusal(400,"The passkey check failed or expired. Start again.");
 const denied=()=>new Refusal(403,"This code is invalid, used or expired. Check it and try again.");
@@ -35,7 +37,7 @@ export class Accounts {
   session(hash:string) {
     if(!hash) return;
     return this.sql.exec<Session>(
-      "SELECT id,handle,expires FROM sessions JOIN accounts ON member=id WHERE digest=? AND expires>? AND banned=0",
+      "SELECT id,handle,expires,coalesce(nickname,handle) displayName,avatar FROM sessions JOIN accounts ON member=id WHERE digest=? AND expires>? AND banned=0",
       hash,Date.now()).toArray()[0];
   }
 
@@ -86,16 +88,21 @@ export class Accounts {
   private async begin(input:Record<string,unknown>,hash:string) {
     const {mode}=input;
     if(mode!=="login" && mode!=="join" && mode!=="recover" && mode!=="add") throw invalid();
-    let id="",handle="",proof="";
+    let id="",handle="",proof="",nickname:string|undefined,avatar:string|undefined;
     if(mode==="join" || mode==="recover") {
       if(typeof input.code!=="string" || !/^[\w-]{43}$/.test(input.code)) throw denied();
       proof=await digest(input.code);
       if(mode==="join") {
         id=crypto.randomUUID();
-        if(typeof input.handle!=="string" || !/^[a-z][a-z0-9_]{2,19}$/i.test(input.handle) ||
-          /^(admin|moderator|axiscommons|support|system|staff|commons)$/i.test(input.handle))
+        if(!validHandle(input.handle))
           throw new Refusal(400,"Choose a non-reserved name with 3 to 20 letters, digits or underscores. Start with a letter.");
         handle=input.handle;
+        if(input.nickname!==undefined && !validName(input.nickname))
+          throw new Refusal(400,"Choose a character name of up to 20 characters starting with a letter. Your invite is unused.");
+        if(input.avatar!==undefined && !readLook(input.avatar))
+          throw new Refusal(400,"Choose a starter outfit and try again. Your invite is unused.");
+        nickname=typeof input.nickname==="string"?input.nickname:undefined;
+        avatar=typeof input.avatar==="string"?input.avatar:firstLook;
       } else {
         const member=this.sql.exec<{id:string;handle:string}>(
           "SELECT id,handle FROM recovery JOIN accounts ON member=id WHERE digest=? AND banned=0",proof
@@ -109,7 +116,7 @@ export class Accounts {
       ({id,handle}=s);
       proof=hash;
     }
-    const flow={mode,id,handle,proof} as const;
+    const flow={mode,id,handle,proof,nickname,avatar} as const;
     this.check(flow);
     const rpID=this.config.rpID;
     const options=mode==="login"
@@ -173,7 +180,10 @@ export class Accounts {
       this.check(flow);
       if(mode==="join") {
         this.sql.exec("INSERT INTO redeemed VALUES(?,?)",proof,this.config.invites.get(proof)!);
-        this.sql.exec("INSERT INTO accounts(id,handle) VALUES(?,?)",id,handle);
+        // Only the verified challenge supplies the profile. Never trust
+        // replacement fields from the final credential response.
+        this.sql.exec("INSERT INTO accounts(id,handle,nickname,avatar) VALUES(?,?,?,?)",
+          id,handle,flow.nickname??null,flow.avatar??firstLook);
       }
       const account=this.sql.exec<{handle:string}>("SELECT handle FROM accounts WHERE id=? AND banned=0",id).toArray()[0];
       if(!account) throw invalid();

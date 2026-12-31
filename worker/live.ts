@@ -2,6 +2,7 @@ import {cityPackets,isEnvelope,presence} from "../src/realtime";
 import {allowMessage,type RateLimitState} from "../src/world/rateLimit";
 import {streetSchedule} from "../src/world/city/streetClock";
 import {CityWire} from "../src/world/city/wire";
+import {PresenceWire} from "../src/presenceWire";
 import {pilot,sessionDue} from "../src/world/pilot";
 import {Game} from "./game";
 import type {Budget} from "./budget";
@@ -11,11 +12,14 @@ import {Refusal} from "./http";
 interface Peer extends RateLimitState {
   id:string;
   handle:string;
+  displayName?:string;
+  avatar?:string|null;
   hash:string;
   expires:number;
   joined:boolean;
   stream?:boolean;
   regional?:boolean;
+  roster?:boolean;
   lastSeen?:number;
   checkedAt?:number;
   joinBy:number;
@@ -26,6 +30,7 @@ export class Live {
   private game?:Game;
   private wire=new CityWire();
   private regional=new CityWire(true);
+  private rosters=new PresenceWire();
   private clients=new Map<WebSocket,Peer>();
   private timer?:ReturnType<typeof setTimeout>;
   private activityTimer?:ReturnType<typeof setTimeout>;
@@ -112,6 +117,7 @@ export class Live {
     const initial=!p.joined;
     if(initial) {
       if(env?.intention?.kind!=="resume" || Object.keys(env.intention).length!==1) return fail();
+      p.roster=env.roster===1;
       p.regional=env.stream==="delta-v2";
       p.stream=p.regional || env.stream==="delta-v1";
       env.intention={kind:"join",memberId:p.id};
@@ -126,7 +132,7 @@ export class Live {
       }
     }
     const game=this.game??=this.ctx.storage.transactionSync(()=>new Game(this.budget.storage,new Set()));
-    game.register({id:p.id,displayName:p.handle});
+    if(initial) game.register({id:p.id,displayName:p.displayName??p.handle,avatar:p.avatar??undefined});
     p.seq=env.seq;
     const source=game.world.getPlace(p.id);
     const handled=this.ctx.storage.transactionSync(()=>{
@@ -135,7 +141,8 @@ export class Live {
       const outcome=game.world.handle(p.id,env);
       if(outcome.fresh && outcome.result.ok) {
         const changedSeat=seated!==game.store.getMemberSeat(p.id);
-        if(changedSeat || !["move","walk","stride","stop","wave","survey"].includes(kind)) game.flush();
+        if(kind==="setAvatar") game.saveLook(p.id);
+        if(changedSeat || !["move","walk","stride","stop","wave","survey","setAvatar"].includes(kind)) game.flush();
         if(initial || changedSeat || kind==="building" ||
           env.intention.kind==="motor" && ["register","park","enter","street"].includes(env.intention.command))
           game.checkpoint(true);
@@ -158,7 +165,7 @@ export class Live {
     const batch=world.snapshotBatch();
     for(const [ws,p] of this.clients) {
       if(p.joined && p.expires>Date.now() && ws.readyState===1 &&
-         (!places || places.has(world.getPlace(p.id)))) ws.send(presence(world,p.id,batch));
+         (!places || places.has(world.getPlace(p.id)))) ws.send(presence(world,p.id,batch,p.roster?this.rosters:undefined,ws));
     }
     if(!world.hasTownPlayers()) {
       if(this.timer!==undefined) clearTimeout(this.timer);

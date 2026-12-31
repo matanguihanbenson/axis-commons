@@ -1,37 +1,27 @@
 import assert from "node:assert/strict";
 import {createHash,randomBytes} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {localRuntime} from "./local-runtime.mjs";
 import {once} from "node:events";
 import {createServer} from "node:net";
 import {gzipSync} from "node:zlib";
-import {build} from "esbuild";
-import {Miniflare,convertV4MiniflareOptions} from "miniflare";
+import {Miniflare} from "miniflare";
 import {until} from "./test-browser.mjs";
 
-export async function pilotFixture({plugins=[],assets,open=false,inspect=false}={}) {
-  const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
-  assert.equal(config.vars.PILOT_OPEN,"false");
-  assert.equal(config.workers_dev,false);
-  assert.equal(config.preview_urls,false);
-  assert.equal(config.routes,undefined);
-  const {outputFiles}=await build({plugins,entryPoints:[config.main],bundle:true,format:"esm",write:false,external:["cloudflare:*"]});
-  const script=outputFiles[0].text;
-  console.log("Local Worker bytes",Buffer.byteLength(script),"gzip",gzipSync(script).length);
-  const codes=Array.from({length:4},()=>randomBytes(32).toString("base64url"));
-  const invites=codes.map((code,i)=>({hash:createHash("sha256").update(code).digest("hex"),expires:Date.now()+(i===3?-1:3600000)}));
+export async function testPort() {
   const server=createServer().listen(0,"127.0.0.1");
   await once(server,"listening");
   const port=server.address().port;
   await new Promise(resolve=>server.close(resolve));
-  const origin="http://localhost:"+port;
-  const options=(open,reserve="0")=>convertV4MiniflareOptions({
-    host:"127.0.0.1",port,cf:false,name:config.name,script,modules:true,unsafeInspectDurableObjects:true,
-    ...(inspect?{inspectorPort:0}:{}),
-    compatibilityDate:config.compatibility_date,
-    durableObjects:{PILOT:{className:config.durable_objects.bindings[0].class_name,useSQLite:true}},
-    bindings:open?{LOCAL_ORIGIN:origin,PILOT_OPEN:"true",PILOT_RESERVED_PERCENT:reserve,INVITES:JSON.stringify(invites)}:config.vars,
-    assets:{directory:assets??config.assets.directory,binding:"ASSETS",routerConfig:{has_user_worker:true,invoke_user_worker_ahead_of_assets:true}}
-  });
+  return port;
+}
+
+export async function pilotFixture({plugins=[],assets,open=false,inspect=false}={}) {
+  const codes=Array.from({length:4},()=>randomBytes(32).toString("base64url"));
+  const invites=codes.map((code,i)=>({hash:createHash("sha256").update(code).digest("hex"),expires:Date.now()+(i===3?-1:3600000)}));
+  const port=await testPort();
+  const {config,origin,script,options:local}=await localRuntime({port,plugins,assets,inspect,testing:true});
+  console.log("Local Worker bytes",Buffer.byteLength(script),"gzip",gzipSync(script).length);
+  const options=(open,reserve="0")=>local(open?invites:undefined,reserve);
   const mf=new Miniflare(options(open));
   return {mf,origin,codes,options,config};
 }
@@ -56,9 +46,14 @@ export async function setup(browser,origin) {
   await until(()=>page('document.querySelector("#gateForm")?.hidden===false'),"sign-in form");
   return page;
 }
-export async function enroll(page,name,code,recover=false) {
+export async function enroll(page,name,code,recover=false,profile) {
   await page(`document.getElementById("${recover?"gateRecover":"gateJoin"}").click();
     document.getElementById("gateName").value=${JSON.stringify(name)};
+    document.getElementById("nickname").value=${JSON.stringify(profile?.name??"")};
+    document.querySelectorAll("#starter [data-feature]").forEach((s,i)=>{
+      const choices=${JSON.stringify(profile?.look?.slice(6)??"")};
+      if(choices) s.selectedIndex=Number(choices[i]);
+    });
     document.getElementById("gateCode").value=${JSON.stringify(code)};
     document.getElementById("gateGo").click()`);
   await until(async()=>{

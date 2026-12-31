@@ -200,8 +200,25 @@ function streetIndex() {
 }
 // Reserve the turn before reaching the zebra stripes. Opposing drivers
 // already inside the junction keep priority until their rear has cleared.
-function turnSignal(car:TrafficVehicle,street:ReturnType<typeof streetIndex>,locks:Map<TrafficVehicle,number>,now:number,
-    holds:Map<TrafficVehicle,number>) {
+// A reservation can only block a turn at the same junction. Index holds
+// separately from ownership so a waiting driver still yields to moving cars.
+class Reservations {
+  readonly owners=new Map<TrafficVehicle,number>();
+  readonly holds=new Map<TrafficVehicle,number>();
+  private junctions=new Map<number,TrafficVehicle[]>();
+  add(car:TrafficVehicle,key:number,waiting=false) {
+    (waiting?this.holds:this.owners).set(car,key);
+    const group=this.junctions.get(key);
+    if(group) group.push(car);
+    else this.junctions.set(key,[car]);
+  }
+  blocks(car:TrafficVehicle,key:number) {
+    const group=this.junctions.get(key);
+    if(group) for(const other of group) if(!parallelTurns(car,other)) return true;
+    return false;
+  }
+}
+function turnSignal(car:TrafficVehicle,street:ReturnType<typeof streetIndex>,locks:Reservations,now:number) {
   const route=car.journey,turn=route?.turns[0];
   if (!route || !turn || route.reserved) return Infinity;
   const intersect=turn.road.centerY;
@@ -212,15 +229,14 @@ function turnSignal(car:TrafficVehicle,street:ReturnType<typeof streetIndex>,loc
   const stop=Math.max(0,gap);
   if(gap<=1.5 && !waitingSince.has(car)) waitingSince.set(car,now);
   if(redLight(car.road,intersect,now)) return stop;
-  for(const [owner,at] of locks) if(at===key && !parallelTurns(car,owner)) return stop;
-  for(const [owner,at] of holds) if(at===key && !parallelTurns(car,owner)) return stop;
+  if(locks.blocks(car,key)) return stop;
   if(gap>1.5) return Infinity;
   let clearing=false;
   for(const band of [car.road,turn.road]) for(const v of street(band)) {
     if(v===car || v.state==="depot") continue;
     if(v.road===car.road && v.direction===car.direction && (v.x-car.x)*car.direction>0 &&
       (v.x-intersect)*car.direction<turnInset(car)) return stop;
-    if(locks.get(v)===key || separateLanes(car,v)) continue;
+    if(locks.owners.get(v)===key || separateLanes(car,v)) continue;
     const center=sameStreet(v.road,turn.road)?car.road.centerY:intersect;
     const d=(center-v.x)*v.direction;
     if(committed(v,center)) clearing=true;
@@ -233,12 +249,12 @@ function turnSignal(car:TrafficVehicle,street:ReturnType<typeof streetIndex>,loc
   // enter while the last tail clears. Hold the conflicting stop lines on
   // the next green. An occupied exit still takes precedence over this hold.
   if(clearing) {
-    if(car.road.edge && now-waitingSince.get(car)!>=8000) holds.set(car,key);
+    if(car.road.edge && now-waitingSince.get(car)!>=8000) locks.add(car,key,true);
     return stop;
   }
   waitingSince.delete(car);
   route.reserved=true;
-  locks.set(car,key);
+  locks.add(car,key);
   return Infinity;
 }
 function lockLimit(car:TrafficVehicle,locks:readonly TrafficVehicle[]) {
@@ -260,8 +276,18 @@ function lockLimit(car:TrafficVehicle,locks:readonly TrafficVehicle[]) {
 // its rear still in the box and hold both traffic phases indefinitely.
 function beforeStripes(road:RoadBand,sign:number,front:number,length:number,limit:number) {
   if(limit-front>18) return limit;
-  for(let i=0;i<road.crossings.length;i++) {
-    const at=road.crossings[sign>0?road.crossings.length-1-i:i]*sign;
+  const stripes=road.crossings;
+  let start=0,end=stripes.length;
+  // Skip all stripes beyond the current queue limit, then work back
+  // through adjacent stripes that may move that limit upstream.
+  while(end-start>5) {
+    const i=(start+end)>>>1;
+    const at=stripes[sign>0?stripes.length-1-i:i]*sign;
+    if(at-crossingMargin>limit) start=i+1;
+    else end=i;
+  }
+  for(let i=start;i<stripes.length;i++) {
+    const at=stripes[sign>0?stripes.length-1-i:i]*sign;
     // Stripes are sorted along the road. The rest are behind this car.
     if(at<front-.0001) break;
     if(at-crossingMargin>limit) continue;
@@ -385,7 +411,7 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
     }
     return !c.berth || c.state!=="depot";
   });
-  const locks=new Map<TrafficVehicle,number>();
+  const locks=new Reservations();
   for (const car of fleet) {
     if(car.journey?.curve!==undefined) {
       const original=car.road;
@@ -393,7 +419,7 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
       if(car.road!==original) entryFront.set(car,car.x*car.direction+car.length/2);
       car.clock=now;
     }
-    if(car.journey?.reserved) locks.set(car,junction(car,car.journey.turns[0]));
+    if(car.journey?.reserved) locks.add(car,junction(car,car.journey.turns[0]));
   }
   // Preserve front-to-back processing and the original order of lane
   // discovery without constructing a string for every driver every tick.
@@ -436,13 +462,12 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   const requests=fleet.filter(v=>v.journey?.turns.length && !v.journey.reserved &&
     (v.journey.turns[0].road.centerY-v.x)*v.direction<24);
   if(requests[0]?.road.edge) requests.sort((a,b)=>(waitingSince.get(a)??now)-(waitingSince.get(b)??now));
-  const holds=new Map<TrafficVehicle,number>();
   if(requests.length) {
     const street=streetIndex();
     for(const v of fleet) street(v.road).push(v);
-    for(const v of requests) turns.set(v,turnSignal(v,street,locks,now,holds));
+    for(const v of requests) turns.set(v,turnSignal(v,street,locks,now));
   }
-  for(const [v,key] of holds) locks.set(v,key);
+  for(const [v,key] of locks.holds) locks.owners.set(v,key);
   // All vehicles in a lane see the same signals. Compute red lights and
   // occupied intersections once per lane, not for each pair of drivers.
   const signals=new Map<RoadBand,number[]>();
@@ -509,7 +534,7 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
   // A turning driver can block both streets and every parallel lane.
   // Index the same locks by axis once instead of scanning the whole city.
   const locked=streetIndex();
-  for(const owner of locks.keys()) {
+  for(const owner of locks.owners.keys()) {
     const turn=owner.journey?.turns[0];
     if(!turn) continue;
     locked(owner.road).push(owner);
@@ -560,7 +585,10 @@ export function stepTraffic(all: TrafficVehicle[], people: readonly Point[], now
       const front=v.x*sign+v.length/2;
       let stop=front+Math.min(turns.get(v)??Infinity,blocking.length?lockLimit(v,blocking):Infinity);
       for(const center of closed) {
-        if(center*sign<front-.0001) continue;
+        // A stop line lies at or upstream of its center. Even the
+        // longest protected zebra cannot bring a farther center closer.
+        const at=center*sign;
+        if(at<front-.0001 || at-stop>crossEdge(road,center)+profiles.bus.length+2*crossingMargin) continue;
         const line=center*sign-stopOffset(v,center);
         if(line>=front-.0001 && line<stop) stop=line;
       }

@@ -45,7 +45,7 @@ function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) 
       r("#ffffff33",x-2,31,1,3);
       const toe=x+(side?1:sign);
       box(ink,toe-4,35-y,8,5);
-      r("#784044",toe-3,36-y,6,2);r(ivory,toe-3,38-y,6,1);
+      r(style.shoes??"#784044",toe-3,36-y,6,2);r(ivory,toe-3,38-y,6,1);
       r("#ffc273",toe,36-y,2,1);
     }
     ctx.translate(0,bob);
@@ -88,7 +88,7 @@ function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) 
       r(ivory,15,26,3,1);
     }
     arm(-1);
-    const long=body==="female",face=profile?26:side?22:20;
+    const long=style.style==null?body==="female":style.style===1,face=profile?26:side?22:20;
     if(long) {
       box(ink,9,9,8,15);box(shadeHair,10,9,6,14);
       r(hair,11,12,2,9);r(accent,10,18,5,2);
@@ -106,12 +106,16 @@ function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) 
       r(cheek,face-3,20,profile?4:6,1);
 
       r(lip,face-1,18,2,1);
+      if(style.expression===1) {r(ink,face-2,17,1,1);r(ink,face+1,17,1,1);r(ink,face-1,18,2,1);}
+      if(style.expression===2) {r("#ff7781",face-5,17,3,1);if(!profile) r("#ff7781",face+3,17,3,1);}
       if(profile) r(cheek,29,15,1,2);
       if(side) {box(ink,16,13,5,5);r(skin,17,14,3,3);r(cheek,18,15,1,2);}
-      if(long) r("#ffe594",side?17:12,17,2,2);
+      if(body==="female") r("#ffe594",side?17:12,17,2,2);
       r(hair,13,7,15,3);r(shadeHair,14,9,4,2);
       r(hair,side?21:17,9,3,2);
-      if(!long) {r(hair,14,5,3,8);r(shadeHair,13,9,2,6);}
+      if(style.style===2) {
+        r(hair,14,7,13,4);r(shadeHair,15,10,3,2);r(hair,20,9,2,4);r(shadeHair,24,10,2,2);
+      } else if(!long) {r(hair,14,5,3,8);r(shadeHair,13,9,2,6);}
       else {r(hair,12,9,3,8);r(hair,26,9,2,side?2:7);}
     } else {
       r(shadeHair,14,15,12,5);r(hair,15,8,10,9);
@@ -155,12 +159,21 @@ function strip(ctx:CanvasRenderingContext2D,style:Outfit,d:number,outer:string) 
       r(ivory,eye-1,13,4,4);
       r(ink,eye,13,3,4);
       r("#9f6253",eye+1,16,1,1);r("#fffdee",eye,13,1,1);
-      if(long) r(ink,eye-1,12,4,1);
+      if(body==="female") r(ink,eye-1,12,4,1);
       r("#eb715caa",eye-1,17,3,1);
     }
     ctx.restore();
   }
   return ctx.getImageData(0,0,size*6,size);
+}
+
+// The editor shares the live six-frame artist but never allocates GPU
+// textures for discarded combinations.
+export function previewStrip(look:string,row:number) {
+  const canvas=document.createElement("canvas");
+  canvas.width=size*6;canvas.height=size;
+  strip(canvas.getContext("2d")!,outfitFor("",look),row,"");
+  return canvas;
 }
 
 export async function loadDolls() {

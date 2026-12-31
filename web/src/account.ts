@@ -1,6 +1,7 @@
 import {startAuthentication,startRegistration,browserSupportsWebAuthn} from "@simplewebauthn/browser";
 import type {PublicKeyCredentialCreationOptionsJSON,PublicKeyCredentialRequestOptionsJSON} from "@simplewebauthn/browser";
 import "./account.css";
+import {characterEditor,harbor} from "./characterEditor.js";
 
 type Account={id:string;handle:string};
 type Mode="join"|"login"|"recover"|"add";
@@ -36,6 +37,7 @@ function controls() {
   const add=get<HTMLButtonElement>("addKey");
   add.onclick=async()=>{
     add.disabled=true;
+    notice.textContent="";
     try {
       await passkey("add");
       notice.textContent="Second passkey saved.";
@@ -48,6 +50,26 @@ function controls() {
   };
 }
 
+export function editLook(initial:string|undefined,submit:(avatar:string)=>boolean) {
+  const dialog=document.createElement("dialog");
+  dialog.className="lookDialog";
+  dialog.setAttribute("aria-labelledby","editTitle");
+  dialog.innerHTML=`<h2 id="editTitle">Edit character</h2>
+    <div class="studio"></div><p role="status"></p>
+    <div class="commands"><button>Cancel</button><button class="primary">Save character</button></div>`;
+  document.body.append(dialog);
+  const editor=characterEditor(dialog.querySelector(".studio")!,initial);
+  dialog.onclose=()=>{editor.dispose();dialog.remove();};
+  dialog.querySelector<HTMLButtonElement>(".commands button")!.onclick=()=>dialog.close();
+  dialog.querySelector<HTMLButtonElement>(".primary")!.onclick=()=>{
+    if(submit(editor.value())) {
+      get("accountNotice").textContent="Saving character…";
+      dialog.close();
+    } else dialog.querySelector("p")!.textContent="Disconnected. Nothing was saved. Reconnect and retry.";
+  };
+  dialog.showModal();
+}
+
 export async function authenticate():Promise<Account> {
   const app=get("app");
   app.hidden=true;
@@ -55,25 +77,33 @@ export async function authenticate():Promise<Account> {
   gate.id="admission";
   gate.innerHTML=`
     <article>
-      <svg viewBox="0 0 160 44" aria-hidden="true" shape-rendering="crispEdges">
-        <path fill="#ffce78" d="M104 2h12v3h4v4h3v12h-3v4h-4v3h-12v-3h-4v-4h-3V9h3V5h4z"/>
-        <path fill="#397c79" d="M0 36h8V24h9v-8h16v16h6V10h4V6h4V0h2v6h4v4h5v14h12v9h8V16h17v14h20v-7h9V10h18v14h8v11h10v9H0z"/>
-        <path fill="#123539" d="M0 41h16V30h10v-5h8v8h11v-5h21V18h14v16h9v-7h15v6h22v-8h8v-5h14v18h12v6H0z"/>
-        <path stroke="#ffe299" stroke-width="3" stroke-dasharray="3 3" d="M42 15h12m-12 6h12m15 2h8m-8 6h8m52-13h10m-1 10h8m-8 6h8M20 36h8m64-4h9"/>
-      </svg>
-      <small>LIWASAN · PRIVATE PILOT</small>
+      <canvas id="gateSkyline" aria-hidden="true"></canvas>
+      <small>LIWASAN · INVITE ONLY</small>
       <h1>Axis Commons</h1>
       <p id="gateStatus" role="status">Checking your passkey session…</p>
       <form id="gateForm" hidden>
-        <label hidden>Player name<input id="gateName" autocomplete="username" maxlength="20" placeholder="3 to 20 characters"></label>
+        <section id="starter" hidden><h2>Your character</h2><div class="studio"></div></section>
+        <label hidden>Username<input id="gateName" autocomplete="username" maxlength="20" autocapitalize="none" pattern="[a-zA-Z][a-zA-Z0-9_]{2,19}" placeholder="e.g. tala_07">
+        <small>3 to 20 letters, digits or underscores. Start with a letter.</small></label>
+        <label hidden>Character name <span>(optional)</span><input id="nickname" maxlength="20" autocomplete="off" placeholder="Defaults to your username"></label>
         <label hidden><span id="codeLabel"></span><input id="gateCode" type="password" autocomplete="off" maxlength="64"></label>
         <button id="gateGo" type="submit">Sign in with a passkey</button>
-        <div><button type="button" id="gateJoin">Use an invite</button><button type="button" id="gateRecover">Recover account</button><button type="button" hidden id="gateBack">Back to sign in</button></div>
+        <div class="commands"><button type="button" id="gateJoin">Sign up with an invite</button><button type="button" id="gateRecover">Recover account</button><button type="button" hidden id="gateBack">Back to sign in</button></div>
       </form>
       <section id="codes" hidden><pre></pre><button id="gateDone">I saved my codes · Enter town</button></section>
       <button id="gateRetry" hidden>Check again</button>
     </article>`;
   document.body.append(gate);
+  harbor(get<HTMLCanvasElement>("gateSkyline"));
+  const nickname=get<HTMLInputElement>("nickname");
+  let editor:ReturnType<typeof characterEditor>|undefined;
+  function createProfile(join:boolean) {
+    gate.classList.toggle("creating",join);
+    get("starter").hidden=nickname.parentElement!.hidden=!join;
+    nickname.disabled=!join;
+    if(join) editor=characterEditor(gate.querySelector(".studio")!);
+    else {editor?.dispose();editor=undefined;}
+  }
   const status=get("gateStatus"),form=get<HTMLFormElement>("gateForm"),go=get<HTMLButtonElement>("gateGo");
   const name=get<HTMLInputElement>("gateName"),code=get<HTMLInputElement>("gateCode");
   const ready=({id,handle}:Account)=>{
@@ -99,6 +129,8 @@ export async function authenticate():Promise<Account> {
       form.hidden=false;
       code.value="";
       const login=mode==="login",join=mode==="join";
+      createProfile(join);
+      name.disabled=!join;
       name.parentElement!.hidden=!join;
       name.required=join;
       code.parentElement!.hidden=login;
@@ -106,8 +138,8 @@ export async function authenticate():Promise<Account> {
       get("codeLabel").textContent=join?"Invitation code":"Recovery code";
       get("gateJoin").hidden=get("gateRecover").hidden=!login;
       get("gateBack").hidden=login;
-      go.textContent=login?"Sign in with a passkey":join?"Create my passkey":"Replace my passkeys";
-      status.textContent=login?"Return to your place in the city.":join?"Choose the name other players will see.":
+      go.textContent=login?"Sign in with a passkey":join?"Create account & passkey":"Replace my passkeys";
+      status.textContent=login?"Pick up where you left off in the city.":join?"Choose your look and a name other players will see. You can change your look later.":
         "Recovery signs out every device and replaces all old passkeys and recovery codes.";
       (login?go:join?name:code).focus();
     };
@@ -120,8 +152,11 @@ export async function authenticate():Promise<Account> {
       form.inert=true;
       status.textContent="Follow your device’s passkey prompt.";
       try {
-        const a=await passkey(mode,{handle:name.value.trim(),code:code.value.trim()});
+        const a=await passkey(mode,mode==="join"?
+          {handle:name.value.trim(),nickname:nickname.value.trim()||undefined,avatar:editor!.value(),code:code.value.trim()}:
+          mode==="recover"?{code:code.value.trim()}:{});
         form.hidden=true;
+        createProfile(false);
         form.reset();
         if(!a.codes.length) return resolve(ready(a));
         status.textContent="Save both recovery codes privately now. Either code replaces all keys and codes. You will only see them once.";

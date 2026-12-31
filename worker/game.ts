@@ -30,7 +30,9 @@ export class Game {
     this.sql=db.sql;
     for(const {name,body} of this.sql.exec<{name:string;body:string}>("SELECT name,body FROM progress"))
       this.values.set(name,body);
-    const members=this.sql.exec<{id:string;displayName:string}>("SELECT id,handle displayName FROM accounts").toArray();
+    const members=this.sql.exec<{id:string;displayName:string;avatar:string|null}>(
+      "SELECT id,coalesce(nickname,handle) displayName,avatar FROM accounts"
+    ).toArray().map(m=>({...m,avatar:m.avatar??undefined}));
     const {world,store}=createWorld(members);
     this.world=world;
     this.store=store;
@@ -40,7 +42,10 @@ export class Game {
     const saved=this.read<Saved>("social");
     if(saved) {
       for(const p of saved.people) {
-        if(p.avatar) store.setAvatar(p.id,p.avatar);
+        if(p.avatar && !store.getAvatar(p.id)) {
+          store.setAvatar(p.id,p.avatar);
+          this.saveLook(p.id);
+        }
         if(p.visit) store.setMemberLastVisit(p.id,p.visit);
         if(p.drink) store.saveDrink(p.drink);
       }
@@ -82,6 +87,11 @@ export class Game {
     if(!this.store.getMember(member.id)) this.store.addMember(member);
   }
 
+  saveLook(id:string) {
+    const avatar=this.store.getAvatar(id);
+    if(avatar) this.sql.exec("UPDATE accounts SET avatar=? WHERE id=? AND avatar IS NOT ?",avatar,id,avatar);
+  }
+
   private file<T>(name:string) {
     return {
       load:()=>this.read<Array<[string,T]>>(name)??[],
@@ -112,7 +122,7 @@ export class Game {
     const store=this.store;
     const members=store.listMembers();
     const data:Saved={
-      people:members.map(({id,avatar})=>({id,avatar,visit:store.getMemberLastVisit(id),drink:store.getDrink(id)})),
+      people:members.map(({id})=>({id,visit:store.getMemberLastVisit(id),drink:store.getDrink(id)})),
       pairs:store.getOrbitPairs(), requests:store.getOrbitRequests(),
       lots:store.listLots(), houses:store.listHouses()
     };

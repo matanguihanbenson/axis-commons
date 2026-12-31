@@ -1,4 +1,5 @@
-import { Container, Graphics, Texture, TilingSprite } from "pixi.js";
+import { Container, Graphics, Texture, MeshSimple } from "pixi.js";
+import {rainCells,rainGeometry} from "./rainMesh.js";
 import { climateAt } from "../../../src/world/city/climate.js";
 
 // Periodic screens of droplets give two fall speeds without tessellating
@@ -17,12 +18,29 @@ function shower(stage:Container,count:number) {
     }
   }
   ctx.stroke();
-  return stage.addChild(new TilingSprite({texture:Texture.from(sheet)}));
+  const texture=Texture.from(sheet);
+  texture.source.addressMode="repeat";
+  const cells=rainCells(ctx.getImageData(0,0,512,512).data,512);
+  const layer=stage.addChild(new Container());
+  let mesh:MeshSimple|undefined,cols=0,rows=0;
+  return {layer,move(w:number,h:number,t:number) {
+    if(!mesh || cols!==Math.ceil(w/512) || rows!==Math.ceil(h/512)) {
+      if(mesh) {
+        mesh.geometry.destroy();
+        mesh.destroy();
+      }
+      cols=Math.ceil(w/512);
+      rows=Math.ceil(h/512);
+      mesh=layer.addChild(new MeshSimple({texture,...rainGeometry(cells,512,cols,rows)}));
+      mesh.autoUpdate=false;
+    }
+    layer.position.set(-t%512,(t*4.5)%512);
+  }};
 }
 
 export function atmosphere(stage:Container,world:Container,reduced:boolean) {
   const sky=stage.addChild(new Graphics());
-  const streaks:TilingSprite[]=[];
+  const streaks:ReturnType<typeof shower>[]=[];
   const caption=document.getElementById("almanac")!;
   let last=-1,particles=false;
   return (clock:number|undefined,w:number,h:number,date?:string,surface?:import("../../../src/world/city/climate.js").Surface)=>{
@@ -30,7 +48,7 @@ export function atmosphere(stage:Container,world:Container,reduced:boolean) {
     if(clock===undefined) {
       world.tint=0xffffff;
       if(caption.textContent!=="Axis Commons") caption.textContent="Axis Commons";
-      for(const drops of streaks) drops.visible=false;
+      for(const {layer} of streaks) layer.visible=false;
       last=-1;
       return;
     }
@@ -43,11 +61,10 @@ export function atmosphere(stage:Container,world:Container,reduced:boolean) {
     const rain=weather==="Rain" || weather==="Drizzle";
     if(rain && !streaks.length) streaks.push(shower(stage,47),shower(stage,38));
     for(const [i,drops] of streaks.entries()) {
-      drops.visible=rain && (!i || weather==="Rain");
-      if(!drops.visible) continue;
-      drops.width=w;drops.height=h;drops.alpha=i?.63:.49;
-      const t=clock*(i?.115:.083);
-      drops.tilePosition.set(-t%512,(t*4.5)%512);
+      drops.layer.visible=rain && (!i || weather==="Rain");
+      if(!drops.layer.visible) continue;
+      drops.layer.alpha=i?.63:.49;
+      drops.move(w,h,clock*(i?.115:.083));
     }
     const frame=Math.floor(clock/50);
     if(last===frame) return skyState;

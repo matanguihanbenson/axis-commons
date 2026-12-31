@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {mkdirSync} from "node:fs";
 import {once} from "node:events";
 import WebSocket from "ws";
 import {connect,startBrowser,until,errors} from "./test-browser.mjs";
@@ -56,7 +57,22 @@ try {
   await until(instance.url,"test browser");
   browser=await connect(instance.url());
   const a=await setup(browser,origin);
-  const one=await enroll(a,"Luna",codes[0]);
+  mkdirSync("dist/checks",{recursive:true});
+  await a.capture("dist/checks/sign-in.png");
+  await a('document.getElementById("gateJoin").click()');
+  assert.equal(await a('document.querySelectorAll("#starter [data-feature]").length'),9);
+  await a.capture("dist/checks/create-character.png");
+  for(const width of [360,1280]) {
+    await a.call("Emulation.setDeviceMetricsOverride",{width,height:800,mobile:false,deviceScaleFactor:1});
+    assert.equal(await a('document.getElementById("admission").scrollWidth <= innerWidth'),true);
+    if(width===360) await a.capture("dist/checks/create-mobile.png");
+  }
+  await a('document.getElementById("gateBack").click()');
+  const join={mode:"join",handle:"Luna",code:codes[0]};
+  assert.equal((await post("options",{...join,avatar:"look1:999999999"})).status,400);
+  assert.equal((await post("options",{...join,nickname:"System"})).status,400);
+  const profile={name:"Luna May",look:"look1:132526344"};
+  const one=await enroll(a,"Luna",codes[0],false,profile);
   assert.equal((await post("options",{mode:"join",handle:"Kai",code:codes[0]})).status,403);
   assert.equal((await post("options",{mode:"join",handle:"LUNA",code:codes[2]})).status,409);
   const b=await setup(browser,origin);
@@ -77,12 +93,17 @@ try {
   const bJoin=await second.act(resume);
   assert.ok(aJoin.ok && bJoin.ok);
   const id=aJoin.data.memberId;
+  assert.equal(aJoin.data.avatar,profile.look);
+  assert.notEqual(bJoin.data.avatar,profile.look);
   assert.ok(id!=="ana" && id!==bJoin.data.memberId);
   await until(()=>first.roster()?.length===2 && second.roster()?.length===2 && first.frames()>1 && second.frames()>1,"two live players");
   assert.equal((await first.act({kind:"reconnect",memberId:bJoin.data.memberId})).ok,false);
   assert.equal((await first.act({kind:"tableChat",text:"paused"})).ok,false);
-  assert.ok((await first.act({kind:"setAvatar",avatar:"avatar2"})).ok);
-  await until(()=>second.roster()?.find(m=>m.id===id)?.avatar==="avatar2","shared avatar");
+  assert.equal(second.roster().find(m=>m.id===id).displayName,profile.name);
+  assert.equal((await first.act({kind:"setAvatar",avatar:"look1:999999999"})).ok,false);
+  const updated="look1:011214121";
+  assert.ok((await first.act({kind:"setAvatar",avatar:updated})).ok);
+  await until(()=>second.roster()?.find(m=>m.id===id)?.avatar===updated,"shared avatar");
   console.log("Two passkey users, single-use invite, distinct identities, authorized shared updates and chat lock passed");
   console.log("Durable Object hibernation with open sockets passed");
   const destination={x:38,y:41};
@@ -104,7 +125,8 @@ try {
   const returned=await player(recovered.cookie);
   const result=await returned.act(resume);
   assert.equal(result.data.memberId,id);
-  assert.equal(result.data.avatar,"avatar2");
+  assert.equal(result.data.avatar,updated);
+  assert.equal((await db.exec("SELECT nickname FROM accounts WHERE id=?",id))[0].nickname,profile.name);
   assert.deepEqual(result.data.position,destination);
   console.log("Recovery, saved tile and cold restart passed");
   const again=await player(two.cookie);
@@ -121,6 +143,14 @@ try {
     if(msg && !msg.startsWith("Follow")) throw Error(msg);
     return b('document.getElementById("identity")?.textContent==="Dara" && document.getElementById("present").textContent.includes("Luna")');
   },"authenticated game UI");
+  await b('document.getElementById("menuButton").click();document.getElementById("editCharacter").click()');
+  await until(()=>b('!!document.querySelector(".lookDialog[open]")'),"character editor");
+  await b(`const dye=document.querySelector('.lookDialog [data-feature="3"]');
+    dye.selectedIndex=4;dye.dispatchEvent(new Event("change",{bubbles:true}));
+    document.querySelector(".lookDialog .primary").click()`);
+  await until(()=>b('document.getElementById("accountNotice").textContent==="Character saved."'),"character saved");
+  assert.equal((await db.exec("SELECT avatar FROM accounts WHERE id=?",bJoin.data.memberId))[0].avatar,"look1:001410100");
+  console.log("Profile enrollment, isolation, shared look, recovery and in-game editing passed");
   await newDevice(b);
   await b('document.getElementById("addKey").click()');
   await until(async()=>{

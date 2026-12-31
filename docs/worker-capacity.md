@@ -1,5 +1,53 @@
 # Local Worker capacity and Free plan estimates
 
+## D-146 · Rainy-night timing and persistent characters, 31 December 2026
+
+The [account launcher](help-local.md#play-with-a-saved-account) is separate from the fictional Node demo. It uses passkeys, same-origin sockets and local SQLite. The release configuration stays closed. Nothing in the load harness opens admission or raises the 12-connection pilot ceiling.
+
+### Changes and regression checks
+
+- Each junction now indexes the drivers who reserve or hold it. A queued driver searches the relevant sorted crosswalks. The before and after 440-step storm replays produced the same SHA-256 digest and 82,303,362 bytes. In this pair of local runs p95 fell from 47.57 to 38.89 ms. Timing varies with host load.
+- A client requests roster patches when resuming. The server reuses identical member rows only against the same socket, member, place, map revision and sequence. Other players' private fields never form the baseline. Fresh and woken connections start from a complete roster. The client skips rebuilding unchanged menus.
+- The renderer measures static street markings and shadows once per block. It skips offscreen paint and draws each of the original rain layers through non-overlapping cells, including the filtered edges. A late batch can arrive exactly on its simulation timestamp, so interpolation now accounts for time between packets as well as clock offset. It uses only confirmed motion.
+- The local integration suite checks account isolation, passkey recovery, server-side appearance validation, avatar edits, a saved walking destination, hibernation and session revocation. The separate restart test creates a disposable account, shuts down Miniflare, starts a new instance against the same directory and checks identity, look, session and return position.
+
+### A hundred simulated players
+
+These are local, in-process simulation and serialization timings, with 20 receivers on each island. Each case runs 200 steps at 100 ms of simulated time per step. The test preserves all 564 residents, 628 fleet slots and over 2,000 regional motors. Its wall times include handling, physics, output and test bookkeeping. They cannot measure browser FPS, Cloudflare CPU time or sustained all-day capacity.
+
+| Workload | Accepted / blocked | Planned tiles | Median | p95 | Longest | Output bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clear walks | 200 / 0 | 3,200 | 40.12 ms | 81.45 ms | 270.68 ms | 366,268,992 |
+| Crowded starts | 110 / 90 | 1,577 | 37.28 ms | 84.33 ms | 262.51 ms | 349,655,257 |
+
+The crowded starts intentionally aim at occupied or blocked tiles. The 90 blocked requests were explicit movement refusals. The full-roster walking control sent 419,181,332 bytes. The patch protocol saved 12.6% on this workload without changing routes. Both runs still had individual steps above the 100 ms budget. Keep the pilot closed until hosted limits and sustained traffic are verified.
+
+### Two real browser sessions
+
+Two separate passkey sessions ran uncapped on one Intel UHD GPU under Chromium at 1280 × 800 per player. The local Worker and both clients used the same simulated rainy night. The continuous interval begins after both clients join and includes waiting and boarding. The harness checks that each player is visible, moves, zooms and rides. It saves a screenshot after timing ends when passed `--capture`.
+
+| Player | Walk FPS | Zoom FPS | Shared bus FPS | Continuous FPS | p95 frame | Longest frame | Frames over 100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | 45.1 | 41.7 | 44.8 | 42.7 | 48.1 ms | 409.9 ms | 22 |
+| Dara | 47.0 | 43.8 | 44.2 | 42.3 | 47.5 ms | 286.8 ms | 30 |
+
+Both clients followed bus `plaza-avenue--1-5` for over 11 seconds of sampled motion. The final 98.6-second continuous run had p95 Worker callback spacing of 568 ms and a maximum gap of 2,836 ms. The longest observed hold of the displayed simulation clock was 3.03 seconds. This is separate from frame time. D-145's longer trial had higher average FPS and a longer maximum callback gap. The preceding two trials in this session varied from 41.0 to 43.8 FPS with maximum gaps of 723 and 1,358 ms. These runs do not establish steady 60 FPS or a consistent reduction in stalls.
+
+A separate `node scripts/worker-sockets.mjs --bus` control closed Chromium after passkey enrollment. Both WebSockets boarded the same vehicle and agreed on its moving coordinates. Over 53.7 seconds the Worker had 97 ms median, 113 ms p95 and 1,385 ms maximum callback spacing. The two-second idle sample after both disconnects had zero street ticks and zero SQL or key-value operations. A long scheduling gap remains possible even without either renderer.
+
+### Reproduce on the local test machine
+
+Run these commands separately. The browser checks require the local Chromium executable described below. The storm, disposable credentials, simulated clients and performance instrumentation live only in the test harness.
+
+```powershell
+npm test
+node --import ./scripts/storm-host.mjs scripts/island-load.mjs --walking
+node --import ./scripts/storm-host.mjs scripts/island-load.mjs --moving
+npm run test:worker
+node scripts/test-local-accounts.mjs
+node --expose-gc scripts/two-player-fps.mjs --worker --repeat --capture
+```
+
 ## D-145 · Sleeping islands and districts, 29 December 2026
 
 This local build relies on D-001, D-002, D-003, D-004, D-020, D-026, D-091, D-096, D-123, D-130 and D-138 through D-145. D-145 supersedes the D-144 parking-only sleep rule and revises active-time estimation. The pilot stays closed with the same connection and budget limits.
